@@ -1,10 +1,11 @@
 # Iteration 0 — December 11–13, 2026
 
 - [x] Initial source tree and impact engine
-- [x] Automated engine tests
+- [x] Automated engine tests (7 passing in local prototype)
 - [x] React sample UI source and CI workflow
-- [ ] Install dependencies; commit lockfile; run production UI build
-- [ ] Create private GitHub remote and push
+- [x] Commit npm lockfile
+- [x] Create private GitHub remote and push
+- [ ] Verify production UI build and remote CI result
 - [ ] Install and actively use AWS Agent Toolkit Amplify skill; preserve redacted evidence
 - [ ] Verify Amplify deployment and server-side integration options
 - [ ] Create read-only GitHub App and test against a dedicated owned test repository
