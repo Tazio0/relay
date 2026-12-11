@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.test-build/
+.env
+.env.*
+!.env.example
+.amplify/
+.secrets/
+amplify.local.json
+*.pem
+*.key
