@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { nameOf } from '../../demo/model.ts';
 import { BASELINE_REVISION, POLICY, RELEASE_NAME } from '../../demo/parcelroom.ts';
-import { Progress, StatePill } from '../ui/primitives.tsx';
+import { Progress, StatePill, TableWrap } from '../ui/primitives.tsx';
 import type { SectionProps } from './types.ts';
 
 const KIND_LABEL = { check: 'Automated check', recorded: 'Recorded check', manual: 'Manual sign-off' } as const;
@@ -93,9 +93,9 @@ export function ReleaseSection({ state, model, baseline, dispatch }: SectionProp
                 <div className="btn-row" style={{ marginTop: '0.5rem' }}>
                   {gate.kind !== 'manual' ? (
                     <>
-                      <button type="button" className="btn btn-small" aria-label={`Record a passing run: ${gate.name}`} onClick={() => dispatch({ type: 'record-run', gate: gate.id as 'contract-suite' | 'checkout-smoke', outcome: 'success' })}>Record passing run</button>
-                      <button type="button" className="btn btn-small btn-quiet" aria-label={`Record a failing run: ${gate.name}`} onClick={() => dispatch({ type: 'record-run', gate: gate.id as 'contract-suite' | 'checkout-smoke', outcome: 'failure' })}>Record failing run</button>
-                      {latestFailed && mine.length ? <button type="button" className="btn btn-small btn-primary" aria-label={`Re-run and record a pass: ${gate.name}`} onClick={() => dispatch({ type: 'record-run', gate: gate.id as 'contract-suite' | 'checkout-smoke', outcome: 'success', rerun: true })}>Re-run: new attempt passes</button> : null}
+                      <button type="button" className="btn btn-small" aria-label={`Record passing run, ${gate.name}`} onClick={() => dispatch({ type: 'record-run', gate: gate.id as 'contract-suite' | 'checkout-smoke', outcome: 'success' })}>Record passing run</button>
+                      <button type="button" className="btn btn-small btn-quiet" aria-label={`Record failing run, ${gate.name}`} onClick={() => dispatch({ type: 'record-run', gate: gate.id as 'contract-suite' | 'checkout-smoke', outcome: 'failure' })}>Record failing run</button>
+                      {latestFailed && mine.length ? <button type="button" className="btn btn-small btn-primary" aria-label={`Re-run: new attempt passes, ${gate.name}`} onClick={() => dispatch({ type: 'record-run', gate: gate.id as 'contract-suite' | 'checkout-smoke', outcome: 'success', rerun: true })}>Re-run: new attempt passes</button> : null}
                     </>
                   ) : (
                     <>
@@ -135,7 +135,7 @@ export function ReleaseSection({ state, model, baseline, dispatch }: SectionProp
 
       <section className="card" aria-labelledby="before-after">
         <h2 id="before-after">Before and after</h2>
-        <div className="table-wrap">
+        <TableWrap label="Baseline compared with now (scrolls sideways)">
           <table>
             <caption className="sr-only">Baseline compared with now</caption>
             <thead><tr><th scope="col" /><th scope="col">Before ({BASELINE_REVISION})</th><th scope="col">Now ({model.revision})</th></tr></thead>
@@ -146,7 +146,7 @@ export function ReleaseSection({ state, model, baseline, dispatch }: SectionProp
               <tr><th scope="row">Needs review</th><td>{baseline.analysis.counts.affected}</td><td>{model.analysis.outcome === 'incomplete' ? 'Unknown' : model.analysis.counts.affected}</td></tr>
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       </section>
 
       <section className="card" aria-labelledby="handoff-heading">
@@ -172,7 +172,7 @@ export function ReleaseSection({ state, model, baseline, dispatch }: SectionProp
 
       <details className="card">
         <summary>Inspect the evidence ({state.evidence.length} records)</summary>
-        <div className="table-wrap" style={{ marginTop: '0.5rem' }}>
+        <TableWrap label="All recorded evidence (scrolls sideways)" style={{ marginTop: '0.5rem' }}>
           <table>
             <caption className="sr-only">All recorded evidence</caption>
             <thead><tr><th scope="col">Check</th><th scope="col">Run</th><th scope="col">Revision</th><th scope="col">Result</th><th scope="col">Counts here?</th></tr></thead>
@@ -188,7 +188,7 @@ export function ReleaseSection({ state, model, baseline, dispatch }: SectionProp
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       </details>
 
       <div className="btn-row">

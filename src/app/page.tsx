@@ -39,7 +39,7 @@ export default function Landing() {
           </nav>
         </header>
 
-        <main id="main">
+        <main id="main" tabIndex={-1}>
           <section className="hero" aria-labelledby="headline">
             <p className="eyebrow">Release readiness for software teams</p>
             <h1 id="headline">What changed after we marked it done?</h1>

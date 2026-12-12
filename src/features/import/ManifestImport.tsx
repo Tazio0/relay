@@ -1,9 +1,9 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { analyze } from '../../domain/analysis.ts';
 import { LIMITS, manifestToGraph, mapChangedPaths, parseManifest } from '../../domain/manifest.ts';
-import { StatePill } from '../ui/primitives.tsx';
+import { StatePill, TableWrap } from '../ui/primitives.tsx';
 
 type Example = { id: string; label: string; text: string; paths: string };
 
@@ -12,6 +12,8 @@ export function ManifestImport({ examples }: { examples: Example[] }) {
   const [paths, setPaths] = useState('');
   const [fileNote, setFileNote] = useState('');
   const [checked, setChecked] = useState(false);
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
 
   const result = useMemo(() => (checked ? parseManifest(text) : null), [checked, text]);
   const mapping = useMemo(() => (result && result.ok ? mapChangedPaths(result.manifest, paths.split('\n')) : null), [result, paths]);
@@ -31,7 +33,7 @@ export function ManifestImport({ examples }: { examples: Example[] }) {
   }, [result, mapping]);
 
   return (
-    <div className="stack">
+    <div className="stack" data-ready={ready ? 'true' : 'false'}>
       <h1>Try a manifest</h1>
       <p className="muted">A <code>.relay.json</code> manifest lists the resources in your project and the links between them. Paste one, or load an example, add the files that changed, and Relay shows what would need checking. Everything runs in this browser tab. Nothing is uploaded, nothing is executed, and no address in the file is ever fetched.</p>
 
@@ -105,7 +107,7 @@ export function ManifestImport({ examples }: { examples: Example[] }) {
               {mapping.rejected.length ? <p className="notice err">Ignored as unusable ({mapping.rejected.length}): <span className="mono">{mapping.rejected.slice(0, 10).join(', ')}</span>. Paths must be relative to the repository root.</p> : null}
               {mapping.tooMany ? <p className="notice err">Only the first {LIMITS.changedPaths} paths were read.</p> : null}
               {analysis.analysis.affected.length ? (
-                <div className="table-wrap">
+                <TableWrap label="Resources that need review (scrolls sideways)">
                   <table>
                     <caption className="sr-only">Resources that need review</caption>
                     <thead><tr><th scope="col">Resource</th><th scope="col">Evidence</th><th scope="col">Reach</th><th scope="col">Path</th></tr></thead>
@@ -120,7 +122,7 @@ export function ManifestImport({ examples }: { examples: Example[] }) {
                       ))}
                     </tbody>
                   </table>
-                </div>
+                </TableWrap>
               ) : null}
               <p className="small faint">Examined {analysis.analysis.examinedEdges} relationships. Without a connected repository there is no release candidate or evidence, so this page can show impact but never says a release is ready.</p>
             </div>

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 
 export type ShapeKind = 'circle' | 'diamond' | 'square' | 'triangle' | 'ring';
 
@@ -47,7 +47,7 @@ export function StatePill({ state, label }: { state: string; label?: string }) {
 
 export function Wordmark({ href = '/', sub }: { href?: string; sub?: ReactNode }) {
   return (
-    <a className="wordmark" href={href} aria-label="relay, home">
+    <a className="wordmark" href={href}>
       relay<span className="dot">.</span>
       {sub ? <span className="wordmark-sub">{sub}</span> : null}
     </a>
@@ -69,5 +69,19 @@ export function Progress({ done, total, label }: { done: number; total: number; 
         <i key={i} className={i < done ? 'on' : ''} />
       ))}
     </span>
+  );
+}
+
+/**
+ * A table that may be wider than the screen. The wrapper scrolls sideways, so it must be reachable
+ * and operable by keyboard (a scrollable region needs focus) and have a name.
+ */
+export function TableWrap({ label, children, style }: { label: string; children: ReactNode; style?: CSSProperties }) {
+  return (
+    // A scrollable region has to be focusable so keyboard users can scroll it (WCAG 2.1.1).
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+    <div className="table-wrap" role="region" aria-label={label} tabIndex={0} {...(style ? { style } : {})}>
+      {children}
+    </div>
   );
 }

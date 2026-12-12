@@ -6,7 +6,7 @@ import { whoCanHelp } from '../../domain/recovery.ts';
 import { simulate, nameOf, labelOf } from '../../demo/model.ts';
 import { DEPENDENCIES, PEOPLE, RESOURCES } from '../../demo/parcelroom.ts';
 import { GraphView } from '../graph/GraphView.tsx';
-import { StatePill } from '../ui/primitives.tsx';
+import { StatePill, TableWrap } from '../ui/primitives.tsx';
 import { buildGraphData, pathFor } from './graphData.ts';
 import type { SectionProps } from './types.ts';
 
@@ -15,7 +15,7 @@ export function ImpactTable({ analysis, selectedId, onSelect }: { analysis: Anal
     return <p className="notice" role="status">{analysis.summary}</p>;
   }
   return (
-    <div className="table-wrap">
+    <TableWrap label="Resources that need review, nearest first (scrolls sideways)">
       <table>
         <caption className="sr-only">Resources that need review, nearest first</caption>
         <thead>
@@ -35,7 +35,7 @@ export function ImpactTable({ analysis, selectedId, onSelect }: { analysis: Anal
           ))}
         </tbody>
       </table>
-    </div>
+    </TableWrap>
   );
 }
 

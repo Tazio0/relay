@@ -22,6 +22,8 @@ export type GraphSvgProps = {
   viewBox?: string;
   svgRef?: Ref<SVGSVGElement>;
   onSelectNode?: (id: string) => void;
+  /** Called when a node receives keyboard focus, so arrow-key navigation starts from the focused node. */
+  onFocusNode?: (id: string) => void;
   onSelectEdge?: (id: string) => void;
   className?: string;
 };
@@ -89,10 +91,13 @@ export function GraphSvg(p: GraphSvgProps) {
           const body = (
             <>
               <rect width={ln.w} height={ln.h} rx={8} />
-              <text className="kind" x={10} y={16}>{truncate(n.kind, 20)}</text>
-              <text className="label" x={10} y={34}>{truncate(n.label, 22)}</text>
-              <text className="state" x={10} y={51}>{truncate(`${n.stateLabel}${n.ownerLabel ? ` · ${n.ownerLabel}` : ''}`, 28)}</text>
-              <title>{`${n.label} (${n.kind}): ${n.stateLabel}`}</title>
+              {/* One text element with absolutely positioned lines. The spaces between the tspans do not
+                  show, but they keep the visible text equal to the accessible name ("kind label state"). */}
+              <text>
+                <tspan className="kind" x={10} y={16}>{truncate(n.kind, 20)}</tspan>{' '}
+                <tspan className="label" x={10} y={34}>{truncate(n.label, 22)}</tspan>{' '}
+                <tspan className="state" x={10} y={51}>{truncate(`${n.stateLabel}${n.ownerLabel ? ` · ${n.ownerLabel}` : ''}`, 28)}</tspan>
+              </text>
             </>
           );
           return interactive ? (
@@ -102,8 +107,9 @@ export function GraphSvg(p: GraphSvgProps) {
               role="button"
               tabIndex={p.focusId === undefined || p.focusId === null ? 0 : p.focusId === n.id ? 0 : -1}
               aria-pressed={p.selectedNode === n.id}
-              aria-label={`${n.label}, ${n.kind}, ${n.stateLabel}`}
+              aria-label={`${n.kind}, ${n.label}, ${n.stateLabel}${n.ownerLabel ? ` · ${n.ownerLabel}` : ''}`}
               onClick={() => p.onSelectNode?.(n.id)}
+              onFocus={() => p.onFocusNode?.(n.id)}
               onKeyDown={(ev) => {
                 if (ev.key === 'Enter' || ev.key === ' ') {
                   ev.preventDefault();

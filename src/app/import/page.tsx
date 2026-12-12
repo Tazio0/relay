@@ -16,7 +16,7 @@ export default function ImportPage() {
   return (
     <div className="shell">
       <header className="site-header"><Wordmark /><nav aria-label="Main"><a className="btn btn-small btn-quiet" href="/demo">Try the demo</a></nav></header>
-      <main id="main"><ManifestImport examples={examples} /></main>
+      <main id="main" tabIndex={-1}><ManifestImport examples={examples} /></main>
     </div>
   );
 }

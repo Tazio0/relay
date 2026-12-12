@@ -143,7 +143,7 @@ export function DemoApp() {
   const r = model.readiness;
 
   return (
-    <div>
+    <div data-ready={mounted ? 'true' : 'false'}>
       <header className="statusbar">
         <div className="shell statusbar-inner">
           <Wordmark href="/" />
@@ -180,7 +180,7 @@ export function DemoApp() {
             ))}
           </nav>
 
-          <main id="main" style={{ minWidth: 0 }}>
+          <main id="main" tabIndex={-1} style={{ minWidth: 0 }}>
             {!ui.guideDismissed ? <Guide state={state} model={model} section={section} dispatch={dispatch} go={go} onSkip={() => setUi({ ...ui, guideDismissed: true })} /> : null}
             {section === 'overview' ? <OverviewSection {...props} /> : null}
             {section === 'repositories' ? <ReposSection {...props} /> : null}

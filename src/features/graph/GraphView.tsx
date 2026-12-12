@@ -179,6 +179,7 @@ export function GraphView(p: GraphViewProps) {
             setFocusId(id);
             p.onSelectNode(p.selectedNode === id ? null : id);
           }}
+          onFocusNode={setFocusId}
           onSelectEdge={(id) => p.onSelectEdge(p.selectedEdge === id ? null : id)}
           className={panning ? 'panning' : ''}
         />

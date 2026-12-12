@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Progress, StatePill } from '../ui/primitives.tsx';
+import { Progress, StatePill, TableWrap } from '../ui/primitives.tsx';
 import type { DemoModel } from '../../demo/model.ts';
 import { SAMPLE_EVENTS, RELEASE_NAME, BASELINE_REVISION, REPO, BRAND_REPO, REF } from '../../demo/parcelroom.ts';
 import type { SectionProps } from './types.ts';
@@ -132,7 +132,7 @@ export function ReposSection({ go }: SectionProps) {
     <div className="stack">
       <h1 id="section-heading" tabIndex={-1}>Repositories</h1>
       <p className="muted">These two repositories are part of the fictional Parcelroom sample. Nothing here was read from GitHub.</p>
-      <div className="table-wrap">
+      <TableWrap label="Sample repositories (scrolls sideways)">
         <table>
           <caption className="sr-only">Sample repositories</caption>
           <thead><tr><th scope="col">Repository</th><th scope="col">Ref</th><th scope="col">Source state</th><th scope="col">Notes</th></tr></thead>
@@ -147,7 +147,7 @@ export function ReposSection({ go }: SectionProps) {
             ))}
           </tbody>
         </table>
-      </div>
+      </TableWrap>
       <section className="card">
         <h2>Connecting a real repository</h2>
         <p>A connected repository shows one of these states, always with the time it was last read: <b>Current</b>, <b>Syncing</b>, <b>Limited</b>, <b>Permission required</b>, <b>Unsupported</b>, <b>Disconnected</b> or <b>Stale</b>. Relay only reads. It never changes a repository.</p>

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { effort, formatMinutes, whoCanHelp } from '../../domain/recovery.ts';
 import { nameOf } from '../../demo/model.ts';
 import { BOARD, DEPENDENCIES, GUIDE_STEPS, PEOPLE, POLICY, RESOURCES, SAMPLE_EVENTS, FIX_FOR_STRATEGY } from '../../demo/parcelroom.ts';
-import { StatePill } from '../ui/primitives.tsx';
+import { StatePill, TableWrap } from '../ui/primitives.tsx';
 import type { SectionProps } from './types.ts';
 
 const resourceLabel = (id: string | null) => RESOURCES.find((r) => r.id === id)?.label ?? 'None';
@@ -101,7 +101,7 @@ export function RecoverySection({ state, model, dispatch, go }: SectionProps) {
                   <p>{a.summary}</p>
                   <p className="muted">{a.tradeoff}</p>
                   <p><b>Effort:</b> {formatMinutes(e)}</p>
-                  <div className="table-wrap">
+                  <TableWrap label="Strategy tasks (scrolls sideways)">
                     <table>
                       <caption className="sr-only">{`Tasks for ${a.title}`}</caption>
                       <thead><tr><th scope="col">Task</th><th scope="col">Owner</th><th scope="col">Minutes</th></tr></thead>
@@ -125,7 +125,7 @@ export function RecoverySection({ state, model, dispatch, go }: SectionProps) {
                         ))}
                       </tbody>
                     </table>
-                  </div>
+                  </TableWrap>
                   <details>
                     <summary>Assumptions, safety and what still needs proof</summary>
                     <div className="stack">
@@ -161,7 +161,7 @@ export function RecoverySection({ state, model, dispatch, go }: SectionProps) {
             </div>
           ) : null}
           <p className="muted small">Approved by {nameOf(plan.approvedBy)} at {plan.approvedAt.replace('T', ' ').replace('Z', ' UTC')}. Finishing the tasks does not make the release ready: only fresh evidence does.</p>
-          <div className="table-wrap">
+          <TableWrap label="Plan tasks (scrolls sideways)">
             <table>
               <caption className="sr-only">Plan tasks</caption>
               <thead><tr><th scope="col">Task</th><th scope="col">Owner</th><th scope="col">Minutes</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
@@ -209,7 +209,7 @@ export function RecoverySection({ state, model, dispatch, go }: SectionProps) {
                 })}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
           <div className="stack" style={{ marginTop: '1rem' }}>
             <h3>Fix</h3>
             {!fixLoaded ? (
@@ -261,7 +261,7 @@ export function WorkboardSection({ state, model, go }: SectionProps) {
     <div className="stack">
       <h1 id="section-heading" tabIndex={-1}>Workboard</h1>
       <p role="status"><b>The board says {model.readiness.counts.boardDone} of {model.readiness.counts.boardTotal} done.</b> Relay says {model.readiness.counts.gatesCurrent} of {model.readiness.counts.gatesTotal} required checks are current for {model.revision}. Completion doesn&apos;t mean consistency.</p>
-      <div className="table-wrap">
+      <TableWrap label="Release board (scrolls sideways)">
         <table>
           <caption className="sr-only">Release board</caption>
           <thead><tr><th scope="col">Task</th><th scope="col">Linked resource</th><th scope="col">Owner</th><th scope="col">Board</th><th scope="col">Relay</th></tr></thead>
@@ -280,7 +280,7 @@ export function WorkboardSection({ state, model, go }: SectionProps) {
             })}
           </tbody>
         </table>
-      </div>
+      </TableWrap>
       <section className="card" aria-labelledby="recovery-tasks">
         <h2 id="recovery-tasks">Recovery tasks</h2>
         {tasks.length === 0 ? <p className="muted">No approved plan yet. <button type="button" className="rowbtn" onClick={() => go('recovery')}>Open recovery</button></p> : (

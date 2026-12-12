@@ -8,6 +8,7 @@
   --line: #d9d6cc;
   --line-strong: #b9b5a7;
   --orange: #dc4814;
+  --accent: #c2410c;
   --orange-ink: #a8340a;
   --green: #1d6b3f;
   --green-bg: #e3f0e8;
@@ -106,7 +107,7 @@ small, .small { font-size: 0.875rem; }
 .btn:hover { background: var(--paper-2); color: var(--ink); }
 .btn-primary { background: var(--ink); color: #fff; }
 .btn-primary:hover { background: #333; color: #fff; }
-.btn-accent { background: var(--orange); border-color: var(--orange); color: #fff; }
+.btn-accent { background: var(--accent); border-color: var(--accent); color: #fff; }
 .btn-accent:hover { background: var(--orange-ink); border-color: var(--orange-ink); color: #fff; }
 .btn-quiet { border-color: var(--line-strong); font-weight: 500; }
 .btn-small { min-height: 36px; padding: 0.3rem 0.7rem; font-size: 0.9rem; }
@@ -146,6 +147,8 @@ small, .small { font-size: 0.875rem; }
 .statusbar .metric { font-size: 0.9rem; color: var(--ink-2); display: inline-flex; align-items: center; gap: 0.35rem; white-space: nowrap; }
 .statusbar .metric b { color: var(--ink); font-weight: 700; }
 .sample-badge { border: 1.5px solid var(--ink); border-radius: 6px; padding: 0.1rem 0.5rem; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; background: #fff; }
+
+main:focus { outline: none; }
 
 /* App layout */
 .app { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 1.5rem; align-items: start; padding-top: 1rem; }
