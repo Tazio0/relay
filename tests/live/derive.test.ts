@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { analyzeLive, effectiveSources, mergeLive, openChangeRows, orderGateRows, releaseModel, toDomain } from '../../src/live/derive.ts';
+import { analyzeLive, effectiveSources, latestRelevantChange, mergeLive, openChangeRows, orderGateRows, releaseModel, toDomain } from '../../src/live/derive.ts';
 import type { Snapshot } from '../../src/live/types.ts';
 
 const NOW = new Date('2026-12-12T12:00:00Z');
@@ -128,5 +128,32 @@ describe('the same answer for everyone, whatever order rows arrive in', () => {
     assert.deepEqual(orderGateRows(reversed(rows)).map((x) => x.key), ['a-lint', 'contract', 'smoke', 'sign-off']);
     assert.deepEqual(orderGateRows([g('b', ['a']), g('a', ['b'])]).map((x) => x.key), ['a', 'b'], 'a cycle falls back to key order');
     assert.deepEqual(orderGateRows([g('x', ['not-a-gate'])]).map((x) => x.key), ['x'], 'a dependency on a missing gate does not hold a gate back');
+  });
+});
+
+
+describe('release change coverage', () => {
+  const releaseRepos = [{ release_id: 'rel', repository_id: 'r1', ref: 'main', head_sha: hex('a') }];
+  it('retains older relevant events outside the Impact window and ignores CI activity', () => {
+    const older = change('old', 30, ['a']);
+    const check = { ...change('check', 0, []), kind: 'check' };
+    const s = snapshot({ releaseRepos, changes: [older, check] });
+    assert.equal(openChangeRows(s, NOW).length, 1);
+    assert.equal(latestRelevantChange(s, 'rel'), older.occurred_at);
+  });
+  it('includes upstream dependencies and shared manual changes, but excludes unrelated mapped repositories', () => {
+    const s = snapshot({ releaseRepos });
+    s.resources.push({ ...s.resources[0]!, id: 'up', repository_id: 'r2' }, { ...s.resources[0]!, id: 'other', repository_id: 'r3' });
+    s.dependencies.push({ ...s.dependencies[0]!, id: 'up-edge', from_resource: 'up', to_resource: 'a' });
+    s.changes = [{ ...change('up', 2, ['up']), repository_id: 'r2' }, { ...change('other', 1, ['other']), repository_id: 'r3' }];
+    assert.equal(latestRelevantChange(s, 'rel'), s.changes[0]!.occurred_at);
+    const manual = { ...change('manual', 0, ['a']), repository_id: null, kind: 'manual' };
+    s.changes.push(manual);
+    assert.equal(latestRelevantChange(s, 'rel'), manual.occurred_at);
+  });
+  it('preserves static truncation warnings across polling', () => {
+    const s = snapshot({ truncated: ['resources', 'change_events'] });
+    const refreshed = { ...s, truncated: ['signoffs'] };
+    assert.deepEqual(mergeLive(s, refreshed).truncated, ['resources', 'signoffs']);
   });
 });

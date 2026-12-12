@@ -182,6 +182,42 @@ export function currentPlan(s: Pick<Snapshot, 'plans'>, releaseId: string): Plan
   return approved ?? mine.filter((p) => p.status === 'proposed').sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0] ?? null;
 }
 
+/** The release scope includes shared resources and upstream dependencies. Use all loaded
+ * changes, not the 14-day Impact view, so an unresolved change cannot expire into Ready.
+ * Status/CI activity is not a code change. Until provider refs are persisted, repository
+ * changes are conservatively considered relevant across its branches. */
+export function latestRelevantChange(s: Snapshot, releaseId: string): string | undefined {
+  const repoIds = new Set(s.releaseRepos.filter((r) => r.release_id === releaseId).map((r) => r.repository_id));
+  const resources = s.resources.filter((r) => r.archived_at === null);
+  const activeIds = new Set(resources.map((r) => r.id));
+  const scoped = new Set(resources.filter((r) => r.repository_id === null || repoIds.has(r.repository_id)).map((r) => r.id));
+  const upstream = new Map<string, string[]>();
+  for (const edge of s.dependencies) {
+    if (edge.status === 'rejected' || edge.status === 'retired' || !activeIds.has(edge.from_resource) || !activeIds.has(edge.to_resource)) continue;
+    const list = upstream.get(edge.to_resource) ?? [];
+    list.push(edge.from_resource);
+    upstream.set(edge.to_resource, list);
+  }
+  const queue = [...scoped];
+  for (let i = 0; i < queue.length; i += 1) {
+    for (const parent of upstream.get(queue[i]!) ?? []) {
+      if (!scoped.has(parent)) { scoped.add(parent); queue.push(parent); }
+    }
+  }
+  const upstreamRepos = new Set(resources.filter((r) => scoped.has(r.id) && r.repository_id !== null).map((r) => r.repository_id));
+  let latest: string | undefined;
+  for (const change of s.changes) {
+    if (!['manual', 'ref-update', 'pull-request', 'wiki'].includes(change.kind)) continue;
+    const relevant = change.resource_ids.some((id) => scoped.has(id) || !activeIds.has(id))
+      || (change.repository_id !== null && repoIds.has(change.repository_id))
+      || (change.resource_ids.length === 0 && (change.repository_id === null || upstreamRepos.has(change.repository_id)));
+    if (relevant && (!latest || Date.parse(change.occurred_at) > Date.parse(latest))) latest = change.occurred_at;
+  }
+  return latest;
+}
+
+const RELEASE_INPUT_TABLES = new Set(['repositories', 'resources', 'dependencies', 'change_events', 'release_repositories', 'release_gates', 'verification_records', 'signoffs', 'recovery_plans', 'plan_tasks', 'findings']);
+
 export function releaseModel(s: Snapshot, releaseId: string, analysis: Analysis | null): ReleaseModel | null {
   const release = s.releases.find((r) => r.id === releaseId);
   if (!release) return null;
@@ -241,12 +277,15 @@ export function releaseModel(s: Snapshot, releaseId: string, analysis: Analysis 
   const openPlanTasks = approved ? tasks.filter((t) => t.status === 'todo' || t.status === 'doing').length : 0;
   const planStale = Boolean(approved && analysis && plan && plan.analysis_key !== analysis.key);
 
+  const evidenceAfter = latestRelevantChange(s, releaseId);
+  const truncated = s.truncated.some((t) => RELEASE_INPUT_TABLES.has(t));
+  const incompleteInputs = truncated || s.releaseRepos.filter((r) => r.release_id === releaseId).length !== tuples.length;
   const input: ReadinessInput = {
     policy, candidate, evidence, work: [], openPlanTasks,
     analysis: analysis ? { complete: analysis.complete, outcome: analysis.outcome, counts: analysis.counts, summary: analysis.summary } : null,
-    findings, planStale, nameOf: (id) => memberName(s, id),
+    findings, planStale, incompleteInputs, ...(evidenceAfter ? { evidenceAfter } : {}), nameOf: (id) => memberName(s, id),
   };
-  return { restricted: false, release, policy, candidate, readiness: evaluateReadiness(input), plan, tasks, planStale, truncated: s.truncated.some((t) => ['verification_records', 'signoffs', 'plan_tasks', 'findings'].includes(t)) };
+  return { restricted: false, release, policy, candidate, readiness: evaluateReadiness(input), plan, tasks, planStale, truncated };
 }
 
 // ------------------------------------------------------------------ small helpers for screens
@@ -267,7 +306,9 @@ export const canLead = (role: Snapshot['me']['role']) => role === 'owner' || rol
 /** Merge freshly polled rows into a snapshot, never touching what the poll does not carry. */
 export function mergeLive(s: Snapshot, live: Pick<Snapshot, 'members' | 'repositories' | 'sources' | 'changes' | 'activity' | 'records' | 'findings' | 'signoffs' | 'plans' | 'tasks' | 'restricted' | 'truncated' | 'fetchedAt'>): Snapshot {
   const me = live.members.find((m) => m.user_id === s.meId) ?? s.me;
-  return { ...s, ...live, me };
+  const staticTables = new Set(['resources', 'dependencies', 'release_gates', 'release_repositories']);
+  const truncated = [...new Set([...s.truncated.filter((t) => staticTables.has(t)), ...live.truncated])];
+  return { ...s, ...live, me, truncated };
 }
 
 export type { RecordRow, SignoffRow, ResourceRow };

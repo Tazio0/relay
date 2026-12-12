@@ -1,3 +1,5 @@
+> Historical Iteration 0 plan. Not current status; see the README and takeover verification record.
+
 # Iteration 0 — December 11–13, 2026
 
 - [x] Initial source tree and impact engine

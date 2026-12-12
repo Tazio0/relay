@@ -1,27 +1,52 @@
 # Relay
 
-GitHub knows what changed. Relay helps understand what that change means.
+**Completion doesn't mean consistency.**
 
-A repository-connected dependency and impact analysis tool for software teams. Solo entry for AWS Amplify Your Ideas, #workplace-efficiency. **Iteration 0 prototype, not a production service.**
+Relay helps software teams discover which completed work needs checking again after a change, why it matters, who can help, and what evidence a release needs before it is ready again.
 
-## Run locally
+A solo project by Tazio Petersen for AWS Amplify Your Ideas, in the workplace-efficiency category. AI coding assistance was used during development (Claude and ChatGPT). This repository is a development build, not a deployed production service.
 
-Use Node.js 24 LTS (target development runtime).
+## Try the sample
+
+Use Node.js 24 (the CI target) and npm. The application supports Node.js 22.18 or newer.
 
 ```sh
-npm install
-npm test
+npm ci
 npm run dev
 ```
 
-The local demo uses a clearly labelled synthetic dependency graph. It identifies potentially affected resources and displays an evidence path. A dependency does not prove a defect. The engine has bounded traversal and distinguishes inferred from confirmed relationships.
+Open `http://localhost:3000/demo`. Parcelroom is a fictional workspace, explicitly labelled as a sample. No account or GitHub connection is required for this walkthrough.
 
-## Status
+1. Start with a completed workboard and a ready release.
+2. Apply the sample database migration. Follow the downstream paths in Impact and the Dependency graph.
+3. Compare recovery strategies, approve a plan and complete its tasks.
+4. Load the sample fix and record fresh checks and sign-off. Finishing tasks alone does not prove release readiness.
 
-- Implemented: deterministic graph traversal, cycle handling, evidence paths, confidence labels, bounded analysis, initial tests and React demo source.
-- Planned: authorized GitHub App, repository/branch/commit/PR/issue/CI sync, projects and wiki integration, recovery planning, verification, workspace access controls, Amplify deployment.
-- No credentials, live monitoring, AWS configuration or deployment included yet.
+## How it works
 
-See [architecture](docs/architecture.md) and [iteration plan](docs/iteration-0.md).
+- A directed graph records dependencies between resources. Confirmed links and inferred links are distinguished; neither is proof of a defect.
+- The deterministic impact engine follows paths from changed resources to dependents, with a bounded traversal and an explicit incomplete state.
+- Recovery strategies produce ordered tasks for human approval. Relay does not automatically change an external repository.
+- Readiness uses evidence for the exact release candidate and policy. A relevant recorded change can make older proof insufficient even if the candidate has not moved. Missing or truncated inputs cannot establish readiness.
+- The signed-in application is designed for shared workspaces, scoped roles and read-only GitHub App integration. It does not substitute sample data if configuration is missing.
 
-MIT licence. Commit the generated npm lockfile after installing dependencies, then change CI to `npm ci`.
+## Verification
+
+```sh
+npm run lint
+npm run typecheck
+npm test
+npm run build
+npx playwright install chromium
+npm run verify
+```
+
+The database and emulated browser tests need a disposable PostgreSQL server (16 is the tested target) or `RELAY_TEST_DATABASE_URL` pointing to a test PostgreSQL cluster, not a production database. The harness creates and drops test databases. Browser runs exercise production builds, including a separately built test-only emulated backend.
+
+See [architecture](docs/architecture.md), the [takeover verification record](docs/evidence/takeover-2026-12-12.md), and the [large-graph profile](docs/evidence/large-graph-profile.md). The takeover did not reproduce the full build or deployed backend tests in its environment; the verification record separates the actual runs from previous reported results.
+
+## Deployment status
+
+Amplify configuration, database migrations and GitHub App adapters are present, but the production integration is not yet verified. Do not treat `/demo` as evidence of a real GitHub connection. In particular, GitHub check events must be connected to release verification records before the signed-in release workflow is ready for real use. Automatic repository catch-up, real Data API authorization tests and competition deliverables remain open. Configure credentials outside Git using the names in `.env.example`; never commit secrets. A real preview, live integration tests and explicit approval are required before production deployment or public release.
+
+MIT licensed; see [LICENSE](LICENSE).

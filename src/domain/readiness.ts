@@ -196,6 +196,10 @@ export type ReadinessInput = {
   findings: readonly Finding[];
   /** The approved recovery plan was written before a newer event and needs a second look. */
   planStale?: boolean;
+  /** Latest relevant recorded change: existing proof must be newer than this event. */
+  evidenceAfter?: string;
+  /** A capped or incomplete release snapshot cannot establish readiness. */
+  incompleteInputs?: boolean;
   /** Display names for people ids in messages. Defaults to the id. */
   nameOf?: (personId: string) => string;
 };
@@ -265,6 +269,17 @@ export function evaluateReadiness(input: ReadinessInput): Readiness {
   if (input.analysis && !input.analysis.complete) {
     reasons.push({ code: 'analysis-incomplete', severity: 'warning', text: 'Impact analysis did not finish, so some dependents are unknown rather than unaffected.' });
   }
+  const proofById = new Map(input.evidence.map((e) => [e.id, e]));
+  const uncoveredChange = input.evidenceAfter !== undefined && gates.some((g) => {
+    const proof = g.evidenceId ? proofById.get(g.evidenceId) : undefined;
+    return g.state === 'current' && (!proof || epoch(proof.startedAt) <= epoch(input.evidenceAfter!));
+  });
+  if (uncoveredChange) {
+    reasons.push({ code: 'change-unverified', severity: 'warning', text: 'A relevant recorded change is newer than at least one required check or sign-off. Obtain fresh evidence before relying on this release.' });
+  }
+  if (input.incompleteInputs) {
+    reasons.push({ code: 'inputs-incomplete', severity: 'warning', text: 'Some release inputs are missing or the loaded data is incomplete. Relay cannot establish readiness.' });
+  }
   if (input.planStale) {
     reasons.push({ code: 'plan-stale', severity: 'warning', text: 'The approved recovery plan predates a newer change. Review it before relying on it.' });
   }
@@ -280,13 +295,17 @@ export function evaluateReadiness(input: ReadinessInput): Readiness {
   } else if (openWork.length || (input.openPlanTasks ?? 0) > 0) {
     status = 'incomplete';
     headline = `Incomplete: ${openWork.length ? plural(openWork.length, 'planned task') : plural(input.openPlanTasks ?? 0, 'recovery task')} still open`;
-  } else if (counts.gatesCurrent < counts.gatesTotal || (input.analysis && !input.analysis.complete) || input.planStale) {
+  } else if (counts.gatesCurrent < counts.gatesTotal || (input.analysis && !input.analysis.complete) || input.planStale || uncoveredChange || input.incompleteInputs) {
     status = 'needs-verification';
     headline =
       counts.gatesCurrent === counts.gatesTotal
         ? input.analysis && !input.analysis.complete
           ? 'Needs verification: impact analysis is incomplete'
-          : 'Needs verification: the recovery plan needs review'
+          : input.incompleteInputs
+            ? 'Needs verification: release inputs are incomplete'
+            : uncoveredChange
+              ? 'Needs verification: a recorded change needs fresh evidence'
+              : 'Needs verification: the recovery plan needs review'
         : `Needs verification: ${counts.gatesCurrent} of ${counts.gatesTotal} required checks are current for ${candidateLabel}`;
   } else {
     status = 'ready';

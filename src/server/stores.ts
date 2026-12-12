@@ -3,7 +3,7 @@ import { toChangeRecord } from '../integrations/github/record.ts';
 import type { Claimed, SyncRunnerStore, TargetInfo } from '../integrations/github/runner.ts';
 import type { DeliveryState, RepoStatus, Scope, WebhookStore } from '../integrations/github/store.ts';
 import type { SyncOutput } from '../integrations/github/sync.ts';
-import { call, type ServiceDb } from './dataApi.ts';
+import { call, type ServiceDb } from './serviceDb.ts';
 import { resourcesTouched, type PathedResource } from './mapping.ts';
 
 type Row = Record<string, unknown>;

@@ -157,6 +157,7 @@ export function createLiveApi(db: DataClient) {
       const me = l.members.find((m) => m.user_id === meId);
       if (!w || !me) return fail('You are not a member of this workspace, or it no longer exists.', 'not-member');
       const releaseRows = ((releases as { data: ReleaseRow[] | null }).data ?? []);
+      if (((releaseRepos as { data: ReleaseRepoRow[] | null }).data ?? []).length >= 500) truncated.push('release_repositories');
       return ok({
         workspace: { id: w.id, name: w.name }, meId, me, members: l.members,
         joinLinks: me.role === 'owner' ? ((links as { data: JoinLinkRow[] | null }).data ?? []) : [],

@@ -1,7 +1,40 @@
 # Architecture
 
-A pure TypeScript impact engine is independent of the UI and integrations. Edges point from prerequisite to dependent, with evidence and confidence. Analysis is advisory; affected means needs revalidation, not confirmed broken. The prototype shows one preferred evidence path per resource, not all paths.
+Relay is a Next.js App Router application. The public demo operates on a local sample state machine; the signed-in workspace uses the Amplify-compatible data layer. The two modes share domain rules, not data.
 
-Planned: GitHub App with explicit authorization for selected repos; server-side credentials, authenticated webhooks, deduplication, minimal retention, tenant isolation; never assume a pasted URL grants access. Ingest metadata for branches, commits, PRs, issues and checks first. Project boards and wikis require separate access and capability verification. Avoid automatic repository modifications.
+```text
+GitHub App → authenticated webhook / bounded sync → normalized facts → PostgreSQL
+                                                                   ↓
+Browser → Amplify authentication → Data API → scoped workspace snapshot
+                                               ↓
+                         impact graph → recovery → release readiness
+```
 
-Amplify: hosting, authentication, shared persistence, data access and a trusted webhook boundary, pending official tooling validation. Keep sample mode usable without sign-in. Verify free tier limits and mandatory Amplify skill use before production deployment.
+## Boundaries
+
+- `src/engine`: deterministic graph traversal, independent of the UI, database and network.
+- `src/domain`: impact, manifest, readiness, recovery and handoff rules.
+- `src/demo`: fictional Parcelroom scenario, reducer and local storage.
+- `src/integrations/github`: read-only provider adapters, event normalization and synchronization; verified against fixtures, not a live provider.
+- `src/server`: trusted provider handlers and database calls. `serviceDb.ts` defines the small injectable database contract; `dataApi.ts` constructs the AWS-backed client.
+- `src/live`: user-level data access, snapshot derivation and polling.
+- `src/features`, `src/app`: the workspace screens and Next.js routes.
+- `migrations`: PostgreSQL tables, row policies and narrow functions. Local emulation is not proof of the deployed Data API's authorization behavior.
+
+The browser must not import trusted server or provider integration code. The public demo never silently supplies data to a signed-in workspace. A read-only GitHub App is intended to ingest data only from authorized repositories. Provider entitlement and workspace scope both matter when private repository data is visible.
+
+## Readiness and change scope
+
+Edges run from prerequisite to dependent. Impact distinguishes confirmed from inferred paths. Affected means needs checking, not confirmed broken. Incomplete traversal or data caps cannot be interpreted as no impact.
+
+Release evidence must match the candidate revision, repository, ref and policy; the latest attempt decides. Human sign-off is tied to prerequisite evidence. The takeover adds a conservative freshness rule: checks begun before or at the most recent relevant recorded change cannot establish readiness. The release scope includes shared and upstream resources, uses all loaded change records rather than the 14-day UI window, and retains static truncation warnings across polls. Provider branch-level identity is not yet persisted in the change model, so repository changes can conservatively invalidate more releases than necessary. An explicit audited lead review/dismissal workflow remains to be implemented; this is a first safeguard, not the final change-coverage design.
+
+## Integration limits and configuration
+
+The current GitHub ingest path writes normalized change facts, but the production check-to-verification path is not implemented. A live GitHub check must eventually be associated with the correct authorized repository, exact revision, uniquely identified check/run/attempt and current release policy, with late and duplicate deliveries handled safely. Browser fixtures seed verification records directly; those fixtures do not validate the missing integration.
+
+The sync route currently services a global queue. Before wiring automatic catch-up, review authorization, workspace scoping, concurrency and rate controls. Until then the UI identifies initial sync as queued rather than running.
+
+See `.env.example` for configuration names. The backend URL and publishable key are browser-safe configuration; GitHub App credentials, state-signing and sync secrets are server-only. Keep real values out of Git. The emulated backend build is test-only; never set `RELAY_E2E_FAKE_BACKEND` in a deployment.
+
+Production and preview deployment, real Amplify authentication and Data API tests, live GitHub testing, and rollback procedures have not yet been verified. The repository must remain private pending release review and approval.

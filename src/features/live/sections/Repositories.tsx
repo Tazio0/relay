@@ -28,7 +28,7 @@ export function Repositories({ c }: { c: Ctx }) {
   }, [c.api, snap.workspace.id, snap.me.role, snap.me.can_connect_repos]);
 
   const code = c.query.get('error');
-  const returned = c.query.get('connected') ? 'The repository is connected. Relay is doing its first bounded read now; the sources below show how far it has got.'
+  const returned = c.query.get('connected') ? 'The repository is connected and its first read is queued. Press Sync now to run it.'
     : c.query.get('installed') ? 'The GitHub App is installed, but no repository was chosen yet. Enter the repository below to connect it.'
     : c.query.get('confirmed') ? 'Your GitHub access was confirmed. Private details you are entitled to are now visible to you for the next hour.' : null;
 

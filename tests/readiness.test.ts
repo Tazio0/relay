@@ -220,3 +220,20 @@ test('there is no way to reach Ready without current evidence for every gate (ex
     }
   }
 });
+
+test('a recorded change requires fresh proof, even with all revision gates current', () => {
+  const before = '2026-12-12T10:00:00Z';
+  const change = '2026-12-12T11:00:00Z';
+  const after = '2026-12-12T12:00:00Z';
+  const old = [ev('a', 'success', { startedAt: before }), ev('b', 'success', { startedAt: before })];
+  const stale = evaluateReadiness(base({ evidence: old, evidenceAfter: change }));
+  assert.equal(stale.status, 'needs-verification');
+  assert.equal(stale.counts.gatesCurrent, 2);
+  assert.ok(stale.reasons.some((r) => r.code === 'change-unverified'));
+  const one = [...old, ev('a', 'success', { startedAt: after })];
+  assert.equal(evaluateReadiness(base({ evidence: one, evidenceAfter: change })).status, 'needs-verification');
+  const fresh = [...one, ev('b', 'success', { startedAt: after })];
+  assert.equal(evaluateReadiness(base({ evidence: fresh, evidenceAfter: change })).status, 'ready');
+  assert.equal(evaluateReadiness(base({ evidence: fresh, incompleteInputs: true })).status, 'needs-verification');
+  assert.equal(evaluateReadiness(base({ evidence: fresh, evidenceAfter: after })).status, 'needs-verification');
+});

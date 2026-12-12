@@ -4,7 +4,7 @@ import { describe, it } from 'node:test';
 import { INTENT_COOKIE } from '../../src/integrations/github/connection.ts';
 import { signBody } from '../../src/integrations/github/signature.ts';
 import { backendConfig, githubConfig, runtimeStatus } from '../../src/server/config.ts';
-import type { DbError, ServiceDb } from '../../src/server/dataApi.ts';
+import type { DbError, ServiceDb } from '../../src/server/serviceDb.ts';
 import { callbackRoute, startRoute, type ConnectDeps } from '../../src/server/handlers/connect.ts';
 import { syncRoute } from '../../src/server/handlers/sync.ts';
 import { webhookRoute } from '../../src/server/handlers/webhook.ts';

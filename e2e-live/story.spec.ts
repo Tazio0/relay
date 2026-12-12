@@ -88,14 +88,11 @@ test('a green check on an old revision is not enough, and readiness returns only
   await expect(page.getByTestId('readiness-headline')).toContainText(SHA2);
 });
 
-// KNOWN GAP, not yet decided or fixed (see HANDOFF.md, open item 1). A change recorded in Relay does not move the
-// candidate revision, and with no approved recovery plan nothing marks the release as having unresolved change
-// coverage, so the verdict stays Ready while Impact lists five resources that need checking again. The brief says
-// unresolved change coverage must prevent a green result. This test states the intended behaviour and is skipped
-// until the rule is decided.
-test.fixme('a recorded change that no plan or review covers keeps the release from showing Ready', async ({ page, request }) => {
+// A recorded change does not move the candidate, but older proof must not establish readiness.
+test('a recorded change that no plan or review covers keeps the release from showing Ready', async ({ page, request }) => {
   await readyOnFirstRevision(page, request);
   await recordChange(page, 'Rename orders.total to orders.amount', ['Orders migration']);
   await open(page, 'Releases');
-  await expect(pill(page)).not.toContainText('Ready');
+  await expect(pill(page)).toContainText('Needs verification');
+  await expect(page.getByTestId('readiness-headline')).toContainText('recorded change');
 });
