@@ -17,7 +17,7 @@ const skip = dbUnavailableReason() ?? false;
 
 describe('workspace database (PostgreSQL, emulated auth)', { skip }, () => {
   let db: Db;
-  const w: Record<string, string> = {};
+  const w = {} as Record<'ws' | 'ws2' | 'inst' | 'pub' | 'priv' | 'pubA' | 'pubB' | 'privR' | 'wsR' | 'other' | 'dep' | 'rel' | 'gate' | 'plan1', string>;
 
   const one = async (who: Who, sql: string, params: unknown[] = []) => (await db.as(who, (q) => q(sql, params))).rows[0];
   const rows = async (who: Who, sql: string, params: unknown[] = []) => (await db.as(who, (q) => q(sql, params))).rows;
@@ -328,6 +328,151 @@ describe('workspace database (PostgreSQL, emulated auth)', { skip }, () => {
       await one(U(CONTRIB), `insert into public.task_comments (workspace_id, task_id, body) values ($1, $2, 'Done in PR 41') returning id`, [w.ws, mine]);
       await denied(rows(U(VIEWER), `insert into public.task_comments (workspace_id, task_id, body) values ($1, $2, 'hi')`, [w.ws, mine]), '42501');
       assert.equal(await count(U(VIEWER), 'task_comments'), 1);
+    });
+  });
+
+  describe('connection and ingest functions', () => {
+    const SVC_FUNCS = [
+      `public.connect_installation('00000000-0000-0000-0000-000000000000', 'u', 1, 'a', '{}')`,
+      `public.connect_repository('00000000-0000-0000-0000-000000000000', 'u', '00000000-0000-0000-0000-000000000000', 1, 'a/b', 'public', 'main', null)`,
+      `public.record_entitlements('00000000-0000-0000-0000-000000000000', 'u', '{}', 60)`,
+      `public.set_installation_status(1, 'removed')`,
+      `public.set_repository_status(1, 1, 'access-removed')`,
+      `public.resolve_scopes(1, 1)`,
+      `public.apply_fact('00000000-0000-0000-0000-000000000000', null, 'k', 'push', null, 's', now(), '{}')`,
+      `public.record_ref_update('00000000-0000-0000-0000-000000000000', 'main', 'branch', null, null, false, false)`,
+      `public.sync_target('00000000-0000-0000-0000-000000000000')`,
+      `public.save_sync_result('00000000-0000-0000-0000-000000000000', null, null, null, '[]', false, '[]', '{}')`,
+      `public.touch_sources('00000000-0000-0000-0000-000000000000', '{}')`,
+      `public.mark_sources('00000000-0000-0000-0000-000000000000', 'stale', 'x', 'y')`,
+    ];
+    const SHA = (c: string) => c.repeat(40);
+    const g = {} as Record<'inst' | 'repo', string>;
+
+    it('is callable only with the service role, except the permission check a person may ask', async () => {
+      for (const f of SVC_FUNCS) {
+        await denied(one(U(OWNER), `select * from ${f}`), '42501');
+        await denied(one(ANON, `select * from ${f}`), '42501');
+      }
+      assert.equal((await one(U(OWNER), `select public.can_connect_repositories($1) as r`, [w.ws])).r, true);
+      assert.equal((await one(U(CONTRIB), `select public.can_connect_repositories($1) as r`, [w.ws])).r, false);
+      assert.equal((await one(U(OUTSIDER), `select public.can_connect_repositories($1) as r`, [w.ws])).r, false);
+      await denied(one(ANON, `select public.can_connect_repositories($1)`, [w.ws]), '42501');
+    });
+
+    it('connects an installation and a repository only for a person with connection rights, and replays change nothing', async () => {
+      await denied(one(SERVICE, `select public.connect_installation($1, $2, 2002, 'acme', '{}')`, [w.ws, CONTRIB]), '42501');
+      await denied(one(SERVICE, `select public.connect_installation($1, $2, 2002, 'acme', '{}')`, [w.ws, LEAD]), '42501'); // lead without delegated rights
+      await denied(one(SERVICE, `select public.connect_installation($1, $2, 2002, 'acme', '{}')`, [w.ws, OUTSIDER]), '42501');
+      g.inst = (await one(SERVICE, `select public.connect_installation($1, $2, 2002, 'acme', '{"contents":"read"}') as id`, [w.ws, OWNER])).id;
+      assert.equal((await one(SERVICE, `select public.connect_installation($1, $2, 2002, 'acme', '{"contents":"read"}') as id`, [w.ws, OWNER])).id, g.inst, 'same installation, same row');
+      await denied(one(SERVICE, `select public.connect_repository($1, $2, $3, 77, 'acme/api', 'private', 'main', 60)`, [w.ws, CONTRIB, g.inst]), '42501');
+      await denied(one(SERVICE, `select public.connect_repository($1, $2, $3, 77, 'acme/api', 'private', 'main', 60)`, [w.ws2, OTHER, g.inst]), 'P0001'); // installation belongs to another workspace
+      g.repo = (await one(SERVICE, `select public.connect_repository($1, $2, $3, 77, 'acme/api', 'private', 'main', 60) as id`, [w.ws, OWNER, g.inst])).id;
+      assert.equal((await one(SERVICE, `select public.connect_repository($1, $2, $3, 77, 'acme/api', 'private', 'main', 60) as id`, [w.ws, OWNER, g.inst])).id, g.repo);
+      assert.equal(Number((await admin(`select count(*)::int as n from public.sync_jobs where repository_id = $1 and kind = 'initial'`, [g.repo]))[0].n), 1, 'one initial sync, not two');
+      assert.equal(Number((await admin(`select count(*)::int as n from public.monitored_refs where repository_id = $1`, [g.repo]))[0].n), 1);
+      assert.equal(await count(U(OWNER), 'repositories', `id = '${g.repo}'`), 1, 'the connecting person can see the private repository they just proved access to');
+      assert.equal(await count(U(LEAD), 'repositories', `id = '${g.repo}'`), 0, 'nobody else can until the provider confirms them');
+    });
+
+    it('replaces a person\'s provider-confirmed access with the latest answer and bounds its lifetime', async () => {
+      assert.equal((await one(SERVICE, `select public.record_entitlements($1, $2, array[$3::uuid], 30) as n`, [w.ws, LEAD, g.repo])).n, 1);
+      assert.equal(await count(U(LEAD), 'repositories', `id = '${g.repo}'`), 1);
+      await one(SERVICE, `select public.record_entitlements($1, $2, '{}', 30)`, [w.ws, LEAD]);
+      assert.equal(await count(U(LEAD), 'repositories', `id = '${g.repo}'`), 0, 'access that the provider no longer confirms disappears at once');
+      await denied(one(SERVICE, `select public.record_entitlements($1, $2, '{}', 100000)`, [w.ws, LEAD]), 'P0001');
+      assert.equal((await one(SERVICE, `select public.record_entitlements($1, $2, array[$3::uuid], 30) as n`, [w.ws, OUTSIDER, g.repo])).n, 0, 'a non-member gets nothing');
+    });
+
+    it('routes provider events only to approved repositories, and stops when access is removed or suspended', async () => {
+      const scopes = async (repo = 77) => (await rows(SERVICE, `select * from public.resolve_scopes(2002, $1)`, [repo]));
+      assert.equal((await scopes()).length, 1);
+      assert.equal((await scopes(78)).length, 0, 'a repository nobody approved is not routed');
+      assert.equal((await one(SERVICE, `select public.set_installation_status(2002, 'suspended') as n`)).n, 1);
+      assert.equal((await scopes()).length, 0, 'suspended: nothing is routed');
+      assert.equal((await admin(`select state from public.sources where repository_id = $1 limit 1`, [g.repo])).length, 0);
+      await one(SERVICE, `select public.set_installation_status(2002, 'active')`);
+      assert.equal((await scopes()).length, 1);
+      assert.equal((await one(SERVICE, `select public.set_repository_status(2002, 77, 'access-removed') as n`)).n, 1);
+      assert.equal((await scopes()).length, 0);
+      assert.equal((await admin(`select status from public.repositories where id = $1`, [g.repo]))[0].status, 'access-removed');
+      assert.equal(Number((await admin(`select count(*)::int as n from public.sync_jobs where repository_id = $1 and status in ('queued','running')`, [g.repo]))[0].n), 0, 'queued work is cancelled');
+      assert.equal(await count(U(OWNER), 'resources', `repository_id = '${g.repo}'`), 0);
+      assert.equal((await one(SERVICE, `select public.set_repository_status(2002, 77, 'access-removed') as n`)).n, 0, 'repeating it changes nothing');
+      assert.equal((await one(SERVICE, `select public.set_repository_status(2002, 77, 'active') as n`)).n, 1);
+      assert.equal((await one(SERVICE, `select public.set_installation_status(2002, 'removed') as n`)).n, 1);
+      assert.equal((await admin(`select status from public.repositories where id = $1`, [g.repo]))[0].status, 'access-removed');
+      await one(SERVICE, `select public.set_installation_status(2002, 'active')`);
+      await one(SERVICE, `select public.set_repository_status(2002, 77, 'active')`);
+    });
+
+    it('decides what a branch event means under a row lock, the same way the application plans it', async () => {
+      const upd = async (ref: string, before: string | null, after: string | null, o: { forced?: boolean; deleted?: boolean } = {}) =>
+        (await one(SERVICE, `select public.record_ref_update($1, $2, 'branch', $3, $4, $5, $6) as r`, [g.repo, ref, before, after, !!o.forced, !!o.deleted])).r as string;
+      const head = async () => (await admin(`select head_sha from public.monitored_refs where repository_id = $1 and ref = 'main'`, [g.repo]))[0]?.head_sha as string | null;
+      assert.equal(await upd('feature', SHA('a'), SHA('b')), 'ignore', 'a branch nobody monitors');
+      assert.equal(await upd('main', SHA('a'), SHA('b')), 'resync', 'first sight: no baseline yet');
+      await admin(`update public.monitored_refs set head_sha = $2 where repository_id = $1 and ref = 'main'`, [g.repo, SHA('b')]);
+      assert.equal(await upd('main', SHA('b'), SHA('c')), 'record');
+      assert.equal(await head(), SHA('c'));
+      assert.equal(await upd('main', SHA('b'), SHA('c')), 'ignore', 'the same revision twice');
+      assert.equal(await upd('main', SHA('x'), SHA('d')), 'resync', 'a gap: an event was missed or came out of order');
+      assert.equal(await head(), SHA('c'), 'the stored head is not advanced on a gap');
+      assert.equal(await upd('main', SHA('c'), SHA('e'), { forced: true }), 'resync', 'a force-push');
+      assert.equal(Number((await admin(`select count(*)::int as n from public.sync_jobs where repository_id = $1 and kind = 'refresh' and status in ('queued','running')`, [g.repo]))[0].n), 1, 'a single catch-up job however many events asked for it');
+      assert.equal(await upd('main', SHA('c'), null, { deleted: true }), 'drop');
+      assert.equal(await head() ?? null, null);
+      await admin(`update public.repositories set status = 'disconnected' where id = $1`, [g.repo]);
+      assert.equal(await upd('main', SHA('c'), SHA('d')), 'ignore', 'a disconnected repository accepts nothing');
+      await admin(`update public.repositories set status = 'active' where id = $1`, [g.repo]);
+    });
+
+    it('stores each underlying fact once, only for live repositories and only with resources from the same workspace', async () => {
+      const fact = async (repo: string | null, key: string, ids: string[] = []) =>
+        (await one(SERVICE, `select public.apply_fact($1, $2, $3, 'pull-request', $4, 'Merged', now(), $5::uuid[]) as r`, [w.ws, repo, key, SHA('a'), ids])).r as boolean;
+      const mine = (await admin(`insert into public.resources (workspace_id, repository_id, stable_key, kind, label) values ($1, $2, 'fact-test', 'file', 'fact-test') returning id`, [w.ws, g.repo]))[0].id as string;
+      assert.equal(await fact(g.repo, 'pr:77:1:merged', [mine, w.other]), true);
+      assert.equal(await fact(g.repo, 'pr:77:1:merged', [mine]), false, 'the same fact twice');
+      assert.deepEqual((await admin(`select resource_ids from public.change_events where fact_key = 'pr:77:1:merged'`))[0].resource_ids, [mine], 'a resource of another workspace is dropped');
+      await admin(`update public.repositories set status = 'disconnected' where id = $1`, [g.repo]);
+      assert.equal(await fact(g.repo, 'pr:77:2:merged'), false);
+      await admin(`update public.repositories set status = 'active' where id = $1`, [g.repo]);
+      assert.equal(await fact('00000000-0000-0000-0000-00000000dead', 'pr:77:3:merged'), false, 'unknown repository');
+    });
+
+    it('saves a sync result with namespaced resources, source rows and a recorded head, and can archive what vanished', async () => {
+      const other = (await one(SERVICE, `select public.connect_repository($1, $2, $3, 78, 'acme/web', 'public', 'main', null) as id`, [w.ws, OWNER, g.inst])).id;
+      const res = (p: string) => ({ stable_key: `migration:${p}`, kind: 'migration', label: p, paths: [p] });
+      const save = async (repo: string, resources: unknown[], archive = false) => (await one(SERVICE, `select public.save_sync_result($1, $2, 'main', 'private', $3::jsonb, $4, $5::jsonb, '{"git":true}'::jsonb) as r`,
+        [repo, SHA('f'), JSON.stringify(resources), archive, JSON.stringify([{ kind: 'git', state: 'limited', last_success_at: new Date().toISOString(), scope_note: 'Default branch read', omissions: ['Branches: default only'], next_action: 'Nothing to do.' }])])).r;
+      assert.deepEqual(await save(g.repo, [res('db/001.sql'), res('db/002.sql'), { stable_key: 'bad', kind: 'Bad Kind', label: 'x', paths: [] }]), { saved: true, resources: 2, sources: 1 });
+      assert.deepEqual(await save(other, [res('db/001.sql')]), { saved: true, resources: 1, sources: 1 });
+      assert.equal(Number((await admin(`select count(*)::int as n from public.resources where stable_key like 'gh:%:migration:db/001.sql'`))[0].n), 2, 'the same path in two repositories is two resources');
+      assert.equal((await admin(`select head_sha from public.monitored_refs where repository_id = $1 and ref = 'main'`, [g.repo]))[0].head_sha, SHA('f'));
+      assert.deepEqual((await admin(`select state, omissions from public.sources where repository_id = $1 and kind = 'git'`, [g.repo]))[0], { state: 'limited', omissions: ['Branches: default only'] });
+      await save(g.repo, [res('db/001.sql')], true);
+      assert.equal((await admin(`select archived_at is not null as gone from public.resources where repository_id = $1 and label = 'db/002.sql'`, [g.repo]))[0].gone, true, 'a file that left the tree is archived, not deleted');
+      assert.equal((await admin(`select archived_at is not null as gone from public.resources where repository_id = $1 and label = 'db/001.sql'`, [g.repo]))[0].gone, false);
+      assert.equal((await admin(`select archived_at is null as live from public.resources where repository_id = $1 and label = 'db/001.sql'`, [other]))[0].live, true, 'the other repository is untouched');
+      await admin(`update public.repositories set status = 'disconnected' where id = $1`, [g.repo]);
+      assert.deepEqual(await save(g.repo, [res('db/009.sql')]), { saved: false });
+      await admin(`update public.repositories set status = 'active' where id = $1`, [g.repo]);
+    });
+
+    it('marks a blocked repository\'s sources, refreshes touched ones and describes a sync target', async () => {
+      assert.equal((await one(SERVICE, `select public.mark_sources($1, 'permission-required', 'Approve Contents: read', 'GitHub refused') as n`, [g.repo])).n, 6);
+      assert.equal((await admin(`select count(*)::int as n from public.sources where repository_id = $1 and state = 'permission-required'`, [g.repo]))[0].n, 6);
+      assert.equal(await count(U(OWNER), 'activity', `kind = 'source.permission-required'`), 1);
+      const before = (await admin(`select updated_at from public.sources where repository_id = $1 and kind = 'git'`, [g.repo]))[0].updated_at as Date;
+      await admin(`update public.sources set state = 'current' where repository_id = $1 and kind = 'git'`, [g.repo]);
+      assert.equal((await one(SERVICE, `select public.touch_sources($1, array['git','issues']) as n`, [g.repo])).n, 1, 'only sources that are readable are refreshed');
+      assert.ok((await admin(`select last_success_at from public.sources where repository_id = $1 and kind = 'git'`, [g.repo]))[0].last_success_at >= before);
+      const t = (await one(SERVICE, `select public.sync_target($1) as t`, [g.repo])).t;
+      assert.deepEqual({ ...t, workspace_id: undefined, repository_id: undefined }, {
+        provider_repo_id: 77, full_name: 'acme/api', default_branch: 'main', content_inspection: false, status: 'active', installation_external_id: 2002,
+        installation_status: 'active', projects: [], workspace_id: undefined, repository_id: undefined });
+      assert.equal(await count(U(LEAD), 'resources', `repository_id = '${g.repo}'`), 0, 'a lead the provider has not confirmed sees none of it');
     });
   });
 
