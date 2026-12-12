@@ -4,9 +4,10 @@
 import { analyze, type Analysis } from '../domain/analysis.ts';
 import { RESOURCE_KINDS } from '../domain/manifest.ts';
 import { evaluateReadiness, type ReadinessInput } from '../domain/readiness.ts';
+import { compareText } from '../domain/util.ts';
 import type { Person } from '../domain/recovery.ts';
 import type { Candidate, Change, ChangeType, DomainDependency, DomainResource, Evidence, Finding, Gate, Outcome, Policy, Readiness, ResourceKind, ReviewStatus } from '../domain/types.ts';
-import { STALE_AFTER_MS, STATE_WORDS, summariseSources, type SourceState } from '../integrations/github/coverage.ts';
+import { STALE_AFTER_MS, STATE_WORDS, summariseSources, type SourceState } from '../domain/coverage.ts';
 import type { ChangeRow, DependencyRow, FindingRow, PlanRow, RecordRow, ReleaseRow, RepoRow, ResourceRow, SignoffRow, Snapshot, SourceRow, TaskRow } from './types.ts';
 
 const KNOWN_KINDS = new Set<string>(RESOURCE_KINDS);
@@ -155,6 +156,25 @@ export type ReleaseModel =
 
 export const checkNameOf = (g: { key: string; check_identity: Record<string, unknown> }): string => (typeof g.check_identity?.name === 'string' && g.check_identity.name ? (g.check_identity.name as string) : g.key);
 
+/**
+ * Prerequisites first, then by key. Rows arrive in no particular order, and two people looking at the same
+ * release must see the same order of gates, so the order is derived from the gates themselves.
+ */
+export function orderGateRows<T extends { key: string; depends_on: readonly string[] }>(rows: readonly T[]): T[] {
+  const keys = new Set(rows.map((r) => r.key));
+  const done = new Set<string>();
+  const out: T[] = [];
+  let rest = [...rows].sort((a, b) => compareText(a.key, b.key));
+  while (rest.length) {
+    const wave = rest.filter((r) => r.depends_on.every((k) => done.has(k) || !keys.has(k)));
+    // A cycle leaves nothing ready: take what is left in key order rather than looping forever.
+    const take = wave.length ? wave : rest;
+    for (const r of take) { out.push(r); done.add(r.key); }
+    rest = rest.filter((r) => !take.includes(r));
+  }
+  return out;
+}
+
 /** The approved plan of a release if there is one, otherwise the newest proposed one. */
 export function currentPlan(s: Pick<Snapshot, 'plans'>, releaseId: string): PlanRow | null {
   const mine = s.plans.filter((p) => p.release_id === releaseId);
@@ -168,7 +188,7 @@ export function releaseModel(s: Snapshot, releaseId: string, analysis: Analysis 
   // Hidden inputs mean no verdict at all: a partial verdict could be read as a clean one.
   if (s.restricted.includes(releaseId)) return { restricted: true, release };
 
-  const gateRows = s.gates.filter((g) => g.release_id === releaseId && g.policy_version === release.policy_version);
+  const gateRows = orderGateRows(s.gates.filter((g) => g.release_id === releaseId && g.policy_version === release.policy_version));
   const policy: Policy | null = gateRows.length === 0 ? null : {
     version: release.policy_version, name: release.name,
     gates: gateRows.map((g): Gate => ({ id: g.key, name: g.name, kind: g.kind, check: checkNameOf(g), after: g.depends_on, covers: [], description: '' })),
@@ -193,7 +213,8 @@ export function releaseModel(s: Snapshot, releaseId: string, analysis: Analysis 
       ...(r.recorded_by ? { reviewer: r.recorded_by } : {}), ...(r.source_url ? { url: r.source_url } : {}),
     });
   }
-  const recordGate = new Map(s.records.map((r) => [r.id, gateById.get(r.gate_id)?.key]));
+  // A sign-off may rest on a check result or on another sign-off, so both are looked up by id.
+  const recordGate = new Map<string, string | undefined>([...s.records.map((r) => [r.id, gateById.get(r.gate_id)?.key] as const), ...s.signoffs.map((x) => [x.id, gateById.get(x.gate_id)?.key] as const)]);
   for (const so of s.signoffs.filter((x) => x.release_id === releaseId)) {
     const gate = gateById.get(so.gate_id);
     if (!gate) continue;

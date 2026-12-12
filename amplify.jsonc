@@ -9,5 +9,13 @@
     "build": "npx @aws-amplifygen3/adapter-nextjs",
     "output_directory": ".amplify"
   },
-  "backend": {}
+  // Email and password sign-in. A block written here replaces the defaults whole, so it keeps
+  // emailAndPassword on. The app's own Amplify URLs are trusted without a trustedOrigins entry; add
+  // an entry only for an origin Amplify does not host, and never "*".
+  "backend": {
+    "auth": {
+      "appName": "Relay",
+      "emailAndPassword": { "enabled": true, "minPasswordLength": 12 }
+    }
+  }
 }

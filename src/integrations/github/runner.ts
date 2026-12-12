@@ -1,5 +1,5 @@
 import { ProviderError, GitHubClient, type FetchLike } from './client.ts';
-import { sourceState, type CoverageRow } from './coverage.ts';
+import { sourceState, type CoverageRow } from '../../domain/coverage.ts';
 import type { RepoStatus } from './store.ts';
 import { toChangeRecord } from './record.ts';
 import type { Fact } from './facts.ts';

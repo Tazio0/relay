@@ -1,4 +1,5 @@
-import type { RepoStatus } from './store.ts';
+/** Whether Relay may read a repository: the status the sync and the screens agree on. */
+export type RepoStatus = 'active' | 'paused' | 'disconnected' | 'access-removed';
 
 /** Matches the `sources.kind` values in the database. */
 export type CoverageKind = 'git' | 'pull_requests' | 'issues' | 'checks' | 'docs' | 'releases' | 'projects' | 'wiki' | 'manifest';

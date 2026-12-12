@@ -2,7 +2,7 @@ import { createAppJwt } from '../../integrations/github/appAuth.ts';
 import type { FetchLike } from '../../integrations/github/client.ts';
 import { CALLBACK_PATH } from '../../integrations/github/constants.ts';
 import { authorizeUrl, completeConnection, confirmMemberAccess, createIntent, INTENT_COOKIE, INTENT_TTL_SECONDS, installUrl, readIntent } from '../../integrations/github/connection.ts';
-import { parseRepositoryInput } from '../../integrations/github/repo.ts';
+import { parseRepositoryInput } from '../../domain/repository.ts';
 import { call, type ServiceDb } from '../dataApi.ts';
 import type { GitHubConfig } from '../config.ts';
 import { jsonResponse, readCookie, setCookie, UUID } from '../http.ts';

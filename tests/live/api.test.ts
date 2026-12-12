@@ -307,6 +307,18 @@ describe('live data access (real schema, emulated auth)', { skip }, () => {
       assert.match(m.readiness.gates[0]!.reason, /does not count/i);
     });
 
+    it('lets a lead review a finding, and refuses anyone else without pretending it worked', async () => {
+      await service(`insert into public.findings (workspace_id, release_id, key, kind, title, gating) values ($1, $2, 'advisory:docs', 'advisory', 'Docs mention the old name', false)`, [ids.ws, ids.release]);
+      const before = (await snap(alice, ALICE)).findings.find((f) => f.key === 'advisory:docs')!;
+      assert.equal(before.reviewed_by, null);
+      await refused(bob.reviewFinding(before.id, BOB), /role|does not allow/i);
+      assert.equal((await snap(alice, ALICE)).findings.find((f) => f.id === before.id)!.reviewed_by, null, 'a refused review changes nothing');
+      await okOf(sam.reviewFinding(before.id, SAM));
+      const after = (await snap(alice, ALICE)).findings.find((f) => f.id === before.id)!;
+      assert.equal(after.reviewed_by, SAM);
+      assert.ok(after.reviewed_at);
+    });
+
     it('shows no verdict at all when some input is hidden from the person, and leaks no names or counts', async () => {
       await service(`update public.repositories set status = 'active' where id = $1`, [ids.priv]);
       await okOf(alice.setReleaseRepository(ids.ws, ids.release, ids.priv, 'main', SHA2));

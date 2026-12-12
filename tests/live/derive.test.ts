@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { analyzeLive, effectiveSources, mergeLive, openChangeRows, releaseModel, toDomain } from '../../src/live/derive.ts';
+import { analyzeLive, effectiveSources, mergeLive, openChangeRows, orderGateRows, releaseModel, toDomain } from '../../src/live/derive.ts';
 import type { Snapshot } from '../../src/live/types.ts';
 
 const NOW = new Date('2026-12-12T12:00:00Z');
@@ -105,5 +105,28 @@ describe('releases', () => {
     assert.equal(merged.resources, s.resources);
     assert.equal(merged.changes.length, 1);
     assert.equal(merged.fetchedAt, 'later');
+  });
+});
+
+describe('the same answer for everyone, whatever order rows arrive in', () => {
+  const reversed = <T,>(a: readonly T[]) => [...a].reverse();
+
+  it('derives the same analysis key, roots and affected list from shuffled rows, so a plan approved by one person is not stale for another', () => {
+    const s = snapshot({ changes: [change('c1', 1, ['a']), change('c2', 2, ['b'])] });
+    const r = snapshot({ changes: reversed(s.changes), resources: reversed(s.resources), dependencies: reversed(s.dependencies) });
+    const one = analyzeLive(s, openChangeRows(s, NOW)).analysis;
+    const two = analyzeLive(r, openChangeRows(r, NOW)).analysis;
+    assert.equal(one.key, two.key);
+    assert.deepEqual(one.roots, two.roots);
+    assert.deepEqual(one.affected.map((a) => a.id), two.affected.map((a) => a.id));
+  });
+
+  it('orders gates prerequisites first and then by key, and survives a cycle', () => {
+    const g = (key: string, depends_on: string[] = []) => ({ key, depends_on });
+    const rows = [g('sign-off', ['contract', 'smoke']), g('smoke', ['contract']), g('contract'), g('a-lint')];
+    assert.deepEqual(orderGateRows(rows).map((x) => x.key), ['a-lint', 'contract', 'smoke', 'sign-off']);
+    assert.deepEqual(orderGateRows(reversed(rows)).map((x) => x.key), ['a-lint', 'contract', 'smoke', 'sign-off']);
+    assert.deepEqual(orderGateRows([g('b', ['a']), g('a', ['b'])]).map((x) => x.key), ['a', 'b'], 'a cycle falls back to key order');
+    assert.deepEqual(orderGateRows([g('x', ['not-a-gate'])]).map((x) => x.key), ['x'], 'a dependency on a missing gate does not hold a gate back');
   });
 });

@@ -1,11 +1,11 @@
 import { parseManifest } from '../../domain/manifest.ts';
 import type { GitHubClient } from './client.ts';
 import { ProviderError } from './client.ts';
-import { COVERAGE_TABLE, type CoverageRow } from './coverage.ts';
+import { COVERAGE_TABLE, type CoverageRow } from '../../domain/coverage.ts';
 import { normaliseEvent } from './events.ts';
 import type { Fact } from './facts.ts';
 import { classifyPath, unsupportedFormats } from './paths.ts';
-import { parseRepositoryInput } from './repo.ts';
+import { parseRepositoryInput } from '../../domain/repository.ts';
 
 export type SyncTarget = {
   owner: string;

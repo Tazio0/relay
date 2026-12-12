@@ -1,4 +1,4 @@
-import type { CoverageKind } from './coverage.ts';
+import type { CoverageKind } from '../../domain/coverage.ts';
 import type { Fact } from './facts.ts';
 
 /** The small row kept for one fact in `change_events`. */

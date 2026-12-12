@@ -1,0 +1,169 @@
+'use client';
+
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { safeNext, tokenFromHash } from '../../live/nav.ts';
+import type { Role } from '../../live/types.ts';
+import { Notice, Wordmark } from '../ui/primitives.tsx';
+import { BackendProvider, RequireSession, useBackend } from './backend.tsx';
+
+type Space = { id: string; name: string; role: Role; displayName: string };
+const PENDING_JOIN = 'relay.pendingJoin';
+
+function Header({ email }: { email?: string }) {
+  const { auth, refreshSession } = useBackend();
+  return (
+    <header className="site-header">
+      <Wordmark />
+      <nav aria-label="Main" className="row">
+        <a className="btn btn-small btn-quiet" href="/demo">Demo</a>
+        {email ? <span className="muted small">{email}</span> : null}
+        <button type="button" className="btn btn-small btn-quiet" onClick={async () => { await auth.signOut(); await refreshSession(); window.location.assign('/sign-in'); }}>Sign out</button>
+      </nav>
+    </header>
+  );
+}
+
+function List({ user }: { user: { id: string; email: string } }) {
+  const { api } = useBackend();
+  const [spaces, setSpaces] = useState<Space[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [name, setName] = useState('');
+  const [you, setYou] = useState('');
+  const [link, setLink] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const r = await api.listWorkspaces(user.id);
+    if (r.ok) { setSpaces(r.data); setError(null); } else setError(r.error.message);
+  }, [api, user.id]);
+  useEffect(() => { void load(); }, [load]);
+
+  async function create(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true); setMsg(null);
+    const r = await api.createWorkspace(name, you);
+    setBusy(false);
+    if (!r.ok) return setMsg(r.error.message);
+    window.location.assign(`/app/${r.data}`);
+  }
+  async function join(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true); setMsg(null);
+    // Accept the whole link or just the token.
+    const token = link.includes('#t=') ? (tokenFromHash(`#${link.split('#')[1] ?? ''}`) ?? '') : link.trim();
+    const r = await api.redeemJoinLink(token, you);
+    setBusy(false);
+    if (!r.ok) return setMsg(r.error.message);
+    window.location.assign(`/app/${r.data}`);
+  }
+
+  return (
+    <>
+      <h1>Your workspaces</h1>
+      {error ? <Notice tone="err" role="alert">{error} <button type="button" className="rowbtn" onClick={() => void load()}>Try again</button></Notice> : null}
+      {spaces === null && !error ? <p role="status" className="muted">Loading…</p> : null}
+      {spaces && spaces.length === 0 ? <p className="muted">You are not in a workspace yet. Create one, or join with a link from the person who owns it.</p> : null}
+      {spaces && spaces.length > 0 ? (
+        <ul className="stack" style={{ listStyle: 'none', padding: 0 }}>
+          {spaces.map((s) => (
+            <li key={s.id} className="card card-tight row between">
+              <span><a href={`/app/${s.id}`}><b>{s.name}</b></a> <span className="muted small">you are {s.displayName}, {s.role}</span></span>
+              <a className="btn btn-small" href={`/app/${s.id}`}>Open</a>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {msg ? <Notice tone="err" role="alert">{msg}</Notice> : null}
+      <div className="grid grid-2">
+        <form className="card stack" onSubmit={create} aria-labelledby="create-h">
+          <h2 id="create-h" style={{ fontSize: '1.1rem', margin: 0 }}>Create a workspace</h2>
+          <label>Workspace name<br /><input type="text" required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} style={{ width: '100%' }} /></label>
+          <label>What should your team call you?<br /><input type="text" required maxLength={60} value={you} onChange={(e) => setYou(e.target.value)} style={{ width: '100%' }} /></label>
+          <button type="submit" className="btn btn-accent" disabled={busy || !name.trim() || !you.trim()}>Create workspace</button>
+          <p className="muted small" style={{ margin: 0 }}>You become its owner. Nothing is connected until you choose to.</p>
+        </form>
+        <form className="card stack" onSubmit={join} aria-labelledby="join-h">
+          <h2 id="join-h" style={{ fontSize: '1.1rem', margin: 0 }}>Join with a link</h2>
+          <label>Join link<br /><input type="text" required value={link} onChange={(e) => setLink(e.target.value)} style={{ width: '100%' }} autoComplete="off" /></label>
+          <label>What should your team call you?<br /><input type="text" required maxLength={60} value={you} onChange={(e) => setYou(e.target.value)} style={{ width: '100%' }} /></label>
+          <button type="submit" className="btn" disabled={busy || !link.trim() || !you.trim()}>Join workspace</button>
+          <p className="muted small" style={{ margin: 0 }}>Links expire and can be revoked. Relay never emails them: the owner sends you the link.</p>
+        </form>
+      </div>
+    </>
+  );
+}
+
+export function WorkspacesScreen() {
+  return (
+    <BackendProvider>
+      <RequireSession next="/app">{(user) => (
+        <div className="shell">
+          <Header email={user.email} />
+          <main id="main" tabIndex={-1} className="stack"><List user={user} /></main>
+        </div>
+      )}</RequireSession>
+    </BackendProvider>
+  );
+}
+
+/**
+ * Read the join token once, as the page first renders: from the fragment (`/join#t=<token>`, which is never sent to a
+ * server or a log) or, after signing in and coming back, from session storage. The fragment is then removed from the address bar.
+ */
+function stashJoinToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  const fromHash = tokenFromHash(window.location.hash);
+  try {
+    if (fromHash) sessionStorage.setItem(PENDING_JOIN, fromHash);
+  } catch { /* storage may be blocked: the fragment alone still works for a signed-in person */ }
+  if (fromHash) window.history.replaceState(null, '', '/join');
+  if (fromHash) return fromHash;
+  try { return sessionStorage.getItem(PENDING_JOIN); } catch { return null; }
+}
+
+function Join({ user, token }: { user: { id: string; email: string }; token: string | null }) {
+  const { api } = useBackend();
+  const [you, setYou] = useState('');
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function redeem(e: FormEvent) {
+    e.preventDefault();
+    if (!token) return;
+    setBusy(true); setMsg(null);
+    const r = await api.redeemJoinLink(token, you);
+    setBusy(false);
+    if (!r.ok) return setMsg(r.error.message);
+    try { sessionStorage.removeItem(PENDING_JOIN); } catch { /* ignore */ }
+    window.location.assign(`/app/${r.data}`);
+  }
+  return (
+    <>
+      <h1>Join a workspace</h1>
+      <p className="muted">Signed in as {user.email || 'your account'}.</p>
+      {token === null ? <Notice tone="warn" role="status">This page needs a join link. Ask the workspace owner for one, or paste it on the <a href="/app">workspaces page</a>.</Notice> : null}
+      {token ? (
+        <form className="card stack" onSubmit={redeem} style={{ maxWidth: '28rem' }}>
+          <label>What should your team call you?<br /><input type="text" required maxLength={60} value={you} onChange={(e) => setYou(e.target.value)} style={{ width: '100%' }} /></label>
+          {msg ? <Notice tone="err" role="alert">{msg}</Notice> : null}
+          <button type="submit" className="btn btn-accent" disabled={busy || !you.trim()}>Join workspace</button>
+        </form>
+      ) : null}
+    </>
+  );
+}
+
+export function JoinScreen() {
+  const [token] = useState(stashJoinToken);
+  return (
+    <BackendProvider>
+      <RequireSession next={safeNext('/join')}>{(user) => (
+        <div className="shell">
+          <Header email={user.email} />
+          <main id="main" tabIndex={-1} className="stack"><Join user={user} token={token} /></main>
+        </div>
+      )}</RequireSession>
+    </BackendProvider>
+  );
+}

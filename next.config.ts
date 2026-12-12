@@ -5,6 +5,14 @@ import type { NextConfig } from 'next';
 // both for every deployment of an app with a backend. Anything that bypasses row
 // policies (service_role, GitHub App secrets) is never inlined here.
 const backendUrl = process.env.AMPLIFY_BACKEND_URL ?? '';
+// Only the origin goes into the policy, and a malformed address is left out rather than breaking the build.
+const backendOrigin = (() => {
+  try {
+    return backendUrl ? new URL(backendUrl).origin : '';
+  } catch {
+    return '';
+  }
+})();
 
 const isProd = process.env.NODE_ENV === 'production';
 
@@ -15,7 +23,7 @@ const csp = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self'",
-  `connect-src 'self'${backendUrl ? ` ${backendUrl}` : ''}${isProd ? '' : ' ws: http://localhost:*'}`,
+  `connect-src 'self'${backendOrigin ? ` ${backendOrigin}` : ''}${isProd ? '' : ' ws: http://localhost:*'}`,
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self' https://github.com",

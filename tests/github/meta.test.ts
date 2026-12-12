@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { sourceState, summariseSources, COVERAGE_TABLE, STATE_WORDS, STALE_AFTER_MS, type CoverageRow, type SourceState } from '../../src/integrations/github/coverage.ts';
+import { sourceState, summariseSources, COVERAGE_TABLE, STATE_WORDS, STALE_AFTER_MS, type CoverageRow, type SourceState } from '../../src/domain/coverage.ts';
 import { CALLBACK_PATH, EVENTS, MAX_PAYLOAD_BYTES, PERMISSIONS, WEBHOOK_PATH } from '../../src/integrations/github/constants.ts';
 import { ENV_VARS, buildAppManifest } from '../../src/integrations/github/manifest.ts';
 import { NOW } from './fixtures.ts';

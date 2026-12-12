@@ -1,0 +1,76 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test } from '@playwright/test';
+import { pageScrollsSideways } from './helpers.ts';
+
+// This deployment has no backend. The signed-in screens must say so plainly and must not show sample data
+// in place of a person's own. (Behaviour with a backend is covered by the data-layer tests and, when
+// credentials exist, tests/dataapi.)
+
+const WS = '8f14e45f-ceea-4c7a-9a5b-2b1c1c2d3e4f';
+const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+
+test.describe('signed-in screens without a backend', () => {
+  for (const path of ['/app', '/join', `/app/${WS}`, '/sign-in']) {
+    test(`${path} says accounts are not set up, offers the demo, and shows no sample data`, async ({ page }) => {
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(/not set up/i);
+      await expect(page.getByRole('main')).toContainText(/does not show sample data in place of your own/i);
+      await expect(page.getByRole('main').getByRole('link', { name: /demo/i }).first()).toBeVisible();
+      await expect(page.locator('body')).not.toContainText(/parcelroom/i);
+    });
+
+    test(`${path} has no accessibility violations and does not scroll sideways`, async ({ page }) => {
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      const results = await new AxeBuilder({ page }).withTags(TAGS).analyze();
+      expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).slice(0, 2).join(' | ')}`)).toEqual([]);
+      expect(await pageScrollsSideways(page)).toBe(false);
+    });
+  }
+
+  test('a workspace address that is not an id is a normal not-found page', async ({ page }) => {
+    const res = await page.goto('/app/not-an-id');
+    expect(res?.status()).toBe(404);
+  });
+
+  test('the join link token never reaches the server: it lives in the address fragment', async ({ page }) => {
+    const requests: string[] = [];
+    page.on('request', (r) => requests.push(r.url()));
+    await page.goto('/join#t=AbCdEfGhIjKlMnOp-_1234567890');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    expect(requests.filter((u) => u.includes('AbCdEfGhIjKlMnOp'))).toEqual([]);
+  });
+});
+
+test.describe('deployment status and headers', () => {
+  test('health says what is configured and reveals no value', async ({ request }) => {
+    const res = await request.get('/api/health');
+    expect(res.status()).toBe(200);
+    expect(res.headers()['cache-control']).toMatch(/no-store/);
+    const body = await res.json();
+    expect(Object.keys(body).sort()).toEqual(['backend', 'github', 'ok', 'scheduledSync']);
+    for (const v of Object.values(body)) expect(typeof v).toBe('boolean');
+  });
+
+  test('pages send the security headers, and workspace pages are never cached', async ({ request }) => {
+    const home = await request.get('/');
+    const h = home.headers();
+    expect(h['content-security-policy']).toMatch(/default-src 'self'/);
+    expect(h['content-security-policy']).toMatch(/frame-ancestors 'none'/);
+    expect(h['x-content-type-options']).toBe('nosniff');
+    expect(h['x-frame-options']).toBe('DENY');
+    expect(h['referrer-policy']).toBe('strict-origin-when-cross-origin');
+    expect(h['x-powered-by']).toBeUndefined();
+    const app = await request.get(`/app/${WS}`);
+    expect(app.headers()['cache-control']).toMatch(/no-store/);
+  });
+
+  test('the webhook refuses anything unsigned, and the connection start refuses a stranger', async ({ request }) => {
+    const hook = await request.post('/api/github/webhook', { data: '{}', headers: { 'content-type': 'application/json' } });
+    expect([400, 401, 403, 503]).toContain(hook.status());
+    const start = await request.post('/api/github/start', { data: { workspaceId: WS, repository: 'a/b' } });
+    expect([401, 403, 415, 503]).toContain(start.status());
+    const sync = await request.post('/api/sync');
+    expect([401, 403, 503]).toContain(sync.status());
+  });
+});

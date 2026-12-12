@@ -3,7 +3,7 @@ import { createVerify, generateKeyPairSync } from 'node:crypto';
 import { describe, it } from 'node:test';
 import { createAppJwt, createInstallationTokenProvider } from '../../src/integrations/github/appAuth.ts';
 import { classifyPath, unsupportedFormats } from '../../src/integrations/github/paths.ts';
-import { parseRepositoryInput } from '../../src/integrations/github/repo.ts';
+import { parseRepositoryInput } from '../../src/domain/repository.ts';
 import { digestBody, signBody, verifyWebhookSignature } from '../../src/integrations/github/signature.ts';
 import { planRefUpdate } from '../../src/integrations/github/apply.ts';
 import { fakeGitHub, json, NOW, S } from './fixtures.ts';

@@ -1,4 +1,4 @@
-import { hasControlChars } from '../../domain/util.ts';
+import { hasControlChars } from './util.ts';
 
 export type ParsedRepository =
   | { ok: true; owner: string; repo: string; fullName: string; url: string }

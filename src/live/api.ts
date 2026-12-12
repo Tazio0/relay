@@ -307,6 +307,12 @@ export function createLiveApi(db: DataClient) {
       }).select('id') as Out<Row[]>);
       return r.ok ? ok(null) : r;
     },
+    async reviewFinding(findingId: string, meId: string): Promise<Res<null>> {
+      // A refused row policy changes zero rows without raising, so zero rows is a refusal.
+      const r = await run(db.from('findings').update({ reviewed_by: meId, reviewed_at: new Date().toISOString() }).eq('id', findingId).select('id') as Out<Row[]>);
+      if (!r.ok) return r;
+      return (r.data ?? []).length ? ok(null) : fail('Your role in this workspace does not allow that.', '42501');
+    },
     async signOff(workspaceId: string, s: { releaseId: string; gateId: string; revision: string; policyVersion: number; decision: 'approve' | 'decline'; basedOn: readonly string[] }, meId: string): Promise<Res<null>> {
       const r = await run(db.from('signoffs').insert({
         workspace_id: workspaceId, release_id: s.releaseId, gate_id: s.gateId, revision: s.revision, policy_version: s.policyVersion, decision: s.decision, based_on: [...s.basedOn], user_id: meId,

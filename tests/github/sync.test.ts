@@ -3,7 +3,7 @@ import { generateKeyPairSync } from 'node:crypto';
 import { describe, it } from 'node:test';
 import { createInstallationTokenProvider } from '../../src/integrations/github/appAuth.ts';
 import { GitHubClient, type ProviderError } from '../../src/integrations/github/client.ts';
-import type { CoverageRow } from '../../src/integrations/github/coverage.ts';
+import type { CoverageRow } from '../../src/domain/coverage.ts';
 import { normaliseEvent } from '../../src/integrations/github/events.ts';
 import type { Fact } from '../../src/integrations/github/facts.ts';
 import { runNextSyncJob, toSourceRows, type Claimed, type SyncRunnerStore, type TargetInfo } from '../../src/integrations/github/runner.ts';

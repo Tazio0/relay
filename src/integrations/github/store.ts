@@ -1,6 +1,7 @@
+import type { RepoStatus } from '../../domain/coverage.ts';
 import type { Fact } from './facts.ts';
 
-export type RepoStatus = 'active' | 'paused' | 'disconnected' | 'access-removed';
+export type { RepoStatus };
 
 /** One Relay workspace that has approved this installation and repository. */
 export type Scope = { workspaceId: string; repositoryId: string | null; status: RepoStatus };
