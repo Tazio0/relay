@@ -4,7 +4,7 @@
 import { analyze, type Analysis } from '../domain/analysis.ts';
 import { RESOURCE_KINDS } from '../domain/manifest.ts';
 import { evaluateReadiness, type ReadinessInput } from '../domain/readiness.ts';
-import { compareText } from '../domain/util.ts';
+import { compareText, fingerprint } from '../domain/util.ts';
 import type { Person } from '../domain/recovery.ts';
 import type { Candidate, Change, ChangeType, DomainDependency, DomainResource, Evidence, Finding, Gate, Outcome, Policy, Readiness, ResourceKind, ReviewStatus } from '../domain/types.ts';
 import { STALE_AFTER_MS, STATE_WORDS, summariseSources, type SourceState } from '../domain/coverage.ts';
@@ -106,7 +106,11 @@ export function openChangeRows(s: Pick<Snapshot, 'changes'>, now: Date): ChangeR
 /** Runs the engine over the live graph. A capped read makes the result incomplete rather than wrong. */
 export function analyzeLive(s: Snapshot, changeRows: readonly ChangeRow[], opts: { maxEdges?: number; clock?: () => number } = {}): { analysis: Analysis; model: DomainModel } {
   const model = toDomain(s, changeRows);
-  const analysis = analyze({ resources: model.resources, dependencies: model.dependencies, changes: model.changes, ...(opts.maxEdges ? { maxEdges: opts.maxEdges } : {}), ...(opts.clock ? { clock: opts.clock } : {}) });
+  const result = analyze({ resources: model.resources, dependencies: model.dependencies, changes: model.changes, ...(opts.maxEdges ? { maxEdges: opts.maxEdges } : {}), ...(opts.clock ? { clock: opts.clock } : {}) });
+  // Include event identity: a new event touching the same roots is still new work.
+  const events = changeRows.filter(c => ['manual', 'ref-update', 'pull-request', 'wiki'].includes(c.kind))
+    .map(c => [c.id, c.occurred_at]).sort((a,b) => compareText(a[0]!, b[0]!));
+  const analysis = { ...result, key: fingerprint({ graphAndRoots: result.key, events }), changeIds: changeRows.map(c => c.id) };
   if (model.partial && analysis.complete) {
     return {
       model,
@@ -161,7 +165,7 @@ const OUTCOME: Record<string, Outcome> = { success: 'success', failure: 'failure
 
 export type ReleaseModel =
   | { restricted: true; release: ReleaseRow }
-  | { restricted: false; release: ReleaseRow; policy: Policy | null; candidate: Candidate | null; readiness: Readiness; plan: PlanRow | null; tasks: TaskRow[]; planStale: boolean; truncated: boolean };
+  | { restricted: false; release: ReleaseRow; policy: Policy | null; candidate: Candidate | null; readiness: Readiness; plan: PlanRow | null; tasks: TaskRow[]; planStale: boolean; truncated: boolean; unreviewedChanges: ChangeRow[] };
 
 export const checkNameOf = (g: { key: string; check_identity: Record<string, unknown> }): string => (typeof g.check_identity?.name === 'string' && g.check_identity.name ? (g.check_identity.name as string) : g.key);
 
@@ -195,7 +199,7 @@ export function currentPlan(s: Pick<Snapshot, 'plans'>, releaseId: string): Plan
  * changes, not the 14-day Impact view, so an unresolved change cannot expire into Ready.
  * Status/CI activity is not a code change. Until provider refs are persisted, repository
  * changes are conservatively considered relevant across its branches. */
-export function latestRelevantChange(s: Snapshot, releaseId: string): string | undefined {
+export function relevantReleaseChanges(s: Snapshot, releaseId: string): ChangeRow[] {
   const repoIds = new Set(s.releaseRepos.filter((r) => r.release_id === releaseId).map((r) => r.repository_id));
   const resources = s.resources.filter((r) => r.archived_at === null);
   const activeIds = new Set(resources.map((r) => r.id));
@@ -214,18 +218,21 @@ export function latestRelevantChange(s: Snapshot, releaseId: string): string | u
     }
   }
   const upstreamRepos = new Set(resources.filter((r) => scoped.has(r.id) && r.repository_id !== null).map((r) => r.repository_id));
-  let latest: string | undefined;
+  const matches: ChangeRow[] = [];
   for (const change of s.changes) {
     if (!['manual', 'ref-update', 'pull-request', 'wiki'].includes(change.kind)) continue;
     const relevant = change.resource_ids.some((id) => scoped.has(id) || !activeIds.has(id))
       || (change.repository_id !== null && repoIds.has(change.repository_id))
       || (change.resource_ids.length === 0 && (change.repository_id === null || upstreamRepos.has(change.repository_id)));
-    if (relevant && (!latest || Date.parse(change.occurred_at) > Date.parse(latest))) latest = change.occurred_at;
+    if (relevant) matches.push(change);
   }
-  return latest;
+  return matches.sort((a,b) => Date.parse(b.occurred_at) - Date.parse(a.occurred_at) || compareText(a.id,b.id));
+}
+export function latestRelevantChange(s: Snapshot, releaseId: string): string | undefined {
+  return relevantReleaseChanges(s, releaseId)[0]?.occurred_at;
 }
 
-const RELEASE_INPUT_TABLES = new Set(['repositories', 'resources', 'dependencies', 'change_events', 'release_repositories', 'release_gates', 'verification_records', 'signoffs', 'recovery_plans', 'plan_tasks', 'findings']);
+const RELEASE_INPUT_TABLES = new Set(['repositories', 'resources', 'dependencies', 'change_events', 'release_change_reviews', 'release_repositories', 'release_gates', 'verification_records', 'signoffs', 'recovery_plans', 'plan_tasks', 'findings']);
 
 export function releaseModel(s: Snapshot, releaseId: string, analysis: Analysis | null): ReleaseModel | null {
   const release = s.releases.find((r) => r.id === releaseId);
@@ -286,15 +293,21 @@ export function releaseModel(s: Snapshot, releaseId: string, analysis: Analysis 
   const openPlanTasks = approved ? tasks.filter((t) => t.status === 'todo' || t.status === 'doing').length : 0;
   const planStale = Boolean(approved && analysis && plan && plan.analysis_key !== analysis.key);
 
-  const evidenceAfter = latestRelevantChange(s, releaseId);
+  const relevant = relevantReleaseChanges(s, releaseId);
+  const evidenceAfter = relevant[0]?.occurred_at;
+  const reviewed = new Set((s.changeReviews ?? []).filter(r => r.release_id === releaseId).map(r => r.change_id));
+  const analyzedIds = new Set(analysis?.changeIds ?? []);
+  const unreviewedChanges = relevant.filter(c => release.created_at && Date.parse(c.created_at ?? c.occurred_at) >= Date.parse(release.created_at)
+    && !reviewed.has(c.id) && !(approved && !planStale && analysis?.complete && plan?.approved_at
+      && analyzedIds.has(c.id) && Date.parse(c.created_at ?? c.occurred_at) <= Date.parse(plan.approved_at)));
   const truncated = s.truncated.some((t) => RELEASE_INPUT_TABLES.has(t));
   const incompleteInputs = truncated || s.releaseRepos.filter((r) => r.release_id === releaseId).length !== tuples.length;
   const input: ReadinessInput = {
     policy, candidate, evidence, work: [], openPlanTasks,
     analysis: analysis ? { complete: analysis.complete, outcome: analysis.outcome, counts: analysis.counts, summary: analysis.summary } : null,
-    findings, planStale, incompleteInputs, ...(evidenceAfter ? { evidenceAfter } : {}), nameOf: (id) => memberName(s, id),
+    findings, planStale, incompleteInputs, uncoveredChangeCount: unreviewedChanges.length, ...(evidenceAfter ? { evidenceAfter } : {}), nameOf: (id) => memberName(s, id),
   };
-  return { restricted: false, release, policy, candidate, readiness: evaluateReadiness(input), plan, tasks, planStale, truncated };
+  return { restricted: false, release, policy, candidate, readiness: evaluateReadiness(input), plan, tasks, planStale, truncated, unreviewedChanges };
 }
 
 // ------------------------------------------------------------------ small helpers for screens
@@ -313,7 +326,7 @@ export function canEditTask(role: Snapshot['me']['role'], meId: string, task: Ta
 export const canLead = (role: Snapshot['me']['role']) => role === 'owner' || role === 'lead';
 
 /** Merge freshly polled rows into a snapshot, never touching what the poll does not carry. */
-export function mergeLive(s: Snapshot, live: Pick<Snapshot, 'members' | 'repositories' | 'sources' | 'changes' | 'activity' | 'records' | 'findings' | 'signoffs' | 'plans' | 'tasks' | 'restricted' | 'truncated' | 'fetchedAt'>): Snapshot {
+export function mergeLive(s: Snapshot, live: Pick<Snapshot, 'members' | 'repositories' | 'sources' | 'changes' | 'changeReviews' | 'activity' | 'records' | 'findings' | 'signoffs' | 'plans' | 'tasks' | 'restricted' | 'truncated' | 'fetchedAt'>): Snapshot {
   const me = live.members.find((m) => m.user_id === s.meId) ?? s.me;
   const staticTables = new Set(['resources', 'dependencies', 'release_gates', 'release_repositories']);
   const truncated = [...new Set([...s.truncated.filter((t) => staticTables.has(t)), ...live.truncated])];

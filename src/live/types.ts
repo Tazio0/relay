@@ -12,9 +12,10 @@ export type InstallationRow = { id: string; account_login: string; status: strin
 export type SourceRow = { repository_id: string | null; kind: string; state: string; last_success_at: string | null; scope_note: string | null; omissions: string[]; next_action: string | null; updated_at: string };
 export type ResourceRow = { id: string; repository_id: string | null; stable_key: string; kind: string; label: string; paths: string[]; owner_user_id: string | null; archived_at: string | null };
 export type DependencyRow = { id: string; from_resource: string; to_resource: string; kind: string; confidence: 'confirmed' | 'inferred'; status: 'proposed' | 'active' | 'rejected' | 'retired'; evidence: string; version: number };
-export type ChangeRow = { id: string; repository_id: string | null; fact_key: string; kind: string; head_sha: string | null; summary: string | null; resource_ids: string[]; occurred_at: string };
+export type ChangeRow = { id: string; repository_id: string | null; fact_key: string; kind: string; head_sha: string | null; summary: string | null; resource_ids: string[]; occurred_at: string; created_at?: string };
+export type ChangeReviewRow = { id: string; release_id: string; change_id: string; reviewed_by: string; reason: string; created_at: string };
 export type ActivityRow = { id: number; repository_id: string | null; actor: string | null; kind: string; summary: string; created_at: string };
-export type ReleaseRow = { id: string; name: string; policy_version: number; status: string; version: number };
+export type ReleaseRow = { id: string; name: string; policy_version: number; status: string; version: number; created_at?: string };
 export type ReleaseRepoRow = { release_id: string; repository_id: string; ref: string; head_sha: string | null };
 export type GateRow = { id: string; release_id: string; key: string; name: string; kind: 'check' | 'manual'; required: boolean; check_identity: Record<string, unknown>; depends_on: string[]; policy_version: number };
 export type RecordRow = { id: string; release_id: string; gate_id: string; repository_id: string | null; revision: string; policy_version: number; run_id: string; attempt: number; outcome: string; started_at: string; completed_at: string | null; source_url: string | null; recorded_by: string | null; created_at: string; provider_ref?: string | null };
@@ -37,6 +38,7 @@ export type Snapshot = {
   resources: ResourceRow[];
   dependencies: DependencyRow[];
   changes: ChangeRow[];
+  changeReviews?: ChangeReviewRow[];
   activity: ActivityRow[];
   releases: ReleaseRow[];
   releaseRepos: ReleaseRepoRow[];
@@ -54,4 +56,4 @@ export type Snapshot = {
 };
 
 /** The part of a snapshot that changes while people work. */
-export type LivePart = Pick<Snapshot, 'members' | 'repositories' | 'sources' | 'changes' | 'activity' | 'records' | 'findings' | 'signoffs' | 'plans' | 'tasks' | 'restricted' | 'truncated' | 'fetchedAt'>;
+export type LivePart = Pick<Snapshot, 'members' | 'repositories' | 'sources' | 'changes' | 'changeReviews' | 'activity' | 'records' | 'findings' | 'signoffs' | 'plans' | 'tasks' | 'restricted' | 'truncated' | 'fetchedAt'>;

@@ -237,3 +237,13 @@ test('a recorded change requires fresh proof, even with all revision gates curre
   assert.equal(evaluateReadiness(base({ evidence: fresh, incompleteInputs: true })).status, 'needs-verification');
   assert.equal(evaluateReadiness(base({ evidence: fresh, evidenceAfter: after })).status, 'needs-verification');
 });
+
+test('uncovered changes prevent readiness even with current checks; coverage does not waive fresh proof', () => {
+  const evidence = [ev('a', 'success'), ev('b', 'success')];
+  const input = base({ evidence, uncoveredChangeCount: 2 });
+  const open = evaluateReadiness(input);
+  assert.equal(open.status, 'needs-verification');
+  assert.ok(open.reasons.some(r => r.code === 'change-coverage-open'));
+  assert.equal(evaluateReadiness({ ...input, uncoveredChangeCount: 0 }).status, 'ready');
+  assert.equal(evaluateReadiness({ ...input, uncoveredChangeCount: 0, evidenceAfter: '2026-12-12T11:00:00Z' }).status, 'needs-verification');
+});

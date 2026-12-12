@@ -5,7 +5,7 @@
 - [x] AWS Amplify Agent Toolkit skill use documented; local backend migration evidence recorded.
 - [ ] Confirm installation evidence meets competition rules.
 - [ ] Authenticated real Data API and real GitHub App validation.
-- [ ] Audited change review and multi-user browser acceptance tests.
+- [ ] Finish targeted change-review permissions and the broader multi-user acceptance matrix; base collaboration and domain review regressions have passed.
 - [ ] Deploy on Amplify free tier and verify the live public URL.
 - [ ] Obtain approval to publish repository; verify README and public access.
 - [ ] Record and verify video under three minutes.

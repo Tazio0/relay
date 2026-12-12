@@ -198,6 +198,8 @@ export type ReadinessInput = {
   planStale?: boolean;
   /** Latest relevant recorded change: existing proof must be newer than this event. */
   evidenceAfter?: string;
+  /** Relevant post-baseline changes without an approved current plan or attributed review. */
+  uncoveredChangeCount?: number;
   /** A capped or incomplete release snapshot cannot establish readiness. */
   incompleteInputs?: boolean;
   /** Display names for people ids in messages. Defaults to the id. */
@@ -277,6 +279,10 @@ export function evaluateReadiness(input: ReadinessInput): Readiness {
   if (uncoveredChange) {
     reasons.push({ code: 'change-unverified', severity: 'warning', text: 'A relevant recorded change is newer than at least one required check or sign-off. Obtain fresh evidence before relying on this release.' });
   }
+  const uncoveredCount = input.uncoveredChangeCount ?? 0;
+  if (uncoveredCount > 0) {
+    reasons.push({ code: 'change-coverage-open', severity: 'warning', text: `${plural(uncoveredCount, 'recorded change')} need a current recovery plan or a lead review.` });
+  }
   if (input.incompleteInputs) {
     reasons.push({ code: 'inputs-incomplete', severity: 'warning', text: 'Some release inputs are missing or the loaded data is incomplete. Relay cannot establish readiness.' });
   }
@@ -295,7 +301,7 @@ export function evaluateReadiness(input: ReadinessInput): Readiness {
   } else if (openWork.length || (input.openPlanTasks ?? 0) > 0) {
     status = 'incomplete';
     headline = `Incomplete: ${openWork.length ? plural(openWork.length, 'planned task') : plural(input.openPlanTasks ?? 0, 'recovery task')} still open`;
-  } else if (counts.gatesCurrent < counts.gatesTotal || (input.analysis && !input.analysis.complete) || input.planStale || uncoveredChange || input.incompleteInputs) {
+  } else if (counts.gatesCurrent < counts.gatesTotal || (input.analysis && !input.analysis.complete) || input.planStale || uncoveredChange || uncoveredCount > 0 || input.incompleteInputs) {
     status = 'needs-verification';
     headline =
       counts.gatesCurrent === counts.gatesTotal
@@ -305,7 +311,7 @@ export function evaluateReadiness(input: ReadinessInput): Readiness {
             ? 'Needs verification: release inputs are incomplete'
             : uncoveredChange
               ? 'Needs verification: a recorded change needs fresh evidence'
-              : 'Needs verification: the recovery plan needs review'
+              : uncoveredCount > 0 ? 'Needs verification: recorded change coverage is open' : 'Needs verification: the recovery plan needs review'
         : `Needs verification: ${counts.gatesCurrent} of ${counts.gatesTotal} required checks are current for ${candidateLabel}`;
   } else {
     status = 'ready';

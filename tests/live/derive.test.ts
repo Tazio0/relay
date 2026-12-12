@@ -167,3 +167,24 @@ describe('bounded catch-up', () => {
     assert.deepEqual(catchUpRepositories({ ...s, repositories: Array.from({ length: 5 }, (_, i) => ({ ...s.repositories[0]!, id: 'r' + i })) }, NOW), ['r0', 'r1', 'r2']);
   });
 });
+
+describe('recovery plan event identity', () => {
+  it('distinguishes new events on the same roots, regardless of row order', () => {
+    const s = snapshot();
+    const first = change('first', 2, ['a']);
+    const second = change('second', 1, ['a']);
+    assert.notEqual(analyzeLive(s,[first]).analysis.key, analyzeLive(s,[first,second]).analysis.key);
+    assert.equal(analyzeLive(s,[first,second]).analysis.key, analyzeLive(s,[second,first]).analysis.key);
+  });
+  it('keeps an unresolved post-baseline change until an attributed review covers it', () => {
+    const c = change('event', 1, ['a']);
+    const s = snapshot({ releases: [{ id: 'rel', name: 'v1', policy_version: 1, status: 'active', version: 1, created_at: '2026-12-01T00:00:00Z' }],
+      releaseRepos: [{release_id:'rel',repository_id:'r1',ref:'main',head_sha:hex('a')}], changes:[c] });
+    const before = releaseModel(s,'rel',null);
+    assert.ok(before && !before.restricted);
+    assert.deepEqual(before.unreviewedChanges.map(c=>c.id), ['event']);
+    const after = releaseModel({...s, changeReviews:[{id:'review',release_id:'rel',change_id:'event',reviewed_by:'u1',reason:'Reviewed',created_at:NOW.toISOString()}]},'rel',null);
+    assert.ok(after && !after.restricted);
+    assert.deepEqual(after.unreviewedChanges, []);
+  });
+});

@@ -11,7 +11,7 @@ Revision: 7124e5f (with the matching browser selector corrections included).
 - Production build: passed.
 - Public browser journeys: 141 passed.
 - Emulated signed-in build and browser journeys: 3 passed.
-- GitHub Actions first takeover run 49030252843: failed. A missing import and browser fixture selector were corrected; Second run 49030886133 passed both browser suites and the builds, but failed due to a PostgreSQL teardown race. The harness now waits for connections to close instead of forcibly terminating them. Three subsequent local automated runs each passed 392 tests without skips. New changes require their own CI confirmation.
+- GitHub Actions first takeover run 49030252843: failed. A missing import and browser fixture selector were corrected; Second run 49030886133 passed both browser suites and the builds, but failed due to a PostgreSQL teardown race. The harness now waits for connections to close instead of forcibly terminating them. Three subsequent local automated runs each passed 392 tests without skips. Third run 49031428323 for e58170d passed all seven verification stages, including 392 automated tests, 141 public browser tests and four emulated browser journeys. The separately executed two-context collaboration journey passed. New changes require their own CI confirmation.
 
 ## AWS Amplify Gen 3 local tooling
 
@@ -20,8 +20,8 @@ The already-installed official AWS Amplify agent skill was read and used to star
 ## Still open
 
 - Real authenticated Data API and provider delivery verification.
-- An explicit audited lead review/dismissal workflow for recorded change coverage.
-- Full multi-user collaboration browser journey.
+- Lead review/dismissal workflow now has implementation and pure domain regressions; its new role restrictions and end-to-end review acceptance still need targeted verification.
+- Two-context collaboration and comment-draft retention passed locally; the broader collision, revocation and read-only browser matrix is still open.
 - AWS cloud authorization, preview deployment and verified URL.
 - Final contest requirements, cost verification, recording and publication approval.
 

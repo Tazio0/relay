@@ -3,7 +3,7 @@ import { fail, friendlyError, ok, type Res } from './errors.ts';
 
 type DbErrorLike = { message?: string; code?: string };
 import type {
-  ActivityRow, ChangeRow, CommentRow, DependencyRow, FindingRow, GateRow, InstallationRow, JoinLinkRow, LivePart, MemberRow, MembershipRow, PlanRow, RecordRow,
+  ActivityRow, ChangeReviewRow, ChangeRow, CommentRow, DependencyRow, FindingRow, GateRow, InstallationRow, JoinLinkRow, LivePart, MemberRow, MembershipRow, PlanRow, RecordRow,
   ReleaseRepoRow, ReleaseRow, RepoRow, ResourceRow, Role, SignoffRow, Snapshot, SourceRow, TaskRow, WorkspaceRow,
 } from './types.ts';
 
@@ -59,9 +59,10 @@ const COLS = {
   source: 'repository_id,kind,state,last_success_at,scope_note,omissions,next_action,updated_at',
   resource: 'id,repository_id,stable_key,kind,label,paths,owner_user_id,archived_at',
   dependency: 'id,from_resource,to_resource,kind,confidence,status,evidence,version',
-  change: 'id,repository_id,fact_key,kind,head_sha,summary,resource_ids,occurred_at',
+  change: 'id,repository_id,fact_key,kind,head_sha,summary,resource_ids,occurred_at,created_at',
+  changeReview: 'id,release_id,change_id,reviewed_by,reason,created_at',
   activity: 'id,repository_id,actor,kind,summary,created_at',
-  release: 'id,name,policy_version,status,version',
+  release: 'id,name,policy_version,status,version,created_at',
   releaseRepo: 'release_id,repository_id,ref,head_sha',
   gate: 'id,release_id,key,name,kind,required,check_identity,depends_on,policy_version',
   record: 'id,release_id,gate_id,repository_id,revision,policy_version,run_id,attempt,outcome,started_at,completed_at,source_url,recorded_by,created_at,provider_ref',
@@ -79,11 +80,12 @@ export function createLiveApi(db: DataClient) {
 
   async function liveTables(workspaceId: string, truncated: string[]) {
     const scope = ws(workspaceId);
-    const [members, repositories, sources, changes, activity, records, findings, signoffs, plans, tasks] = await Promise.all([
+    const [members, repositories, sources, changes, changeReviews, activity, records, findings, signoffs, plans, tasks] = await Promise.all([
       all<MemberRow>(() => scope(db.from('memberships').select(COLS.member)), 'memberships', truncated, 'user_id'),
       all<RepoRow>(() => scope(db.from('repositories').select(COLS.repo)), 'repositories', truncated),
       all<SourceRow>(() => scope(db.from('sources').select(COLS.source)), 'sources', truncated),
       all<ChangeRow>(() => scope(db.from('change_events').select(COLS.change)), 'change_events', truncated),
+      all<ChangeReviewRow>(() => scope(db.from('release_change_reviews').select(COLS.changeReview)), 'release_change_reviews', truncated),
       run(scope(db.from('activity').select(COLS.activity)).order('id', { ascending: false }).limit(40)),
       all<RecordRow>(() => scope(db.from('verification_records').select(COLS.record)), 'verification_records', truncated),
       all<FindingRow>(() => scope(db.from('findings').select(COLS.finding)), 'findings', truncated),
@@ -91,10 +93,10 @@ export function createLiveApi(db: DataClient) {
       all<PlanRow>(() => scope(db.from('recovery_plans').select(COLS.plan)), 'recovery_plans', truncated),
       all<TaskRow>(() => scope(db.from('plan_tasks').select(COLS.task)), 'plan_tasks', truncated),
     ]);
-    for (const r of [members, repositories, sources, changes, activity, records, findings, signoffs, plans, tasks]) if (!r.ok) return r;
+    for (const r of [members, repositories, sources, changes, changeReviews, activity, records, findings, signoffs, plans, tasks]) if (!r.ok) return r;
     return ok({
       members: (members as { data: MemberRow[] }).data, repositories: (repositories as { data: RepoRow[] }).data, sources: (sources as { data: SourceRow[] }).data,
-      changes: (changes as { data: ChangeRow[] }).data, activity: ((activity as { data: Row[] | null }).data ?? []) as unknown as ActivityRow[],
+      changes: (changes as { data: ChangeRow[] }).data, changeReviews: (changeReviews as { data: ChangeReviewRow[] }).data, activity: ((activity as { data: Row[] | null }).data ?? []) as unknown as ActivityRow[],
       records: (records as { data: RecordRow[] }).data, findings: (findings as { data: FindingRow[] }).data, signoffs: (signoffs as { data: SignoffRow[] }).data,
       plans: (plans as { data: PlanRow[] }).data, tasks: (tasks as { data: TaskRow[] }).data,
     });
@@ -163,7 +165,7 @@ export function createLiveApi(db: DataClient) {
         joinLinks: me.role === 'owner' ? ((links as { data: JoinLinkRow[] | null }).data ?? []) : [],
         installations: (installs as { data: InstallationRow[] | null }).data ?? [],
         repositories: l.repositories, sources: l.sources, resources: (resources as { data: ResourceRow[] }).data, dependencies: (deps as { data: DependencyRow[] }).data,
-        changes: l.changes, activity: l.activity, releases: releaseRows, releaseRepos: (releaseRepos as { data: ReleaseRepoRow[] | null }).data ?? [],
+        changes: l.changes, changeReviews: l.changeReviews, activity: l.activity, releases: releaseRows, releaseRepos: (releaseRepos as { data: ReleaseRepoRow[] | null }).data ?? [],
         gates: (gates as { data: GateRow[] }).data, records: l.records, findings: l.findings, signoffs: l.signoffs, plans: l.plans, tasks: l.tasks,
         restricted: await restrictedReleases(releaseRows.map((r) => r.id)), truncated, fetchedAt: new Date().toISOString(),
       });
@@ -179,6 +181,12 @@ export function createLiveApi(db: DataClient) {
       if (taskIds.length === 0) return ok([]);
       const r = await run(db.from('task_comments').select(COLS.comment).in('task_id', taskIds).order('id', { ascending: true }).limit(500) as Out<CommentRow[]>);
       return r.ok ? ok(r.data ?? []) : r;
+    },
+
+    async reviewReleaseChange(workspaceId: string, releaseId: string, changeId: string, reason: string): Promise<Res<null>> {
+      if (!reason.trim() || reason.trim().length > 500) return fail('Give a reason of 1 to 500 characters.');
+      const r = await run(db.from('release_change_reviews').insert({ workspace_id: workspaceId, release_id: releaseId, change_id: changeId, reason: reason.trim() }).select('id') as Out<Row[]>);
+      return r.ok ? ((r.data ?? []).length ? ok(null) : fail('Nothing was recorded.')) : r;
     },
 
     // ------------------------------------------------------------------ members

@@ -75,6 +75,8 @@ export type Outcome = 'affected' | 'none-found' | 'no-changes' | 'incomplete';
 export type Analysis = {
   /** Identity of this analysis: graph + roots + algorithm. Plans record it to detect staleness. */
   key: string;
+  /** Exact source events included in a live analysis; absent in sample analyses. */
+  changeIds?: readonly string[];
   graphFingerprint: string;
   algorithmVersion: string;
   roots: string[];

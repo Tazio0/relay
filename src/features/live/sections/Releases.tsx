@@ -114,6 +114,7 @@ function ReleaseBody({ c, rm, owner, lead, copied, setCopied }: Body) {
         {rm.truncated ? <Notice tone="warn" role="status">Relay loaded only part of this release&apos;s evidence. Treat the verdict above as incomplete.</Notice> : null}
       </section>
 
+      <ChangeCoverage c={c} rm={rm} lead={lead} />
       <Candidate c={c} rm={rm} lead={lead} />
 
       <section aria-labelledby="gates-heading">
@@ -361,4 +362,21 @@ function AddGate({ c, rm }: { c: Ctx; rm: Extract<ReturnType<typeof releaseModel
       </form>
     </details>
   );
+}
+
+function ChangeCoverage({ c, rm, lead }: { c: Ctx; rm: Body['rm']; lead: boolean }) {
+  const [reasons, setReasons] = useState<Record<string,string>>({});
+  const reviews = (c.snap.changeReviews ?? []).filter(r => r.release_id === rm.release.id);
+  if (!rm.unreviewedChanges.length && !reviews.length) return null;
+  return <section className="card stack" aria-labelledby="coverage-h">
+    <h3 id="coverage-h">Recorded change coverage</h3>
+    <p className="muted">A current recovery plan or a lead&apos;s review covers a change. A review does not waive fresh verification evidence.</p>
+    {rm.unreviewedChanges.map(change => <article key={change.id} className="stack">
+      <b>{change.summary ?? change.kind}</b>
+      {lead ? <><label htmlFor={`review-${change.id}`}>Reason no recovery action is needed</label>
+        <input id={`review-${change.id}`} maxLength={500} value={reasons[change.id] ?? ''} onChange={e => setReasons(old => ({...old,[change.id]: e.target.value}))} />
+        <button className="btn btn-small" type="button" disabled={c.busy || !reasons[change.id]?.trim()} onClick={() => void c.act('Change review recorded.',c.api.reviewReleaseChange(c.snap.workspace.id,rm.release.id,change.id,reasons[change.id] ?? ''))}>No recovery action needed</button></> : <p className="muted">A lead must review this change.</p>}
+    </article>)}
+    {reviews.length ? <details><summary>Recorded reviews ({reviews.length})</summary><ul>{reviews.map(review => <li key={review.id}>{c.snap.changes.find(x => x.id === review.change_id)?.summary ?? 'Recorded change'}: {review.reason} — {memberName(c.snap, review.reviewed_by)}</li>)}</ul></details> : null}
+  </section>;
 }
