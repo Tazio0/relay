@@ -1,4 +1,4 @@
-import type { Resource, Dependency } from './impact.js';
+import type { Resource, Dependency } from './impact.ts';
 export const resources: Resource[] = [
   { id: 'schema', label: 'Database schema', kind: 'file' },
   { id: 'api', label: 'Backend API', kind: 'file' },
