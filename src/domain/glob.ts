@@ -1,3 +1,5 @@
+import { hasControlChars } from './util.ts';
+
 // Path patterns for manifests. Only "*", "?" and "**" are special. Matching is done with
 // dynamic programming over (pattern segment, path segment), so a hostile pattern cannot
 // cause exponential backtracking: the work is bounded by pattern length times path length.
@@ -11,7 +13,7 @@ export function patternProblem(pattern: string): string | null {
   if (pattern.length > MAX_PATTERN_LENGTH) return `A path pattern can be at most ${MAX_PATTERN_LENGTH} characters.`;
   if (pattern.includes('\\')) return 'Use "/" as the path separator, not "\\".';
   if (pattern.startsWith('/')) return 'Path patterns are relative to the repository root, so they cannot start with "/".';
-  if (/[\u0000-\u001f\u007f]/.test(pattern)) return 'A path pattern cannot contain control characters.';
+  if (hasControlChars(pattern)) return 'A path pattern cannot contain control characters.';
   if (pattern.split('/').some((s) => s === '..')) return 'A path pattern cannot contain "..".';
   if (/\*\*[^/]|[^/]\*\*/.test(pattern)) return '"**" must be a whole path segment, for example "src/**/*.ts".';
   if (/[[\]{}()!]/.test(pattern)) return 'Only "*", "?" and "**" are special. Brackets, braces and "!" are not supported.';
@@ -22,7 +24,7 @@ export function patternProblem(pattern: string): string | null {
 export function normalizePath(raw: string): string | null {
   const p = raw.trim().replaceAll('\\', '/').replace(/^\.\//, '');
   if (p.length === 0 || p.length > MAX_PATH_LENGTH) return null;
-  if (p.startsWith('/') || /[\u0000-\u001f\u007f]/.test(p)) return null;
+  if (p.startsWith('/') || hasControlChars(p)) return null;
   const segments = p.split('/').filter((s) => s !== '');
   if (segments.some((s) => s === '..' || s === '.')) return null;
   return segments.join('/');

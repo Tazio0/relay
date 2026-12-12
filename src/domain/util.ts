@@ -58,3 +58,12 @@ export function epoch(instant: string): number {
   const n = Date.parse(instant);
   return Number.isNaN(n) ? 0 : n;
 }
+
+/** True if the text contains an ASCII control character (including DEL). Avoids control characters in regex literals. */
+export function hasControlChars(text: string): boolean {
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c < 0x20 || c === 0x7f) return true;
+  }
+  return false;
+}

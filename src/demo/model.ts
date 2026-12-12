@@ -10,7 +10,7 @@ import { evaluateReadiness } from '../domain/readiness.ts';
 import { buildAlternatives, effort, recommend } from '../domain/recovery.ts';
 import type { Recommendation } from '../domain/recovery.ts';
 import type { Alternative, Candidate, DomainDependency, Finding, Readiness } from '../domain/types.ts';
-import { BASELINE_CANDIDATE, BASELINE_REVISION, BOARD, DEPENDENCIES, FACTS, PEOPLE, POLICY, PROJECT_NAME, RELEASE_NAME, RESOURCES, SAMPLE_LABEL } from './parcelroom.ts';
+import { BASELINE_REVISION, BOARD, DEPENDENCIES, FACTS, PEOPLE, POLICY, PROJECT_NAME, RELEASE_NAME, RESOURCES, SAMPLE_LABEL } from './parcelroom.ts';
 import { candidateFor, initialState } from './state.ts';
 import type { DemoState } from './state.ts';
 

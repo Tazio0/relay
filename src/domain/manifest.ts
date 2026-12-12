@@ -7,7 +7,7 @@ import { parseJson } from './json.ts';
 import { validatePolicy } from './readiness.ts';
 import { edgeId } from './graph.ts';
 import type { Confidence, DomainDependency, DomainResource, Gate, GateKind, Policy, ResourceKind } from './types.ts';
-import { compareText } from './util.ts';
+import { compareText, hasControlChars } from './util.ts';
 
 export const MANIFEST_VERSION = 1;
 export const MANIFEST_FILE = '.relay.json';
@@ -100,7 +100,7 @@ export function parseManifest(text: string): ManifestResult {
       else if (ids.has(id)) err(`${p}/id`, `Duplicate resource id "${id}".`);
       else ids.add(id);
       const label = raw.label;
-      if (typeof label !== 'string' || label.trim().length === 0 || label.length > LIMITS.label || /[\u0000-\u001f]/.test(label)) err(`${p}/label`, `"label" must be 1 to ${LIMITS.label} characters of plain text.`);
+      if (typeof label !== 'string' || label.trim().length === 0 || label.length > LIMITS.label || hasControlChars(label)) err(`${p}/label`, `"label" must be 1 to ${LIMITS.label} characters of plain text.`);
       const kind = raw.kind;
       if (typeof kind !== 'string' || !RESOURCE_KINDS.includes(kind as ResourceKind)) err(`${p}/kind`, `"kind" must be one of: ${RESOURCE_KINDS.join(', ')}.`);
       const paths: string[] = [];
@@ -136,14 +136,18 @@ export function parseManifest(text: string): ManifestResult {
       for (const key of Object.keys(raw)) if (!['from', 'to', 'evidence', 'kind', 'confidence'].includes(key)) err(`${p}/${key}`, `Unknown property "${key}" on a dependency.`, true);
       const { from, to, evidence } = raw;
       let valid = true;
-      if (typeof from !== 'string' || !ids.has(from)) (valid = false), err(`${p}/from`, typeof from === 'string' ? `"from" names "${from}", which is not a listed resource.` : '"from" must name a resource id.');
-      if (typeof to !== 'string' || !ids.has(to)) (valid = false), err(`${p}/to`, typeof to === 'string' ? `"to" names "${to}", which is not a listed resource.` : '"to" must name a resource id.');
-      if (typeof from === 'string' && from === to) (valid = false), err(`${p}/to`, 'A resource cannot depend on itself.');
-      if (typeof evidence !== 'string' || evidence.trim().length === 0 || evidence.length > LIMITS.evidence || /[\u0000-\u001f]/.test(evidence)) (valid = false), err(`${p}/evidence`, `"evidence" must explain the link in 1 to ${LIMITS.evidence} characters.`);
+      const bad = (path: string, message: string) => {
+        valid = false;
+        err(path, message);
+      };
+      if (typeof from !== 'string' || !ids.has(from)) bad(`${p}/from`, typeof from === 'string' ? `"from" names "${from}", which is not a listed resource.` : '"from" must name a resource id.');
+      if (typeof to !== 'string' || !ids.has(to)) bad(`${p}/to`, typeof to === 'string' ? `"to" names "${to}", which is not a listed resource.` : '"to" must name a resource id.');
+      if (typeof from === 'string' && from === to) bad(`${p}/to`, 'A resource cannot depend on itself.');
+      if (typeof evidence !== 'string' || evidence.trim().length === 0 || evidence.length > LIMITS.evidence || hasControlChars(evidence)) bad(`${p}/evidence`, `"evidence" must explain the link in 1 to ${LIMITS.evidence} characters.`);
       const kind = raw.kind === undefined ? 'declares' : raw.kind;
-      if (typeof kind !== 'string' || !KIND.test(kind)) (valid = false), err(`${p}/kind`, '"kind" is a short lowercase word such as "declares", "consumes" or "covers".');
+      if (typeof kind !== 'string' || !KIND.test(kind)) bad(`${p}/kind`, '"kind" is a short lowercase word such as "declares", "consumes" or "covers".');
       const confidence = raw.confidence === undefined ? 'confirmed' : raw.confidence;
-      if (confidence !== 'confirmed' && confidence !== 'inferred') (valid = false), err(`${p}/confidence`, '"confidence" must be "confirmed" or "inferred".');
+      if (confidence !== 'confirmed' && confidence !== 'inferred') bad(`${p}/confidence`, '"confidence" must be "confirmed" or "inferred".');
       if (valid && typeof from === 'string' && typeof to === 'string' && typeof evidence === 'string' && typeof kind === 'string') {
         const key = `${from}\u0000${to}\u0000${kind}`;
         if (pairs.has(key)) err(p, `Duplicate dependency ${from} → ${to} (${kind}).`);

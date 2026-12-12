@@ -432,7 +432,7 @@ test('7 After: the handoff names the revision, is plain text, and only says Read
   assert.match(ready, /Status: Ready\./);
   assert.match(ready, /Every required check is current for this exact revision/);
   assert.match(ready, /Follow-up after release:/);
-  assert.ok(!/ |\t/.test(ready));
+  assert.ok(!/\u00a0|\t/.test(ready));
 });
 
 test('the timeline is ordered and covers change, plan, task, evidence and sign-off', () => {
