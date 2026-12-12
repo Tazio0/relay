@@ -345,6 +345,8 @@ describe('workspace database (PostgreSQL, emulated auth)', { skip }, () => {
       `public.save_sync_result('00000000-0000-0000-0000-000000000000', null, null, null, '[]', false, '[]', '{}')`,
       `public.touch_sources('00000000-0000-0000-0000-000000000000', '{}')`,
       `public.mark_sources('00000000-0000-0000-0000-000000000000', 'stale', 'x', 'y')`,
+      `public.user_can_connect('00000000-0000-0000-0000-000000000000', 'u')`,
+      `public.workspace_connections('00000000-0000-0000-0000-000000000000')`,
     ];
     const SHA = (c: string) => c.repeat(40);
     const g = {} as Record<'inst' | 'repo', string>;
@@ -458,6 +460,15 @@ describe('workspace database (PostgreSQL, emulated auth)', { skip }, () => {
       await admin(`update public.repositories set status = 'disconnected' where id = $1`, [g.repo]);
       assert.deepEqual(await save(g.repo, [res('db/009.sql')]), { saved: false });
       await admin(`update public.repositories set status = 'active' where id = $1`, [g.repo]);
+    });
+
+    it('answers who may connect, and lists a workspace\'s approved connections, for trusted code only', async () => {
+      assert.equal((await one(SERVICE, `select public.user_can_connect($1, $2) as r`, [w.ws, OWNER])).r, true);
+      for (const uid of [LEAD, CONTRIB, VIEWER, OUTSIDER]) assert.equal((await one(SERVICE, `select public.user_can_connect($1, $2) as r`, [w.ws, uid])).r, false, uid);
+      const list = (await one(SERVICE, `select public.workspace_connections($1) as r`, [w.ws])).r as { external_installation_id: number; repositories: { id: string }[] }[];
+      const mine = list.find((c) => Number(c.external_installation_id) === 2002);
+      assert.ok(mine && mine.repositories.some((r) => r.id === g.repo));
+      assert.deepEqual((await one(SERVICE, `select public.workspace_connections($1) as r`, ['00000000-0000-0000-0000-000000000000'])).r, []);
     });
 
     it('marks a blocked repository\'s sources, refreshes touched ones and describes a sync target', async () => {

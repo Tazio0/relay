@@ -16,11 +16,11 @@ import { INSTALL_BASE, OAUTH_TOKEN_URL } from './constants.ts';
 export const INTENT_COOKIE = 'relay_github_intent';
 export const INTENT_TTL_SECONDS = 600;
 
-export type Intent = { v: 1; kind: 'connect' | 'confirm'; userId: string; workspaceId: string; nonce: string; exp: number };
+export type Intent = { v: 1; kind: 'connect' | 'confirm'; userId: string; workspaceId: string; nonce: string; exp: number; repo?: string };
 
 const sign = (secret: string, payload: string) => b64url(createHmac('sha256', secret).update(`relay-intent.${payload}`).digest());
 
-export function createIntent(secret: string, i: { kind: Intent['kind']; userId: string; workspaceId: string; nonce: string }, now: Date, ttlSeconds = INTENT_TTL_SECONDS): string {
+export function createIntent(secret: string, i: { kind: Intent['kind']; userId: string; workspaceId: string; nonce: string; repo?: string }, now: Date, ttlSeconds = INTENT_TTL_SECONDS): string {
   if (secret.length < 32) throw new Error('RELAY_STATE_SECRET must be at least 32 characters');
   const intent: Intent = { v: 1, ...i, exp: Math.floor(now.getTime() / 1000) + ttlSeconds };
   const payload = b64url(JSON.stringify(intent));
@@ -42,7 +42,7 @@ export function readIntent(secret: string, token: string | null | undefined, now
   } catch {
     return { ok: false, reason: 'malformed' };
   }
-  if (o.v !== 1 || (o.kind !== 'connect' && o.kind !== 'confirm') || typeof o.userId !== 'string' || typeof o.workspaceId !== 'string' || typeof o.nonce !== 'string' || typeof o.exp !== 'number') return { ok: false, reason: 'malformed' };
+  if (o.v !== 1 || (o.kind !== 'connect' && o.kind !== 'confirm') || typeof o.userId !== 'string' || typeof o.workspaceId !== 'string' || typeof o.nonce !== 'string' || typeof o.exp !== 'number' || (o.repo !== undefined && (typeof o.repo !== 'string' || o.repo.length > 140))) return { ok: false, reason: 'malformed' };
   if (o.exp * 1000 <= now.getTime()) return { ok: false, reason: 'expired' };
   return { ok: true, intent: o as Intent };
 }
@@ -64,9 +64,9 @@ export function authorizeUrl(clientId: string, redirectUri: string, nonce: strin
 export type AccessibleRepo = { id: number; fullName: string; visibility: 'public' | 'private' | 'internal'; defaultBranch: string | null; archived: boolean };
 export type InstallationInfo = { id: number; account: string; repositorySelection: 'all' | 'selected'; permissions: Record<string, string>; suspended: boolean };
 
-export type FailureCode = 'no-session' | 'missing-intent' | 'bad-intent' | 'expired-intent' | 'user-mismatch' | 'state-mismatch' | 'bad-installation-id' | 'authorization-required' | 'not-authorised' | 'provider-error';
+export type FailureCode = 'repository-not-selected' | 'no-session' | 'missing-intent' | 'bad-intent' | 'expired-intent' | 'user-mismatch' | 'state-mismatch' | 'bad-installation-id' | 'authorization-required' | 'not-authorised' | 'provider-error';
 export type ConnectionResult =
-  | { ok: true; workspaceId: string; userId: string; installation: InstallationInfo; repositories: AccessibleRepo[] }
+  | { ok: true; workspaceId: string; userId: string; installation: InstallationInfo; repositories: AccessibleRepo[]; /** The repository the person asked to connect, if they named one. */ requested: AccessibleRepo | null }
   | { ok: false; code: FailureCode; message: string };
 
 const fail = (code: FailureCode, message: string): ConnectionResult => ({ ok: false, code, message });
@@ -159,8 +159,10 @@ export async function completeConnection(
     if (typeof account.login !== 'string') return fail('provider-error', 'GitHub sent installation details in an unexpected shape.');
     const permissions: Record<string, string> = {};
     for (const [k, v] of Object.entries(obj(inst.permissions))) if (typeof v === 'string') permissions[k] = v;
+    const requested = intent.repo ? (repositories.find((r) => r.fullName.toLowerCase() === (intent.repo as string).toLowerCase()) ?? null) : null;
+    if (intent.repo && !requested) return fail('repository-not-selected', `${intent.repo} is not selected for this installation, or your GitHub account cannot reach it. In GitHub, add it to the Relay app installation, then connect again.`);
     return {
-      ok: true, workspaceId: intent.workspaceId, userId: intent.userId, repositories,
+      ok: true, workspaceId: intent.workspaceId, userId: intent.userId, repositories, requested,
       installation: { id: installationId, account: account.login, repositorySelection: inst.repository_selection === 'all' ? 'all' : 'selected', permissions, suspended: typeof inst.suspended_at === 'string' },
     };
   } catch (e) {
