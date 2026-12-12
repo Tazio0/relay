@@ -1,0 +1,252 @@
+// Pure functions that turn database rows into the domain model, so the same impact, recovery and
+// readiness rules run on live data as on the demo. Nothing here reads a clock or the network.
+
+import { analyze, type Analysis } from '../domain/analysis.ts';
+import { RESOURCE_KINDS } from '../domain/manifest.ts';
+import { evaluateReadiness, type ReadinessInput } from '../domain/readiness.ts';
+import type { Person } from '../domain/recovery.ts';
+import type { Candidate, Change, ChangeType, DomainDependency, DomainResource, Evidence, Finding, Gate, Outcome, Policy, Readiness, ResourceKind, ReviewStatus } from '../domain/types.ts';
+import { STALE_AFTER_MS, STATE_WORDS, summariseSources, type SourceState } from '../integrations/github/coverage.ts';
+import type { ChangeRow, DependencyRow, FindingRow, PlanRow, RecordRow, ReleaseRow, RepoRow, ResourceRow, SignoffRow, Snapshot, SourceRow, TaskRow } from './types.ts';
+
+const KNOWN_KINDS = new Set<string>(RESOURCE_KINDS);
+const kindOf = (k: string): ResourceKind => (KNOWN_KINDS.has(k) ? (k as ResourceKind) : 'file');
+
+export const OPEN_CHANGE_DAYS = 14;
+export const MAX_OPEN_CHANGES = 50;
+
+export function memberName(s: Pick<Snapshot, 'members'>, userId: string | null | undefined): string {
+  if (!userId) return 'Unassigned';
+  return s.members.find((m) => m.user_id === userId)?.display_name ?? 'Someone who left this workspace';
+}
+
+export function people(s: Pick<Snapshot, 'members'>): Person[] {
+  return s.members.map((m) => ({ id: m.user_id, name: m.display_name, role: m.role }));
+}
+
+export function repoName(s: Pick<Snapshot, 'repositories'>, repoId: string | null): string | null {
+  return repoId ? (s.repositories.find((r) => r.id === repoId)?.full_name ?? null) : null;
+}
+
+// ------------------------------------------------------------------ graph
+
+const reviewOf = (d: DependencyRow): ReviewStatus =>
+  d.status === 'rejected' ? 'rejected' : d.status === 'retired' ? 'retired' : d.status === 'proposed' ? 'unreviewed' : d.confidence === 'confirmed' ? 'confirmed' : 'unreviewed';
+
+export type DomainModel = {
+  resources: DomainResource[];
+  dependencies: DomainDependency[];
+  changes: Change[];
+  /** Links whose endpoint is archived or hidden: they are not drawn or traversed, and are counted. */
+  hiddenLinks: number;
+  /** True when a query hit its row cap: the graph is a part, so an analysis over it is not complete. */
+  partial: boolean;
+};
+
+function changeType(kinds: readonly ResourceKind[]): ChangeType {
+  if (kinds.includes('migration')) return 'schema';
+  if (kinds.includes('api')) return 'api';
+  if (kinds.length > 0 && kinds.every((k) => k === 'docs' || k === 'wiki')) return 'docs';
+  return 'code';
+}
+
+export function toDomain(s: Snapshot, changeRows: readonly ChangeRow[] = s.changes): DomainModel {
+  const live = s.resources.filter((r) => r.archived_at === null);
+  const ids = new Set(live.map((r) => r.id));
+  const byId = new Map(live.map((r) => [r.id, r]));
+  const resources: DomainResource[] = live.map((r) => {
+    const repo = repoName(s, r.repository_id);
+    const base: DomainResource = { id: r.id, label: r.label, kind: kindOf(r.kind), owner: r.owner_user_id };
+    if (repo) base.scope = repo;
+    if (r.paths[0]) base.locator = r.paths[0];
+    return base;
+  });
+  let hiddenLinks = 0;
+  const dependencies: DomainDependency[] = [];
+  for (const d of s.dependencies) {
+    if (!ids.has(d.from_resource) || !ids.has(d.to_resource)) {
+      hiddenLinks += 1;
+      continue;
+    }
+    dependencies.push({
+      id: d.id, prerequisite: d.from_resource, dependent: d.to_resource, evidence: d.evidence, confidence: d.confidence, kind: d.kind, source: 'workspace', review: { status: reviewOf(d) },
+    });
+  }
+  const changes: Change[] = changeRows.map((c) => {
+    const touched = c.resource_ids.filter((id) => ids.has(id));
+    const kinds = touched.map((id) => kindOf(byId.get(id)!.kind));
+    const repo = repoName(s, c.repository_id);
+    const repoSources = s.sources.filter((x) => x.repository_id === c.repository_id && (x.kind === 'git' || x.kind === 'pull_requests'));
+    const limited = c.repository_id !== null && repoSources.some((x) => x.state !== 'current');
+    const label = c.summary ?? c.kind;
+    const out: Change = {
+      id: c.id, origin: c.kind === 'manual' ? 'manual' : 'github', summary: label, type: changeType(kinds), resources: touched, head: c.head_sha ?? '', observedAt: c.occurred_at,
+      coverage: limited || touched.length === 0 ? 'limited' : 'complete',
+    };
+    if (repo) out.repo = repo;
+    if (touched.length === 0) {
+      out.unmapped = [label];
+      out.coverageNote = 'This change touched nothing Relay has mapped to a resource.';
+    }
+    return out;
+  });
+  return { resources, dependencies, changes, hiddenLinks, partial: s.truncated.some((t) => t === 'resources' || t === 'dependencies') };
+}
+
+/** Changes from the last OPEN_CHANGE_DAYS days, newest first, at most MAX_OPEN_CHANGES. */
+export function openChangeRows(s: Pick<Snapshot, 'changes'>, now: Date): ChangeRow[] {
+  const from = now.getTime() - OPEN_CHANGE_DAYS * 86_400_000;
+  return s.changes
+    .filter((c) => Date.parse(c.occurred_at) >= from)
+    .sort((a, b) => Date.parse(b.occurred_at) - Date.parse(a.occurred_at) || (a.id < b.id ? -1 : 1))
+    .slice(0, MAX_OPEN_CHANGES);
+}
+
+/** Runs the engine over the live graph. A capped read makes the result incomplete rather than wrong. */
+export function analyzeLive(s: Snapshot, changeRows: readonly ChangeRow[], opts: { maxEdges?: number; clock?: () => number } = {}): { analysis: Analysis; model: DomainModel } {
+  const model = toDomain(s, changeRows);
+  const analysis = analyze({ resources: model.resources, dependencies: model.dependencies, changes: model.changes, ...(opts.maxEdges ? { maxEdges: opts.maxEdges } : {}), ...(opts.clock ? { clock: opts.clock } : {}) });
+  if (model.partial && analysis.complete) {
+    return {
+      model,
+      analysis: { ...analysis, complete: false, outcome: 'incomplete', summary: 'Relay loaded only part of this graph (a read hit its row limit), so what is not listed is unknown, not unaffected.' },
+    };
+  }
+  return { analysis, model };
+}
+
+// ------------------------------------------------------------------ sources
+
+export type EffectiveSource = { kind: string; state: SourceState; lastSuccessAt: string | null; scope: string; omissions: string[]; nextAction: string };
+export type RepoSources = { repo: RepoRow; sources: EffectiveSource[]; summary: SourceState };
+
+const STATES = new Set<string>(Object.keys(STATE_WORDS));
+
+export function effectiveSources(s: Pick<Snapshot, 'repositories' | 'sources'>, now: Date): RepoSources[] {
+  return s.repositories.map((repo) => {
+    const rows = s.sources.filter((x) => x.repository_id === repo.id);
+    const sources = rows.map((r: SourceRow): EffectiveSource => {
+      let state = (STATES.has(r.state) ? r.state : 'stale') as SourceState;
+      let nextAction = r.next_action ?? 'Nothing to do.';
+      if (repo.status === 'disconnected') {
+        state = 'disconnected';
+        nextAction = 'Reconnect the repository to resume. Nothing from it is read while it is disconnected.';
+      } else if (repo.status === 'access-removed' && state !== 'unsupported') {
+        state = 'permission-required';
+        nextAction = 'Add this repository back to the GitHub App installation, then press Sync now.';
+      } else if (state === 'current' && (r.last_success_at === null || now.getTime() - Date.parse(r.last_success_at) > STALE_AFTER_MS)) {
+        state = 'stale';
+        nextAction = 'No updates have arrived for a while. Press Sync now, and check that the webhook is delivering.';
+      }
+      return { kind: r.kind, state, lastSuccessAt: r.last_success_at, scope: r.scope_note ?? '', omissions: r.omissions, nextAction };
+    });
+    const summary = sources.length ? summariseSources(sources.map((x) => x.state)) : repo.status === 'disconnected' ? 'disconnected' : 'stale';
+    return { repo, sources, summary };
+  });
+}
+
+// ------------------------------------------------------------------ releases
+
+const OUTCOME: Record<string, Outcome> = { success: 'success', failure: 'failure', pending: 'pending', cancelled: 'cancelled', skipped: 'skipped', neutral: 'unknown' };
+
+export type ReleaseModel =
+  | { restricted: true; release: ReleaseRow }
+  | { restricted: false; release: ReleaseRow; policy: Policy | null; candidate: Candidate | null; readiness: Readiness; plan: PlanRow | null; tasks: TaskRow[]; planStale: boolean; truncated: boolean };
+
+export const checkNameOf = (g: { key: string; check_identity: Record<string, unknown> }): string => (typeof g.check_identity?.name === 'string' && g.check_identity.name ? (g.check_identity.name as string) : g.key);
+
+/** The approved plan of a release if there is one, otherwise the newest proposed one. */
+export function currentPlan(s: Pick<Snapshot, 'plans'>, releaseId: string): PlanRow | null {
+  const mine = s.plans.filter((p) => p.release_id === releaseId);
+  const approved = mine.filter((p) => p.status === 'approved').sort((a, b) => Date.parse(b.approved_at ?? b.created_at) - Date.parse(a.approved_at ?? a.created_at))[0];
+  return approved ?? mine.filter((p) => p.status === 'proposed').sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0] ?? null;
+}
+
+export function releaseModel(s: Snapshot, releaseId: string, analysis: Analysis | null): ReleaseModel | null {
+  const release = s.releases.find((r) => r.id === releaseId);
+  if (!release) return null;
+  // Hidden inputs mean no verdict at all: a partial verdict could be read as a clean one.
+  if (s.restricted.includes(releaseId)) return { restricted: true, release };
+
+  const gateRows = s.gates.filter((g) => g.release_id === releaseId && g.policy_version === release.policy_version);
+  const policy: Policy | null = gateRows.length === 0 ? null : {
+    version: release.policy_version, name: release.name,
+    gates: gateRows.map((g): Gate => ({ id: g.key, name: g.name, kind: g.kind, check: checkNameOf(g), after: g.depends_on, covers: [], description: '' })),
+  };
+  const tuples = s.releaseRepos.filter((r) => r.release_id === releaseId).flatMap((r) => {
+    const repo = repoName(s, r.repository_id);
+    return repo && r.head_sha ? [{ repo, ref: r.ref, revision: r.head_sha }] : [];
+  });
+  const candidate: Candidate | null = tuples.length ? { release: release.name, revisions: tuples } : null;
+
+  const gateById = new Map(s.gates.filter((g) => g.release_id === releaseId).map((g) => [g.id, g]));
+  const tupleFor = (repo: string | null, revision: string) => tuples.find((t) => (repo === null || t.repo === repo) && t.revision === revision) ?? tuples.find((t) => repo === null || t.repo === repo) ?? tuples[0];
+  const evidence: Evidence[] = [];
+  for (const r of s.records.filter((x) => x.release_id === releaseId)) {
+    const gate = gateById.get(r.gate_id);
+    if (!gate) continue;
+    const repo = repoName(s, r.repository_id);
+    const t = tupleFor(repo, r.revision);
+    evidence.push({
+      id: r.id, check: checkNameOf(gate), source: r.recorded_by ? 'recorded' : 'ci', repo: repo ?? t?.repo ?? '', ref: t?.ref ?? '', revision: r.revision, policyVersion: r.policy_version,
+      runId: r.run_id, attempt: r.attempt, startedAt: r.started_at, observedAt: r.created_at, outcome: OUTCOME[r.outcome] ?? 'unknown',
+      ...(r.recorded_by ? { reviewer: r.recorded_by } : {}), ...(r.source_url ? { url: r.source_url } : {}),
+    });
+  }
+  const recordGate = new Map(s.records.map((r) => [r.id, gateById.get(r.gate_id)?.key]));
+  for (const so of s.signoffs.filter((x) => x.release_id === releaseId)) {
+    const gate = gateById.get(so.gate_id);
+    if (!gate) continue;
+    const t = tupleFor(null, so.revision);
+    const basedOn: Record<string, string> = {};
+    for (const id of so.based_on) {
+      const key = recordGate.get(id);
+      if (key) basedOn[key] = id;
+    }
+    evidence.push({
+      id: so.id, check: checkNameOf(gate), source: 'human', repo: t?.repo ?? '', ref: t?.ref ?? '', revision: so.revision, policyVersion: so.policy_version, runId: so.id, attempt: 1,
+      startedAt: so.created_at, observedAt: so.created_at, outcome: so.decision === 'approve' ? 'success' : 'failure', reviewer: so.user_id, basedOn,
+    });
+  }
+
+  const findings: Finding[] = s.findings.filter((f) => f.release_id === releaseId).map((f: FindingRow) => ({
+    id: f.id, kind: f.gating ? 'blocking' : 'advisory', source: 'recorded', title: f.title, detail: '', gating: f.gating ? 'Blocks the release until a lead reviews it.' : 'Advisory: visible until reviewed, never a gate.',
+    status: f.reviewed_by ? 'reviewed' : 'open', ...(f.reviewed_by ? { reviewedBy: f.reviewed_by } : {}), ...(f.reviewed_at ? { reviewedAt: f.reviewed_at } : {}),
+  }));
+
+  const plan = currentPlan(s, releaseId);
+  const tasks = plan ? s.tasks.filter((t) => t.plan_id === plan.id).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)) : [];
+  const approved = plan?.status === 'approved';
+  const openPlanTasks = approved ? tasks.filter((t) => t.status === 'todo' || t.status === 'doing').length : 0;
+  const planStale = Boolean(approved && analysis && plan && plan.analysis_key !== analysis.key);
+
+  const input: ReadinessInput = {
+    policy, candidate, evidence, work: [], openPlanTasks,
+    analysis: analysis ? { complete: analysis.complete, outcome: analysis.outcome, counts: analysis.counts, summary: analysis.summary } : null,
+    findings, planStale, nameOf: (id) => memberName(s, id),
+  };
+  return { restricted: false, release, policy, candidate, readiness: evaluateReadiness(input), plan, tasks, planStale, truncated: s.truncated.some((t) => ['verification_records', 'signoffs', 'plan_tasks', 'findings'].includes(t)) };
+}
+
+// ------------------------------------------------------------------ small helpers for screens
+
+/** A task is blocked while any task it waits for is not done. */
+export function blockedBy(task: TaskRow, all: readonly TaskRow[]): string[] {
+  return task.after_keys.filter((k) => all.find((t) => t.plan_id === task.plan_id && t.key === k)?.status !== 'done');
+}
+
+/** True when this person may change the task: leads and owners always; a contributor only their own. */
+export function canEditTask(role: Snapshot['me']['role'], meId: string, task: TaskRow): boolean {
+  if (role === 'owner' || role === 'lead') return true;
+  return role === 'contributor' && task.owner_user_id === meId;
+}
+
+export const canLead = (role: Snapshot['me']['role']) => role === 'owner' || role === 'lead';
+
+/** Merge freshly polled rows into a snapshot, never touching what the poll does not carry. */
+export function mergeLive(s: Snapshot, live: Pick<Snapshot, 'members' | 'repositories' | 'sources' | 'changes' | 'activity' | 'records' | 'findings' | 'signoffs' | 'plans' | 'tasks' | 'restricted' | 'truncated' | 'fetchedAt'>): Snapshot {
+  const me = live.members.find((m) => m.user_id === s.meId) ?? s.me;
+  return { ...s, ...live, me };
+}
+
+export type { RecordRow, SignoffRow, ResourceRow };

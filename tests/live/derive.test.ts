@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { analyzeLive, effectiveSources, mergeLive, openChangeRows, releaseModel, toDomain } from '../../src/live/derive.ts';
+import type { Snapshot } from '../../src/live/types.ts';
+
+const NOW = new Date('2026-12-12T12:00:00Z');
+const hex = (c: string) => c.repeat(40);
+
+function snapshot(over: Partial<Snapshot> = {}): Snapshot {
+  const base: Snapshot = {
+    workspace: { id: 'ws', name: 'W' }, meId: 'u1',
+    me: { user_id: 'u1', role: 'owner', display_name: 'Alice', scope_all: true, can_connect_repos: true, version: 1 },
+    members: [{ user_id: 'u1', role: 'owner', display_name: 'Alice', scope_all: true, can_connect_repos: true, version: 1 }],
+    joinLinks: [], installations: [],
+    repositories: [{ id: 'r1', provider_repo_id: 1, full_name: 'acme/orders', visibility: 'private', default_branch: 'main', status: 'active', content_inspection: false, last_sync_at: null, installation_id: 'i1', version: 1 }],
+    sources: [], resources: [
+      { id: 'a', repository_id: 'r1', stable_key: 'k-a', kind: 'migration', label: 'Schema', paths: ['db/**'], owner_user_id: 'u1', archived_at: null },
+      { id: 'b', repository_id: 'r1', stable_key: 'k-b', kind: 'api', label: 'API', paths: [], owner_user_id: null, archived_at: null },
+      { id: 'c', repository_id: 'r1', stable_key: 'k-c', kind: 'something-new', label: 'Mystery', paths: [], owner_user_id: null, archived_at: null },
+      { id: 'd', repository_id: 'r1', stable_key: 'k-d', kind: 'docs', label: 'Old doc', paths: [], owner_user_id: null, archived_at: '2026-12-01T00:00:00Z' },
+    ],
+    dependencies: [
+      { id: 'e1', from_resource: 'a', to_resource: 'b', kind: 'declares', confidence: 'confirmed', status: 'active', evidence: 'x', version: 1 },
+      { id: 'e2', from_resource: 'b', to_resource: 'c', kind: 'references', confidence: 'inferred', status: 'proposed', evidence: 'y', version: 1 },
+      { id: 'e3', from_resource: 'b', to_resource: 'd', kind: 'documents', confidence: 'inferred', status: 'active', evidence: 'z', version: 1 },
+    ],
+    changes: [], activity: [], releases: [], releaseRepos: [], gates: [], records: [], findings: [], signoffs: [], plans: [], tasks: [], restricted: [], truncated: [], fetchedAt: NOW.toISOString(),
+  };
+  return { ...base, ...over };
+}
+const change = (id: string, days: number, ids: string[]) => ({ id, repository_id: 'r1', fact_key: id, kind: 'pull-request', head_sha: hex('a'), summary: `PR ${id}`, resource_ids: ids, occurred_at: new Date(NOW.getTime() - days * 86_400_000).toISOString() });
+
+describe('rows → domain', () => {
+  it('maps resources and links, hides archived endpoints and counts them, and falls back to "file" for an unknown kind', () => {
+    const m = toDomain(snapshot());
+    assert.deepEqual(m.resources.map((r) => [r.id, r.kind]), [['a', 'migration'], ['b', 'api'], ['c', 'file']]);
+    assert.equal(m.dependencies.length, 2);
+    assert.equal(m.hiddenLinks, 1, 'the link to the archived resource is counted, not silently dropped');
+    assert.deepEqual(m.dependencies.map((d) => d.review.status), ['confirmed', 'unreviewed']);
+    assert.equal(m.resources[0]?.scope, 'acme/orders');
+  });
+
+  it('keeps only recent changes, newest first, and reports a change that touched nothing as unmapped rather than dropping it', () => {
+    const s = snapshot({ changes: [change('old', 40, ['a']), change('mid', 10, ['a']), change('new', 1, ['b']), change('none', 2, ['zzz'])] });
+    assert.deepEqual(openChangeRows(s, NOW).map((c) => c.id), ['new', 'none', 'mid']);
+    const { analysis, model } = analyzeLive(s, openChangeRows(s, NOW));
+    const none = model.changes.find((c) => c.id === 'none')!;
+    assert.deepEqual(none.unmapped, ['PR none']);
+    assert.equal(none.coverage, 'limited');
+    assert.ok(analysis.unmapped.includes('PR none'));
+    assert.equal(analysis.outcome, 'affected');
+    assert.deepEqual(analysis.affected.map((a) => a.label), ['Mystery'], 'API is itself changed, so it is reported as changed, not affected');
+  });
+
+  it('infers the kind of change from what it touched, which selects the recovery strategies', () => {
+    const s = snapshot({ changes: [change('m', 1, ['a'])] });
+    assert.equal(toDomain(s).changes[0]?.type, 'schema');
+    const s2 = snapshot({ changes: [change('x', 1, ['b'])] });
+    assert.equal(toDomain(s2).changes[0]?.type, 'api');
+  });
+
+  it('turns a row-limited read into an incomplete analysis, never a clean one', () => {
+    const s = snapshot({ changes: [change('x', 1, ['a'])], truncated: ['resources'] });
+    const { analysis } = analyzeLive(s, s.changes);
+    assert.equal(analysis.complete, false);
+    assert.equal(analysis.outcome, 'incomplete');
+    assert.match(analysis.summary, /unknown, not unaffected/);
+  });
+});
+
+describe('sources', () => {
+  const src = (kind: string, state: string, hoursAgo: number | null) => ({ repository_id: 'r1', kind, state, last_success_at: hoursAgo === null ? null : new Date(NOW.getTime() - hoursAgo * 3_600_000).toISOString(), scope_note: null, omissions: [], next_action: null, updated_at: NOW.toISOString() });
+  it('shows a current source that has not been read for a day as stale, and the worst state as the summary', () => {
+    const s = snapshot({ sources: [src('git', 'current', 30), src('issues', 'current', 1), src('wiki', 'limited', 1), src('checks', 'permission-required', 1)] });
+    const [r] = effectiveSources(s, NOW);
+    assert.deepEqual(r?.sources.map((x) => [x.kind, x.state]), [['git', 'stale'], ['issues', 'current'], ['wiki', 'limited'], ['checks', 'permission-required']]);
+    assert.equal(r?.summary, 'permission-required');
+  });
+  it('overrides every source of a disconnected or access-removed repository, and never says current without a first sync', () => {
+    const base = snapshot({ sources: [src('git', 'current', 1), src('issues', 'syncing', 1)] });
+    const dis = effectiveSources({ ...base, repositories: [{ ...base.repositories[0]!, status: 'disconnected' }] }, NOW)[0]!;
+    assert.deepEqual(dis.sources.map((x) => x.state), ['disconnected', 'disconnected']);
+    const removed = effectiveSources({ ...base, repositories: [{ ...base.repositories[0]!, status: 'access-removed' }] }, NOW)[0]!;
+    assert.deepEqual(removed.sources.map((x) => x.state), ['permission-required', 'permission-required']);
+    assert.equal(effectiveSources(snapshot({ sources: [src('git', 'current', null)] }), NOW)[0]?.sources[0]?.state, 'stale');
+  });
+});
+
+describe('releases', () => {
+  const rel = { id: 'rel', name: 'v1', policy_version: 1, status: 'active', version: 1 };
+  it('returns only "restricted" when an input is hidden, with nothing else that could leak', () => {
+    const m = releaseModel(snapshot({ releases: [rel], restricted: ['rel'] }), 'rel', null);
+    assert.deepEqual(m && Object.keys(m).sort(), ['release', 'restricted']);
+  });
+  it('is unconfigured with no gates and with no candidate revision, and unknown releases give null', () => {
+    const m = releaseModel(snapshot({ releases: [rel] }), 'rel', null);
+    assert.ok(m && !m.restricted);
+    assert.equal(m.readiness.status, 'unconfigured');
+    assert.equal(releaseModel(snapshot(), 'nope', null), null);
+  });
+  it('merges a poll into the snapshot without touching the graph and keeps this person\'s own membership current', () => {
+    const s = snapshot();
+    const merged = mergeLive(s, { members: [{ ...s.me, role: 'viewer', version: 2 }], repositories: s.repositories, sources: [], changes: [change('n', 1, ['a'])], activity: [], records: [], findings: [], signoffs: [], plans: [], tasks: [], restricted: [], truncated: [], fetchedAt: 'later' });
+    assert.equal(merged.me.role, 'viewer');
+    assert.equal(merged.resources, s.resources);
+    assert.equal(merged.changes.length, 1);
+    assert.equal(merged.fetchedAt, 'later');
+  });
+});

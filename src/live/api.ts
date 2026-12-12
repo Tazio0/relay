@@ -1,0 +1,319 @@
+import type { Manifest } from '../domain/manifest.ts';
+import { fail, friendlyError, ok, type Res } from './errors.ts';
+
+type DbErrorLike = { message?: string; code?: string };
+import type {
+  ActivityRow, ChangeRow, CommentRow, DependencyRow, FindingRow, GateRow, InstallationRow, JoinLinkRow, LivePart, MemberRow, MembershipRow, PlanRow, RecordRow,
+  ReleaseRepoRow, ReleaseRow, RepoRow, ResourceRow, Role, SignoffRow, Snapshot, SourceRow, TaskRow, WorkspaceRow,
+} from './types.ts';
+
+type Row = Record<string, unknown>;
+type Out<T> = PromiseLike<{ data: T | null; error: DbErrorLike | null }>;
+
+/** The slice of the PostgREST-compatible Data API client that Relay uses. A fake with this shape drives the tests. */
+export interface Query extends Out<Row[]> {
+  eq(column: string, value: unknown): Query;
+  in(column: string, values: readonly unknown[]): Query;
+  order(column: string, options?: { ascending?: boolean }): Query;
+  limit(count: number): Query;
+  range(from: number, to: number): Query;
+  select(columns?: string): Query;
+}
+export interface DataClient {
+  from(table: string): { select(columns: string): Query; insert(values: Row | Row[]): Query; update(values: Row): Query; delete(): Query };
+  rpc(fn: string, args?: Row): Out<unknown>;
+}
+
+const PAGE = 1000;
+const MAX_PAGES = 10;
+
+async function run<T>(q: Out<T>): Promise<Res<T>> {
+  try {
+    const { data, error } = await q;
+    if (error) return { ok: false, error: friendlyError(error) };
+    return ok(data as T);
+  } catch (e) {
+    return { ok: false, error: friendlyError({ message: e instanceof Error ? e.message : String(e) }) };
+  }
+}
+
+/** Reads every page (up to the cap) in a stable order. Truncation is reported, never hidden. */
+async function all<T>(make: () => Query, table: string, truncated: string[], orderBy = 'id'): Promise<Res<T[]>> {
+  const out: T[] = [];
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    const r = await run(make().order(orderBy).range(page * PAGE, page * PAGE + PAGE - 1));
+    if (!r.ok) return r;
+    const rows = (r.data ?? []) as T[];
+    out.push(...rows);
+    if (rows.length < PAGE) return ok(out);
+  }
+  truncated.push(table);
+  return ok(out);
+}
+
+const COLS = {
+  member: 'user_id,role,display_name,scope_all,can_connect_repos,version',
+  joinLink: 'id,role,created_at,expires_at,max_uses,use_count,revoked_at',
+  installation: 'id,account_login,status',
+  repo: 'id,provider_repo_id,full_name,visibility,default_branch,status,content_inspection,last_sync_at,installation_id,version',
+  source: 'repository_id,kind,state,last_success_at,scope_note,omissions,next_action,updated_at',
+  resource: 'id,repository_id,stable_key,kind,label,paths,owner_user_id,archived_at',
+  dependency: 'id,from_resource,to_resource,kind,confidence,status,evidence,version',
+  change: 'id,repository_id,fact_key,kind,head_sha,summary,resource_ids,occurred_at',
+  activity: 'id,repository_id,actor,kind,summary,created_at',
+  release: 'id,name,policy_version,status,version',
+  releaseRepo: 'release_id,repository_id,ref,head_sha',
+  gate: 'id,release_id,key,name,kind,required,check_identity,depends_on,policy_version',
+  record: 'id,release_id,gate_id,repository_id,revision,policy_version,run_id,attempt,outcome,started_at,completed_at,source_url,recorded_by,created_at',
+  finding: 'id,release_id,key,kind,title,gating,reviewed_by,reviewed_at',
+  signoff: 'id,release_id,gate_id,revision,policy_version,decision,based_on,user_id,created_at',
+  plan: 'id,release_id,analysis_id,strategy_id,analysis_key,status,approved_by,approved_at,created_by,created_at,version',
+  task: 'id,plan_id,key,title,owner_user_id,resource_id,minutes,status,help_requested,after_keys,completed_by,completed_at,updated_at,version',
+  comment: 'id,task_id,author,body,created_at',
+} as const;
+
+export type ManifestImportResult = { resources: number; dependencies: number };
+
+export function createLiveApi(db: DataClient) {
+  const ws = (id: string) => (q: Query) => q.eq('workspace_id', id);
+
+  async function liveTables(workspaceId: string, truncated: string[]) {
+    const scope = ws(workspaceId);
+    const [members, repositories, sources, changes, activity, records, findings, signoffs, plans, tasks] = await Promise.all([
+      all<MemberRow>(() => scope(db.from('memberships').select(COLS.member)), 'memberships', truncated, 'user_id'),
+      all<RepoRow>(() => scope(db.from('repositories').select(COLS.repo)), 'repositories', truncated),
+      all<SourceRow>(() => scope(db.from('sources').select(COLS.source)), 'sources', truncated),
+      all<ChangeRow>(() => scope(db.from('change_events').select(COLS.change)), 'change_events', truncated),
+      run(scope(db.from('activity').select(COLS.activity)).order('id', { ascending: false }).limit(40)),
+      all<RecordRow>(() => scope(db.from('verification_records').select(COLS.record)), 'verification_records', truncated),
+      all<FindingRow>(() => scope(db.from('findings').select(COLS.finding)), 'findings', truncated),
+      all<SignoffRow>(() => scope(db.from('signoffs').select(COLS.signoff)), 'signoffs', truncated),
+      all<PlanRow>(() => scope(db.from('recovery_plans').select(COLS.plan)), 'recovery_plans', truncated),
+      all<TaskRow>(() => scope(db.from('plan_tasks').select(COLS.task)), 'plan_tasks', truncated),
+    ]);
+    for (const r of [members, repositories, sources, changes, activity, records, findings, signoffs, plans, tasks]) if (!r.ok) return r;
+    return ok({
+      members: (members as { data: MemberRow[] }).data, repositories: (repositories as { data: RepoRow[] }).data, sources: (sources as { data: SourceRow[] }).data,
+      changes: (changes as { data: ChangeRow[] }).data, activity: ((activity as { data: Row[] | null }).data ?? []) as unknown as ActivityRow[],
+      records: (records as { data: RecordRow[] }).data, findings: (findings as { data: FindingRow[] }).data, signoffs: (signoffs as { data: SignoffRow[] }).data,
+      plans: (plans as { data: PlanRow[] }).data, tasks: (tasks as { data: TaskRow[] }).data,
+    });
+  }
+
+  async function restrictedReleases(releaseIds: readonly string[]): Promise<string[]> {
+    const out: string[] = [];
+    for (const id of releaseIds) {
+      const r = await run(db.rpc('release_has_restricted_inputs', { p_release: id }) as Out<boolean>);
+      // If the check itself fails, assume restricted: the safe incomplete state, not a partial verdict.
+      if (!r.ok || r.data === true) out.push(id);
+    }
+    return out;
+  }
+
+  return {
+    // ------------------------------------------------------------------ workspaces
+    async listWorkspaces(meId: string): Promise<Res<{ id: string; name: string; role: Role; displayName: string }[]>> {
+      const mine = await run(db.from('memberships').select('workspace_id,role,display_name').eq('user_id', meId) as Out<MembershipRow[]>);
+      if (!mine.ok) return mine;
+      const rows = mine.data ?? [];
+      if (rows.length === 0) return ok([]);
+      const spaces = await run(db.from('workspaces').select('id,name,created_at').in('id', rows.map((r) => r.workspace_id)).order('created_at') as Out<WorkspaceRow[]>);
+      if (!spaces.ok) return spaces;
+      const byId = new Map((spaces.data ?? []).map((w) => [w.id, w]));
+      return ok(rows.flatMap((m) => {
+        const w = byId.get(m.workspace_id);
+        return w ? [{ id: w.id, name: w.name, role: m.role, displayName: m.display_name }] : [];
+      }));
+    },
+    async createWorkspace(name: string, displayName: string): Promise<Res<string>> {
+      if (!name.trim() || !displayName.trim()) return fail('Give the workspace a name and say what to call you.');
+      const r = await run(db.rpc('create_workspace', { p_name: name.trim(), p_display_name: displayName.trim() }) as Out<string>);
+      return r.ok ? ok(String(r.data)) : r;
+    },
+    async redeemJoinLink(token: string, displayName: string): Promise<Res<string>> {
+      if (!token.trim() || !displayName.trim()) return fail('Paste the join link and say what to call you.');
+      const r = await run(db.rpc('redeem_join_link', { p_token: token.trim(), p_display_name: displayName.trim() }) as Out<string>);
+      return r.ok ? ok(String(r.data)) : r;
+    },
+
+    // ------------------------------------------------------------------ snapshot
+    async loadSnapshot(workspaceId: string, meId: string): Promise<Res<Snapshot>> {
+      const truncated: string[] = [];
+      const scope = ws(workspaceId);
+      const [space, live, links, installs, resources, deps, releases, releaseRepos, gates] = await Promise.all([
+        run(db.from('workspaces').select('id,name,created_at').eq('id', workspaceId) as Out<WorkspaceRow[]>),
+        liveTables(workspaceId, truncated),
+        run(scope(db.from('join_links').select(COLS.joinLink)).order('created_at', { ascending: false }).limit(50) as Out<JoinLinkRow[]>),
+        run(scope(db.from('provider_installations').select(COLS.installation)).limit(50) as Out<InstallationRow[]>),
+        all<ResourceRow>(() => scope(db.from('resources').select(COLS.resource)), 'resources', truncated),
+        all<DependencyRow>(() => scope(db.from('dependencies').select(COLS.dependency)), 'dependencies', truncated),
+        run(scope(db.from('releases').select(COLS.release)).order('created_at', { ascending: false }).limit(50) as Out<ReleaseRow[]>),
+        run(scope(db.from('release_repositories').select(COLS.releaseRepo)).limit(500) as Out<ReleaseRepoRow[]>),
+        all<GateRow>(() => scope(db.from('release_gates').select(COLS.gate)), 'release_gates', truncated),
+      ]);
+      for (const r of [space, live, links, installs, resources, deps, releases, releaseRepos, gates]) if (!r.ok) return r;
+      const w = (space as { data: WorkspaceRow[] | null }).data?.[0];
+      const l = (live as { data: Awaited<ReturnType<typeof liveTables>> extends infer X ? (X extends { data: infer D } ? D : never) : never }).data;
+      const me = l.members.find((m) => m.user_id === meId);
+      if (!w || !me) return fail('You are not a member of this workspace, or it no longer exists.', 'not-member');
+      const releaseRows = ((releases as { data: ReleaseRow[] | null }).data ?? []);
+      return ok({
+        workspace: { id: w.id, name: w.name }, meId, me, members: l.members,
+        joinLinks: me.role === 'owner' ? ((links as { data: JoinLinkRow[] | null }).data ?? []) : [],
+        installations: (installs as { data: InstallationRow[] | null }).data ?? [],
+        repositories: l.repositories, sources: l.sources, resources: (resources as { data: ResourceRow[] }).data, dependencies: (deps as { data: DependencyRow[] }).data,
+        changes: l.changes, activity: l.activity, releases: releaseRows, releaseRepos: (releaseRepos as { data: ReleaseRepoRow[] | null }).data ?? [],
+        gates: (gates as { data: GateRow[] }).data, records: l.records, findings: l.findings, signoffs: l.signoffs, plans: l.plans, tasks: l.tasks,
+        restricted: await restrictedReleases(releaseRows.map((r) => r.id)), truncated, fetchedAt: new Date().toISOString(),
+      });
+    },
+    /** The dynamic subset, polled while a workspace is open. */
+    async loadLive(workspaceId: string, releaseIds: readonly string[]): Promise<Res<LivePart>> {
+      const truncated: string[] = [];
+      const live = await liveTables(workspaceId, truncated);
+      if (!live.ok) return live;
+      return ok({ ...live.data, restricted: await restrictedReleases(releaseIds), truncated, fetchedAt: new Date().toISOString() });
+    },
+    async loadComments(taskIds: readonly string[]): Promise<Res<CommentRow[]>> {
+      if (taskIds.length === 0) return ok([]);
+      const r = await run(db.from('task_comments').select(COLS.comment).in('task_id', taskIds).order('id', { ascending: true }).limit(500) as Out<CommentRow[]>);
+      return r.ok ? ok(r.data ?? []) : r;
+    },
+
+    // ------------------------------------------------------------------ members
+    async createJoinLink(workspaceId: string, role: Exclude<Role, 'owner'>, hours: number, maxUses: number): Promise<Res<{ id: string; token: string; expiresAt: string }>> {
+      const r = await run(db.rpc('create_join_link', { p_workspace: workspaceId, p_role: role, p_hours: hours, p_max_uses: maxUses }) as Out<{ id: string; token: string; expires_at: string }[]>);
+      if (!r.ok) return r;
+      const row = r.data?.[0];
+      return row ? ok({ id: row.id, token: row.token, expiresAt: row.expires_at }) : fail('The link was not created. Try again.');
+    },
+    async revokeJoinLink(id: string): Promise<Res<null>> {
+      const r = await run(db.rpc('revoke_join_link', { p_link: id }) as Out<null>);
+      return r.ok ? ok(null) : r;
+    },
+    async setMemberAccess(workspaceId: string, userId: string, role: Role, canConnect: boolean, scopeAll: boolean): Promise<Res<null>> {
+      const r = await run(db.rpc('set_member_access', { p_workspace: workspaceId, p_user: userId, p_role: role, p_can_connect: canConnect, p_scope_all: scopeAll }) as Out<null>);
+      return r.ok ? ok(null) : r;
+    },
+    async setMemberScope(workspaceId: string, userId: string, repositoryIds: readonly string[]): Promise<Res<null>> {
+      const r = await run(db.rpc('set_member_scope', { p_workspace: workspaceId, p_user: userId, p_repositories: [...repositoryIds] }) as Out<null>);
+      return r.ok ? ok(null) : r;
+    },
+    async removeMember(workspaceId: string, userId: string): Promise<Res<null>> {
+      const r = await run(db.rpc('remove_member', { p_workspace: workspaceId, p_user: userId }) as Out<null>);
+      return r.ok ? ok(null) : r;
+    },
+    async renameSelf(workspaceId: string, userId: string, displayName: string, version: number): Promise<Res<null>> {
+      if (!displayName.trim()) return fail('Say what to call you.');
+      const r = await run(db.from('memberships').update({ display_name: displayName.trim(), version }).eq('workspace_id', workspaceId).eq('user_id', userId).select('user_id') as Out<Row[]>);
+      return r.ok ? ((r.data ?? []).length ? ok(null) : fail('Nothing was changed.')) : r;
+    },
+
+    // ------------------------------------------------------------------ repositories
+    async canConnect(workspaceId: string): Promise<Res<boolean>> {
+      const r = await run(db.rpc('can_connect_repositories', { p_workspace: workspaceId }) as Out<boolean>);
+      return r.ok ? ok(r.data === true) : r;
+    },
+    async requestSync(repositoryId: string): Promise<Res<boolean>> {
+      const r = await run(db.rpc('request_sync', { p_repository: repositoryId, p_kind: 'refresh' }) as Out<string | null>);
+      return r.ok ? ok(r.data !== null) : r;
+    },
+    async disconnectRepository(repositoryId: string, purge: boolean): Promise<Res<null>> {
+      const r = await run(db.rpc('disconnect_repository', { p_repository: repositoryId, p_purge: purge }) as Out<null>);
+      return r.ok ? ok(null) : r;
+    },
+
+    // ------------------------------------------------------------------ graph
+    async importManifest(workspaceId: string, manifest: Pick<Manifest, 'resources' | 'dependencies'>): Promise<Res<ManifestImportResult>> {
+      if (manifest.resources.length === 0) return fail('The manifest has no resources.');
+      const rows = manifest.resources.map((r) => ({ workspace_id: workspaceId, stable_key: `manifest:${r.id}`, kind: r.kind, label: r.label, paths: r.paths ?? [] }));
+      const made = await run(db.from('resources').insert(rows).select('id,stable_key') as Out<{ id: string; stable_key: string }[]>);
+      if (!made.ok) return made;
+      const idOf = new Map((made.data ?? []).map((r) => [r.stable_key, r.id]));
+      const edges = manifest.dependencies.flatMap((d) => {
+        const from = idOf.get(`manifest:${d.from}`);
+        const to = idOf.get(`manifest:${d.to}`);
+        return from && to ? [{ workspace_id: workspaceId, from_resource: from, to_resource: to, kind: d.kind ?? 'references', confidence: d.confidence, status: 'active', evidence: d.evidence }] : [];
+      });
+      if (edges.length === 0) return ok({ resources: rows.length, dependencies: 0 });
+      const deps = await run(db.from('dependencies').insert(edges).select('id') as Out<Row[]>);
+      return deps.ok ? ok({ resources: rows.length, dependencies: (deps.data ?? []).length }) : deps;
+    },
+    async reviewDependency(id: string, version: number, status: 'active' | 'rejected' | 'retired', confidence?: 'confirmed' | 'inferred'): Promise<Res<null>> {
+      const patch: Row = { status, version, ...(confidence ? { confidence } : {}) };
+      const r = await run(db.from('dependencies').update(patch).eq('id', id).select('id') as Out<Row[]>);
+      return r.ok ? ((r.data ?? []).length ? ok(null) : fail('Your role does not allow reviewing links, or the link no longer exists.')) : r;
+    },
+    async recordManualChange(workspaceId: string, summary: string, resourceIds: readonly string[]): Promise<Res<null>> {
+      if (!summary.trim() || resourceIds.length === 0) return fail('Describe what changed and pick at least one resource.');
+      const key = `manual:${new Date().toISOString()}:${Math.random().toString(36).slice(2, 8)}`;
+      const r = await run(db.from('change_events').insert({ workspace_id: workspaceId, kind: 'manual', fact_key: key, summary: summary.trim().slice(0, 280), resource_ids: [...resourceIds], occurred_at: new Date().toISOString() }).select('id') as Out<Row[]>);
+      return r.ok ? ok(null) : r;
+    },
+
+    // ------------------------------------------------------------------ recovery and tasks
+    async createPlan(workspaceId: string, releaseId: string, strategyId: string, analysisKey: string, meId: string): Promise<Res<{ id: string; version: number }>> {
+      const r = await run(db.from('recovery_plans').insert({ workspace_id: workspaceId, release_id: releaseId, strategy_id: strategyId, analysis_key: analysisKey, created_by: meId }).select('id,version') as Out<{ id: string; version: number }[]>);
+      if (!r.ok) return r;
+      const row = r.data?.[0];
+      return row ? ok(row) : fail('The plan was not created. Try again.');
+    },
+    async approvePlan(planId: string, expectedVersion: number, analysisKey: string, tasks: readonly { key: string; title: string; owner?: string | null; resource_id?: string | null; minutes?: number | null; after?: readonly string[] }[]): Promise<Res<number>> {
+      const r = await run(db.rpc('approve_plan', { p_plan: planId, p_expected_version: expectedVersion, p_expected_analysis_key: analysisKey, p_tasks: tasks.map((t) => ({ ...t, after: [...(t.after ?? [])] })) }) as Out<number>);
+      return r.ok ? ok(Number(r.data ?? 0)) : r;
+    },
+    async updateTask(taskId: string, version: number, patch: { status?: TaskRow['status']; help_requested?: boolean; owner_user_id?: string | null; minutes?: number | null }): Promise<Res<TaskRow | null>> {
+      const r = await run(db.from('plan_tasks').update({ ...patch, version }).eq('id', taskId).select(COLS.task) as Out<TaskRow[]>);
+      if (!r.ok) return r;
+      return (r.data ?? []).length ? ok(r.data![0]!) : fail('Your role does not allow changing this task, or it no longer exists.');
+    },
+    async addComment(workspaceId: string, taskId: string, body: string): Promise<Res<null>> {
+      if (!body.trim()) return fail('Write a comment first.');
+      const r = await run(db.from('task_comments').insert({ workspace_id: workspaceId, task_id: taskId, body: body.trim().slice(0, 500) }).select('id') as Out<Row[]>);
+      return r.ok ? ok(null) : r;
+    },
+
+    // ------------------------------------------------------------------ releases
+    async createRelease(workspaceId: string, name: string, meId: string): Promise<Res<string>> {
+      if (!name.trim()) return fail('Name the release.');
+      const r = await run(db.from('releases').insert({ workspace_id: workspaceId, name: name.trim(), policy_version: 1, created_by: meId }).select('id') as Out<{ id: string }[]>);
+      return r.ok ? (r.data?.[0] ? ok(r.data[0].id) : fail('The release was not created. Try again.')) : r;
+    },
+    async setReleaseRepository(workspaceId: string, releaseId: string, repositoryId: string, ref: string, headSha: string | null): Promise<Res<null>> {
+      const sha = headSha && /^[0-9a-f]{40,64}$/.test(headSha) ? headSha : null;
+      const existing = await run(db.from('release_repositories').select('release_id').eq('release_id', releaseId).eq('repository_id', repositoryId) as Out<Row[]>);
+      if (!existing.ok) return existing;
+      if ((existing.data ?? []).length) {
+        // A row policy that refuses an UPDATE changes zero rows without raising, so zero rows is a refusal.
+        const u = await run(db.from('release_repositories').update({ ref, head_sha: sha }).eq('release_id', releaseId).eq('repository_id', repositoryId).select('release_id') as Out<Row[]>);
+        if (!u.ok) return u;
+        return (u.data ?? []).length ? ok(null) : fail('Your role in this workspace does not allow that.', '42501');
+      }
+      const r = await run(db.from('release_repositories').insert({ workspace_id: workspaceId, release_id: releaseId, repository_id: repositoryId, ref, head_sha: sha }).select('release_id') as Out<Row[]>);
+      return r.ok ? ok(null) : r;
+    },
+    async addGate(workspaceId: string, releaseId: string, policyVersion: number, gate: { key: string; name: string; kind: 'check' | 'manual'; checkName: string; dependsOn: readonly string[] }): Promise<Res<null>> {
+      const r = await run(db.from('release_gates').insert({
+        workspace_id: workspaceId, release_id: releaseId, policy_version: policyVersion, key: gate.key, name: gate.name, kind: gate.kind, required: true,
+        check_identity: { name: gate.checkName }, depends_on: [...gate.dependsOn],
+      }).select('id') as Out<Row[]>);
+      return r.ok ? ok(null) : r;
+    },
+    async recordEvidence(workspaceId: string, e: { releaseId: string; gateId: string; repositoryId: string | null; revision: string; policyVersion: number; runId: string; outcome: 'success' | 'failure' | 'cancelled' | 'skipped' | 'neutral' | 'pending'; sourceUrl: string | null }, meId: string): Promise<Res<null>> {
+      const now = new Date().toISOString();
+      const r = await run(db.from('verification_records').insert({
+        workspace_id: workspaceId, release_id: e.releaseId, gate_id: e.gateId, repository_id: e.repositoryId, revision: e.revision, policy_version: e.policyVersion, run_id: e.runId,
+        attempt: 1, outcome: e.outcome, started_at: now, completed_at: e.outcome === 'pending' ? null : now, source_url: e.sourceUrl, recorded_by: meId,
+      }).select('id') as Out<Row[]>);
+      return r.ok ? ok(null) : r;
+    },
+    async signOff(workspaceId: string, s: { releaseId: string; gateId: string; revision: string; policyVersion: number; decision: 'approve' | 'decline'; basedOn: readonly string[] }, meId: string): Promise<Res<null>> {
+      const r = await run(db.from('signoffs').insert({
+        workspace_id: workspaceId, release_id: s.releaseId, gate_id: s.gateId, revision: s.revision, policy_version: s.policyVersion, decision: s.decision, based_on: [...s.basedOn], user_id: meId,
+      }).select('id') as Out<Row[]>);
+      return r.ok ? ok(null) : r;
+    },
+  };
+}
+
+export type LiveApi = ReturnType<typeof createLiveApi>;

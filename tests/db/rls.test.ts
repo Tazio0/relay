@@ -307,12 +307,24 @@ describe('workspace database (PostgreSQL, emulated auth)', { skip }, () => {
       assert.equal((await one(U(LEAD), `select public.approve_plan($1, $2, 'key-1', $3::jsonb) as n`, [p1.id, p1.version, tasks])).n, 2);
       const v = (await admin(`select version from public.recovery_plans where id = $1`, [p1.id]))[0].version;
       assert.equal((await one(U(LEAD), `select public.approve_plan($1, $2, 'key-1', $3::jsonb) as n`, [p1.id, v, tasks])).n, 0, 'approving twice adds nothing');
+      assert.equal((await one(U(LEAD), `select public.approve_plan($1, $2, 'key-1', $3::jsonb) as n`, [p1.id, p1.version, tasks])).n, 0, 'a retry that still holds the old version is also a no-op, not a stale error');
       assert.equal((await admin(`select count(*)::int as n from public.plan_tasks where plan_id = $1`, [p1.id]))[0].n, 2);
       w.plan1 = p1.id;
       const p2 = await plan('key-2');
       await one(U(LEAD), `select public.approve_plan($1, $2, 'key-2', '[{"key":"revert","title":"Revert it"}]'::jsonb)`, [p2.id, p2.version]);
       assert.equal((await admin(`select status from public.recovery_plans where id = $1`, [p1.id]))[0].status, 'superseded');
       assert.deepEqual((await admin(`select distinct status from public.plan_tasks where plan_id = $1`, [p1.id])).map((r) => r.status), ['cancelled']);
+      await denied(one(U(LEAD), `select public.approve_plan($1, $2, 'key-1', $3::jsonb)`, [p1.id, p1.version, tasks]), '40001'); // a replaced plan cannot be approved again
+    });
+
+    it('lets a lead create a resource and read it back in the same statement (INSERT ... RETURNING), and nobody else', async () => {
+      const made = await rows(U(LEAD), `insert into public.resources (workspace_id, stable_key, kind, label) values ($1, 'returning-1', 'file', 'Returning one') returning id, label`, [w.ws]);
+      assert.equal(made.length, 1);
+      assert.equal(made[0]?.label, 'Returning one');
+      await denied(rows(U(CONTRIB), `insert into public.resources (workspace_id, stable_key, kind, label) values ($1, 'returning-2', 'file', 'Nope') returning id`, [w.ws]), '42501');
+      // The rule that decides who sees it is unchanged: a private repository's resource is still hidden from a viewer.
+      assert.equal(await count(U(VIEWER), 'resources', `id = '${w.privR}'`), 0);
+      assert.equal(await count(U(VIEWER), 'resources', `id = '${made[0]?.id}'`), 1);
     });
 
     it('lets a contributor move only their own task, never reassign it, and stamps completion', async () => {
