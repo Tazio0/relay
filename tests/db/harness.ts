@@ -3,6 +3,7 @@ import { appendFileSync, chmodSync, existsSync, mkdtempSync, readdirSync, readFi
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import pg from 'pg';
+import { setTimeout as delay } from 'node:timers/promises';
 
 /**
  * Disposable PostgreSQL for the migration tests.
@@ -91,9 +92,22 @@ export async function startDb(): Promise<Db> {
     u.pathname = `/${name}`;
     const pool = new pg.Pool({ connectionString: u.toString(), max: 8 });
     const db = wrap(pool, async () => {
-      await pool.end();
-      await root.query(`drop database if exists ${name} with (force)`);
-      await root.end();
+      try {
+        await pool.end();
+        // A pool can finish draining before PostgreSQL observes all socket closes.
+        // Never terminate a still-closing connection: wait for normal teardown.
+        for (let attempt = 0; ; attempt += 1) {
+          try {
+            await root.query(`drop database if exists ${name}`);
+            break;
+          } catch (e) {
+            if ((e as { code?: string }).code !== '55006' || attempt >= 7) throw e;
+            await delay(250);
+          }
+        }
+      } finally {
+        await root.end();
+      }
     });
     await apply(db.admin);
     return db;

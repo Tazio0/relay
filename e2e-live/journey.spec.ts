@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { MANIFEST } from './fixtures.ts';
-import { affectedLabels, announced, createWorkspace, importManifest, open, pageScrollsSideways, recordChange, signUp, uniqueEmail } from './helpers.ts';
+import { affectedLabels, announced, createWorkspace, importManifest, open, pageScrollsSideways, recordChange, seed, seedRepository, signUp, uniqueEmail, userId } from './helpers.ts';
 
 // Runs the production screens against tests/fakes/bridge.ts: the real schema, grants, row policies and triggers in
 // PostgreSQL, with emulated sign-in and an emulated Data API transport. See playwright.live.config.ts.
@@ -43,4 +43,25 @@ test('an owner goes from an empty workspace to a recorded change and its impact'
     expect(await pageScrollsSideways(page), `${name} scrolls sideways`).toBe(false);
   }
   await expect(announced(page)).toBeAttached();
+});
+
+test('workspace entry requests one bounded catch-up for a stale repository', async ({ page, request }) => {
+  const email = uniqueEmail('catchup');
+  await signUp(page, email);
+  const ws = await createWorkspace(page, 'Catch-up', 'Alice');
+  const repo = await seedRepository(request, ws, await userId(request, email), 'parcelroom/catch-up', { providerId: 9002, installation: 4243 });
+  await seed(request, "update public.sources set state = 'stale' where repository_id = $1", [repo]);
+  let calls = 0;
+  await page.route('**/api/sync', async route => {
+    calls++;
+    expect(route.request().postDataJSON()).toEqual({ repositoryId: repo });
+    await route.fulfill({ status: 503, json: { error: 'not configured' } });
+  });
+  await page.reload();
+  await expect.poll(() => calls).toBe(1);
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  await expect(page.getByTestId('freshness')).toBeVisible();
+  await open(page, 'Repositories');
+  await expect(page.getByText('parcelroom/catch-up', { exact: true })).toBeVisible();
+  expect(calls).toBe(1);
 });

@@ -43,10 +43,10 @@ npm run verify
 
 The database and emulated browser tests need a disposable PostgreSQL server (16 is the tested target) or `RELAY_TEST_DATABASE_URL` pointing to a test PostgreSQL cluster, not a production database. The harness creates and drops test databases. Browser runs exercise production builds, including a separately built test-only emulated backend.
 
-See [architecture](docs/architecture.md), the [takeover verification record](docs/evidence/takeover-2026-12-12.md), and the [large-graph profile](docs/evidence/large-graph-profile.md). The takeover did not reproduce the full build or deployed backend tests in its environment; the verification record separates the actual runs from previous reported results.
+See [architecture](docs/architecture.md), the [takeover verification record](docs/evidence/takeover-2026-12-12.md), and the [large-graph profile](docs/evidence/large-graph-profile.md). The [laptop verification record](docs/evidence/laptop-verification.md) distinguishes local and emulated verification from cloud deployment.
 
 ## Deployment status
 
-Amplify configuration, database migrations and GitHub App adapters are present, but the production integration is not yet verified. Do not treat `/demo` as evidence of a real GitHub connection. In particular, GitHub check events must be connected to release verification records before the signed-in release workflow is ready for real use. Automatic repository catch-up, real Data API authorization tests and competition deliverables remain open. Configure credentials outside Git using the names in `.env.example`; never commit secrets. A real preview, live integration tests and explicit approval are required before production deployment or public release.
+Amplify configuration, database migrations and GitHub App adapters are present, but the production integration is not yet verified. Do not treat `/demo` as evidence of a real GitHub connection. GitHub Actions workflow results can establish a required provider gate only when the authorized repository, workflow ID, candidate revision, ref and policy match. The UI requests bounded catch-up for stale repositories on entry. Real Data API authorization, actual GitHub App delivery, and cloud deployment still require verification. Configure credentials outside Git using the names in `.env.example`; never commit secrets. A real preview, live integration tests and explicit approval are required before production deployment or public release.
 
 MIT licensed; see [LICENSE](LICENSE).

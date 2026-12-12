@@ -31,9 +31,9 @@ Release evidence must match the candidate revision, repository, ref and policy; 
 
 ## Integration limits and configuration
 
-The current GitHub ingest path writes normalized change facts, but the production check-to-verification path is not implemented. A live GitHub check must eventually be associated with the correct authorized repository, exact revision, uniquely identified check/run/attempt and current release policy, with late and duplicate deliveries handled safely. Browser fixtures seed verification records directly; those fixtures do not validate the missing integration.
+GitHub ingest writes normalized change facts. Trusted workflow-run ingestion also calls a service-only database function to associate matching results with release gates. Repository identity, workflow ID, branch, exact candidate SHA and policy are required. Pending-to-completed updates and late or duplicate events are tested. Other check sources are recorded as activity but do not establish workflow gate evidence. The emulated browser suite invokes the evidence-recording database function; it is not proof of real provider delivery.
 
-The sync route currently services a global queue. Before wiring automatic catch-up, review authorization, workspace scoping, concurrency and rate controls. Until then the UI identifies initial sync as queued rather than running.
+Interactive synchronization is limited to the authenticated user's authorized repository and permitted workspace roles. The scheduler uses a separate server-only credential. The workspace requests a bounded catch-up on entry for up to three stale active repositories; manual Sync remains available. These controls have not been exercised with deployed provider credentials.
 
 See `.env.example` for configuration names. The backend URL and publishable key are browser-safe configuration; GitHub App credentials, state-signing and sync secrets are server-only. Keep real values out of Git. The emulated backend build is test-only; never set `RELAY_E2E_FAKE_BACKEND` in a deployment.
 

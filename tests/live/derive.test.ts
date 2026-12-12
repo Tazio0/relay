@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { analyzeLive, effectiveSources, latestRelevantChange, mergeLive, openChangeRows, orderGateRows, releaseModel, toDomain } from '../../src/live/derive.ts';
+import { analyzeLive, catchUpRepositories, effectiveSources, latestRelevantChange, mergeLive, openChangeRows, orderGateRows, releaseModel, toDomain } from '../../src/live/derive.ts';
 import type { Snapshot } from '../../src/live/types.ts';
 
 const NOW = new Date('2026-12-12T12:00:00Z');
@@ -155,5 +155,15 @@ describe('release change coverage', () => {
     const s = snapshot({ truncated: ['resources', 'change_events'] });
     const refreshed = { ...s, truncated: ['signoffs'] };
     assert.deepEqual(mergeLive(s, refreshed).truncated, ['resources', 'signoffs']);
+  });
+});
+
+describe('bounded catch-up', () => {
+  it('selects stale active repositories for permitted roles only', () => {
+    const s = snapshot();
+    assert.deepEqual(catchUpRepositories(s, NOW), ['r1']);
+    assert.deepEqual(catchUpRepositories({ ...s, me: { ...s.me, role: 'viewer' } }, NOW), []);
+    assert.deepEqual(catchUpRepositories({ ...s, repositories: s.repositories.map(r => ({ ...r, status: 'disconnected' })) }, NOW), []);
+    assert.deepEqual(catchUpRepositories({ ...s, repositories: Array.from({ length: 5 }, (_, i) => ({ ...s.repositories[0]!, id: 'r' + i })) }, NOW), ['r0', 'r1', 'r2']);
   });
 });

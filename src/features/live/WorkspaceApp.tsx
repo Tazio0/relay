@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { analyzeLive, mergeLive, openChangeRows } from '../../live/derive.ts';
+import { analyzeLive, catchUpRepositories, mergeLive, openChangeRows } from '../../live/derive.ts';
 import { createPoller, freshnessLabel, type PollerState } from '../../live/refresh.ts';
 import type { Res } from '../../live/errors.ts';
 import type { Snapshot } from '../../live/types.ts';
@@ -46,6 +46,7 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
   const inFlight = useRef<Promise<boolean> | null>(null);
   const ticks = useRef(0);
   const first = useRef(true);
+  const caughtUp = useRef(new Set<string>());
   snapRef.current = snap;
 
   // ------------------------------------------------------------------ loading
@@ -67,6 +68,30 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
   }, [api, workspaceId, user.id, refreshSession]);
 
   useEffect(() => { void fullReload(); }, [fullReload]);
+
+  // One bounded catch-up per repository on entry. Manual sync remains available.
+  useEffect(() => {
+    if (!snap || caughtUp.current.size >= 3) return;
+    const ids = catchUpRepositories(snap, new Date())
+      .filter(id => !caughtUp.current.has(id)).slice(0, 3 - caughtUp.current.size);
+    if (!ids.length) return;
+    ids.forEach(id => caughtUp.current.add(id));
+    void (async () => {
+      let refreshed = false;
+      for (const repositoryId of ids) {
+        try {
+          const queued = await api.requestSync(repositoryId);
+          if (!queued.ok) continue;
+          const response = await fetch('/api/sync', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ repositoryId }),
+          });
+          if (response.ok) refreshed = true;
+        } catch { /* A queued job survives; manual sync can retry. */ }
+      }
+      if (refreshed) await fullReload();
+    })();
+  }, [snap, api, fullReload]);
 
   // The first screen: the section named in the address (the GitHub return uses ?tab=), else the overview.
   useEffect(() => {
