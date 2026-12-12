@@ -1,0 +1,30 @@
+{
+  "$schema": "../schemas/relay.manifest.v1.schema.json",
+  "relay": 1,
+  "project": "Northwind storefront",
+  "resources": [
+    { "id": "price-lib", "label": "Pricing library", "kind": "file", "paths": ["packages/pricing/**"], "owner": "dana" },
+    { "id": "cart", "label": "Cart component", "kind": "component", "paths": ["apps/web/src/cart/**"], "owner": "lee" },
+    { "id": "checkout", "label": "Checkout flow", "kind": "component", "paths": ["apps/web/src/checkout/**"], "owner": "lee" },
+    { "id": "orders-api", "label": "Orders API", "kind": "api", "paths": ["apps/api/src/orders/**", "apps/api/openapi.yaml"], "owner": "kim" },
+    { "id": "e2e", "label": "Checkout end-to-end tests", "kind": "test", "paths": ["e2e/checkout/**"], "owner": "ash" },
+    { "id": "ci", "label": "Release workflow", "kind": "workflow", "paths": [".github/workflows/release.yml"], "owner": "kim" },
+    { "id": "guide", "label": "Pricing guide", "kind": "docs", "paths": ["docs/pricing.md"], "owner": "ash" },
+    { "id": "ship", "label": "Release 2.4", "kind": "release" }
+  ],
+  "dependencies": [
+    { "from": "price-lib", "to": "cart", "evidence": "cart/total.ts imports packages/pricing", "kind": "imports" },
+    { "from": "price-lib", "to": "orders-api", "evidence": "orders/price.ts imports packages/pricing", "kind": "imports" },
+    { "from": "cart", "to": "checkout", "evidence": "checkout renders the cart summary", "kind": "consumes" },
+    { "from": "orders-api", "to": "checkout", "evidence": "checkout posts to /orders", "kind": "consumes" },
+    { "from": "checkout", "to": "e2e", "evidence": "e2e/checkout drives the flow", "kind": "covers" },
+    { "from": "e2e", "to": "ship", "evidence": "The release workflow waits for the e2e run", "kind": "releases" },
+    { "from": "ci", "to": "ship", "evidence": "The release workflow builds the release", "kind": "releases" },
+    { "from": "price-lib", "to": "guide", "evidence": "docs/pricing.md mentions rounding rules", "kind": "documents", "confidence": "inferred" }
+  ],
+  "gates": [
+    { "id": "e2e-run", "name": "Checkout end-to-end run", "kind": "check", "check": "e2e-checkout", "covers": ["checkout", "e2e"] },
+    { "id": "approve", "name": "Release approval", "kind": "manual", "check": "release-approval", "after": ["e2e-run"], "covers": ["ship"] }
+  ],
+  "advisoryKinds": ["docs"]
+}

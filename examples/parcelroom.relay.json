@@ -1,0 +1,27 @@
+{
+  "$schema": "../schemas/relay.manifest.v1.schema.json",
+  "relay": 1,
+  "project": "Parcelroom",
+  "resources": [
+    { "id": "schema", "label": "Database schema", "kind": "migration", "paths": ["db/schema/**", "db/migrations/**"], "owner": "sam" },
+    { "id": "api", "label": "Orders API", "kind": "api", "paths": ["openapi/orders.yaml", "src/orders/**"], "owner": "sam" },
+    { "id": "ui", "label": "Checkout UI", "kind": "component", "paths": ["web/checkout/**"], "owner": "priya" },
+    { "id": "tests", "label": "Contract tests", "kind": "test", "paths": ["tests/contract/**"], "owner": "jonas" },
+    { "id": "docs", "label": "API documentation", "kind": "docs", "paths": ["docs/api/**"], "owner": "mei" },
+    { "id": "release", "label": "Release v1.0", "kind": "release", "owner": "alice" },
+    { "id": "brand", "label": "Brand assets", "kind": "file", "paths": ["assets/brand/**"] }
+  ],
+  "dependencies": [
+    { "from": "schema", "to": "api", "evidence": "Declared schema dependency", "kind": "declares" },
+    { "from": "api", "to": "ui", "evidence": "Declared API consumer", "kind": "consumes" },
+    { "from": "api", "to": "tests", "evidence": "Declared test coverage", "kind": "covers" },
+    { "from": "api", "to": "docs", "evidence": "Documentation references API", "kind": "documents", "confidence": "inferred" },
+    { "from": "tests", "to": "release", "evidence": "Release verification requirement", "kind": "releases" }
+  ],
+  "gates": [
+    { "id": "contract-suite", "name": "Orders contract suite", "kind": "check", "check": "orders-contract-suite", "covers": ["api", "tests"] },
+    { "id": "checkout-smoke", "name": "Checkout smoke check", "kind": "recorded", "check": "checkout-smoke", "covers": ["ui"] },
+    { "id": "lead-signoff", "name": "Release lead sign-off", "kind": "manual", "check": "release-lead-signoff", "after": ["contract-suite", "checkout-smoke"], "covers": ["release"] }
+  ],
+  "advisoryKinds": ["docs", "wiki"]
+}
