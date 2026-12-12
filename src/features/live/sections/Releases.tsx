@@ -23,8 +23,7 @@ export function ReleasesSection({ c }: { c: Ctx }) {
 
   async function create(e: FormEvent) {
     e.preventDefault();
-    const r = await c.act('Release created.', c.api.createRelease(snap.workspace.id, name, snap.meId));
-    if (r.ok) { setName(''); setReleaseId(r.data); }
+    await c.act('Release created.', c.api.createRelease(snap.workspace.id, name, snap.meId), (id) => { setName(''); setReleaseId(id); });
   }
 
   return (
@@ -126,7 +125,19 @@ function ReleaseBody({ c, rm, owner, lead, copied, setCopied }: Body) {
               {rm.policy.gates.map((gate) => {
                 const g = r.gates.find((x) => x.gateId === gate.id);
                 const row = gateRow(gate.id);
-                if (!g || !row) return null;
+                if (!row) return null;
+                // Without a candidate revision nothing can be evaluated: say so instead of hiding the check.
+                if (!g) {
+                  return (
+                    <article key={gate.id} className="card" data-gate={gate.id} data-state="no-candidate" aria-labelledby={`g-${gate.id}`}>
+                      <div className="row between">
+                        <h4 id={`g-${gate.id}`} style={{ margin: 0 }}>{gate.name}</h4>
+                        <span className="tag">{KIND_LABEL[row.kind]}</span>
+                      </div>
+                      <p className="muted" style={{ margin: '0.3rem 0 0' }}>Counts only for an exact revision. Choose the candidate revision above first.</p>
+                    </article>
+                  );
+                }
                 const prereqCurrent = (gate.after ?? []).every((k) => r.gates.find((x) => x.gateId === k)?.state === 'current');
                 const basedOn = (gate.after ?? []).map((k) => r.gates.find((x) => x.gateId === k)?.evidenceId).filter((x): x is string => !!x);
                 return (
@@ -225,8 +236,7 @@ function Candidate({ c, rm, lead }: { c: Ctx; rm: Extract<ReturnType<typeof rele
     const trimmed = sha.trim().toLowerCase();
     if (!SHA.test(trimmed)) return setProblem('A commit id is 40 to 64 letters and digits from 0 to 9 and a to f. Copy the full id.');
     setProblem(null);
-    const r = await c.act('Candidate revision saved.', c.api.setReleaseRepository(snap.workspace.id, rel.id, repo.id, (ref || repo.default_branch || 'main').trim(), trimmed));
-    if (r.ok) setSha('');
+    await c.act('Candidate revision saved.', c.api.setReleaseRepository(snap.workspace.id, rel.id, repo.id, (ref || repo.default_branch || 'main').trim(), trimmed), () => setSha(''));
   }
 
   return (
@@ -272,8 +282,7 @@ function ManualControls({ c, rm, gateId, gateName, enabled, basedOn }: { c: Ctx;
     if (!ref.trim()) return setProblem('Give this result a reference, such as a ticket or test-run id.');
     if (url.trim() && !/^https:\/\//.test(url.trim())) return setProblem('A link must start with https://.');
     setProblem(null);
-    const r = await c.act('Result recorded.', c.api.recordEvidence(snap.workspace.id, { releaseId: rel.id, gateId, repositoryId: repoId, revision: tuple.revision, policyVersion: rel.policy_version, runId: ref.trim().slice(0, 120), outcome, sourceUrl: url.trim() || null }, snap.meId));
-    if (r.ok) { setRef(''); setUrl(''); }
+    await c.act('Result recorded.', c.api.recordEvidence(snap.workspace.id, { releaseId: rel.id, gateId, repositoryId: repoId, revision: tuple.revision, policyVersion: rel.policy_version, runId: ref.trim().slice(0, 120), outcome, sourceUrl: url.trim() || null }, snap.meId), () => { setRef(''); setUrl(''); });
   }
 
   return (
@@ -319,8 +328,7 @@ function AddGate({ c, rm }: { c: Ctx; rm: Extract<ReturnType<typeof releaseModel
     if (!name.trim()) return setProblem('Give the check a name people will recognise.');
     if (kind === 'check' && !check.trim()) return setProblem('Name the check exactly as the repository reports it, so Relay can match its results.');
     setProblem(null);
-    const r = await c.act('Required check added.', c.api.addGate(snap.workspace.id, rel.id, rel.policy_version, { key, name: name.trim(), kind, checkName: kind === 'check' ? check.trim() : `${key}-signoff`, dependsOn: after }));
-    if (r.ok) { setKey(''); setName(''); setCheck(''); setAfter([]); }
+    await c.act('Required check added.', c.api.addGate(snap.workspace.id, rel.id, rel.policy_version, { key, name: name.trim(), kind, checkName: kind === 'check' ? check.trim() : `${key}-signoff`, dependsOn: after }), () => { setKey(''); setName(''); setCheck(''); setAfter([]); });
   }
 
   return (

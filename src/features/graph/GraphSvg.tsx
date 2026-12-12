@@ -28,10 +28,6 @@ export type GraphSvgProps = {
   className?: string;
 };
 
-function truncate(text: string, max: number): string {
-  return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
-}
-
 /**
  * Presentational only: no hooks and no state, so it renders on the server for the landing page
  * and inside the interactive view alike. Selection, zoom and keyboard live in GraphView.
@@ -53,6 +49,9 @@ export function GraphSvg(p: GraphSvgProps) {
       data-testid="graph-svg"
     >
       <defs>
+        {/* Long text is cut off by this clip, not shortened with an ellipsis, so the text in the page is always
+            the full name that a screen reader announces (a shortened visible label would not match it). */}
+        <clipPath id="node-text-clip"><rect x={4} y={0} width={(p.layout.nodes[0]?.w ?? 176) - 12} height={p.layout.nodes[0]?.h ?? 60} /></clipPath>
         <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
           <path d="M0 0 10 5 0 10z" fill="context-stroke" />
         </marker>
@@ -93,10 +92,10 @@ export function GraphSvg(p: GraphSvgProps) {
               <rect width={ln.w} height={ln.h} rx={8} />
               {/* One text element with absolutely positioned lines. The spaces between the tspans do not
                   show, but they keep the visible text equal to the accessible name ("kind label state"). */}
-              <text>
-                <tspan className="kind" x={10} y={16}>{truncate(n.kind, 20)}</tspan>{' '}
-                <tspan className="label" x={10} y={34}>{truncate(n.label, 22)}</tspan>{' '}
-                <tspan className="state" x={10} y={51}>{truncate(`${n.stateLabel}${n.ownerLabel ? ` · ${n.ownerLabel}` : ''}`, 28)}</tspan>
+              <text clipPath="url(#node-text-clip)">
+                <tspan className="kind" x={10} y={16}>{n.kind}</tspan>{' '}
+                <tspan className="label" x={10} y={34}>{n.label}</tspan>{' '}
+                <tspan className="state" x={10} y={51}>{`${n.stateLabel}${n.ownerLabel ? ` · ${n.ownerLabel}` : ''}`}</tspan>
               </text>
             </>
           );

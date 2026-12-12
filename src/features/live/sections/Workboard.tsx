@@ -37,8 +37,7 @@ function Comments({ c, task }: { c: Ctx; task: TaskRow }) {
           e.preventDefault();
           const body = draft.trim();
           if (!body) return;
-          const r = await c.act('Comment added.', c.api.addComment(c.snap.workspace.id, task.id, body));
-          if (r.ok) c.setDraft(key, '');
+          await c.act('Comment added.', c.api.addComment(c.snap.workspace.id, task.id, body), () => c.setDraft(key, ''));
         }}>
           <label htmlFor={`cm-${task.id}`} className="small">Add a comment</label><br />
           <textarea id={`cm-${task.id}`} rows={2} maxLength={2000} value={draft} onChange={(e) => c.setDraft(key, e.target.value)} style={{ width: '100%' }} />

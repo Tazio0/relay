@@ -18,7 +18,9 @@
     "verify": "node scripts/verify.mjs",
     "submission:check": "node scripts/validate-submission.mjs",
     "test:github": "node --test \"tests/github/*.test.ts\"",
-    "test:server": "node --test \"tests/server/*.test.ts\""
+    "test:server": "node --test \"tests/server/*.test.ts\"",
+    "build:e2e-live": "RELAY_E2E_FAKE_BACKEND=1 RELAY_DIST_DIR=.next-live AMPLIFY_BACKEND_URL=http://127.0.0.1:3299 AMPLIFY_BACKEND_PUBLISHABLE_KEY=e2e-live-publishable-key next build",
+    "test:e2e-live": "playwright test --config playwright.live.config.ts"
   },
   "engines": {
     "node": ">=22.18.0"

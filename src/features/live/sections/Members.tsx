@@ -171,8 +171,7 @@ function MyName({ c }: { c: Ctx }) {
   return (
     <form className="card row" style={{ alignItems: 'end', flexWrap: 'wrap' }} onSubmit={async (e) => {
       e.preventDefault();
-      const r = await c.act('Name updated.', c.api.renameSelf(snap.workspace.id, snap.meId, shown, snap.me.version));
-      if (r.ok) { setName(shown); c.clearDraft(key); }
+      await c.act('Name updated.', c.api.renameSelf(snap.workspace.id, snap.meId, shown, snap.me.version), () => { setName(shown); c.clearDraft(key); });
     }}>
       <Field label="What people see as your name"><input type="text" maxLength={60} value={shown} onChange={(e) => c.setDraft(key, e.target.value)} /></Field>
       <button type="submit" className="btn" disabled={c.busy || !shown.trim() || shown === snap.me.display_name}>Save name</button>

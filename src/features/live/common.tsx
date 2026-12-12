@@ -29,7 +29,8 @@ export type Ctx = {
   model: DomainModel;
   openChanges: ChangeRow[];
   /** Runs a write, announces the outcome, and refreshes what changed. */
-  act: <T>(okText: string | ((d: T) => string), p: Promise<Res<T>>) => Promise<Res<T>>;
+  /** `onWritten` runs the moment the write has succeeded, before the screen reloads, so input cleared there cannot swallow what a person types while the reload is in flight. */
+  act: <T>(okText: string | ((d: T) => string), p: Promise<Res<T>>, onWritten?: (data: T) => void) => Promise<Res<T>>;
   refresh: () => Promise<void>;
   go: (s: Section) => void;
   drafts: Record<string, string>;

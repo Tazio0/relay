@@ -174,8 +174,7 @@ export function ImpactSection({ c }: { c: Ctx }) {
   const a = result.analysis;
   async function record(e: FormEvent) {
     e.preventDefault();
-    const r = await c.act('Change recorded.', c.api.recordManualChange(snap.workspace.id, summary, picked));
-    if (r.ok) { setSummary(''); setPicked([]); }
+    await c.act('Change recorded.', c.api.recordManualChange(snap.workspace.id, summary, picked), () => { setSummary(''); setPicked([]); });
   }
 
   return (

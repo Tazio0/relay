@@ -126,11 +126,12 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
   const openChanges = useMemo(() => (snap ? openChangeRows(snap, now) : []), [snap, now]);
 
   // ------------------------------------------------------------------ actions
-  const act = useCallback(async <T,>(okText: string | ((d: T) => string), p: Promise<Res<T>>): Promise<Res<T>> => {
+  const act = useCallback(async <T,>(okText: string | ((d: T) => string), p: Promise<Res<T>>, onWritten?: (data: T) => void): Promise<Res<T>> => {
     setBusy(true);
     const r = await p;
     setBusy(false);
     if (r.ok) {
+      onWritten?.(r.data);
       setMessage({ text: typeof okText === 'function' ? okText(r.data) : okText, tone: 'ok' });
       await fullReload();
     } else {

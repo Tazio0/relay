@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import type { NextConfig } from 'next';
 
 // The backend URL and publishable key are safe in browser code (they only grant the
@@ -30,12 +31,24 @@ const csp = [
   "frame-ancestors 'none'",
 ].join('; ');
 
+// The emulated-backend end-to-end build (npm run build:e2e-live) swaps the SDK client for the test stand-in in
+// tests/fakes. It is off unless RELAY_E2E_FAKE_BACKEND is set, which no deployment sets, and it writes to its own
+// output folder so it can never overwrite or be mistaken for the normal build.
+const fakeBackend = process.env.RELAY_E2E_FAKE_BACKEND === '1';
+
 const config: NextConfig = {
+  distDir: process.env.RELAY_DIST_DIR || '.next',
   reactStrictMode: true,
   poweredByHeader: false,
   env: {
     AMPLIFY_BACKEND_URL: process.env.AMPLIFY_BACKEND_URL,
     AMPLIFY_BACKEND_PUBLISHABLE_KEY: process.env.AMPLIFY_BACKEND_PUBLISHABLE_KEY,
+  },
+  webpack(webpackConfig: { resolve: { alias?: Record<string, string> } }) {
+    if (fakeBackend) {
+      webpackConfig.resolve.alias = { ...webpackConfig.resolve.alias, '@aws-amplifygen3/backend-client-js$': resolve('tests/fakes/backendClient.ts') };
+    }
+    return webpackConfig;
   },
   async headers() {
     return [

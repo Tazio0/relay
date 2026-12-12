@@ -182,7 +182,7 @@ function ManifestImport({ c }: { c: Ctx }) {
         <Field label="Manifest (JSON)"><textarea value={text} onChange={(e) => { setText(e.target.value); setParsed(null); }} rows={8} spellCheck={false} /></Field>
         <div className="btn-row">
           <button type="button" className="btn btn-small" onClick={check} disabled={!text.trim()}>Check it</button>
-          {parsed?.ok ? <button type="button" className="btn btn-small btn-accent" disabled={c.busy} onClick={async () => { const r = await c.act((d: { resources: number; dependencies: number }) => `Added ${d.resources} resources and ${d.dependencies} links.`, c.api.importManifest(c.snap.workspace.id, parsed.manifest)); if (r.ok) { setText(''); setParsed(null); } }}>Add {parsed.manifest.resources.length} resources and {parsed.manifest.dependencies.length} links</button> : null}
+          {parsed?.ok ? <button type="button" className="btn btn-small btn-accent" disabled={c.busy} onClick={async () => { await c.act((d: { resources: number; dependencies: number }) => `Added ${d.resources} resources and ${d.dependencies} links.`, c.api.importManifest(c.snap.workspace.id, parsed.manifest), () => { setText(''); setParsed(null); }); }}>Add {parsed.manifest.resources.length} resources and {parsed.manifest.dependencies.length} links</button> : null}
         </div>
         {parsed && !parsed.ok ? <Notice tone="err" role="alert"><ul style={{ margin: 0, paddingLeft: '1.1rem' }}>{parsed.errors.map((e) => <li key={e}>{e}</li>)}</ul></Notice> : null}
         {parsed?.ok ? <Notice tone="ok" role="status">The manifest is valid{parsed.warnings ? ` (${parsed.warnings} warnings)` : ''}. Adding it creates new resources; adding the same manifest twice is refused.</Notice> : null}
