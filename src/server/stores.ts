@@ -23,6 +23,18 @@ async function writeFact(db: ServiceDb, workspaceId: string, repositoryId: strin
     p_workspace: workspaceId, p_repository: repositoryId, p_fact_key: rec.factKey, p_kind: rec.kind, p_head_sha: rec.headSha, p_summary: rec.summary,
     p_occurred_at: rec.occurredAt, p_resource_ids: resourcesTouched(resources, rec.paths),
   });
+  // Match actual workflow evidence only when GitHub provides the immutable workflow id,
+  // the exact branch, revision and provider timestamps. A check name alone is ambiguous.
+  // Retry the evidence write even when the activity fact already exists.
+  if (repositoryId && fact.type === 'check' && fact.source === 'workflow_run' &&
+      fact.workflowId && fact.headRef && fact.startedAt && fact.updatedAt &&
+      !Number.isNaN(Date.parse(fact.startedAt)) && !Number.isNaN(Date.parse(fact.updatedAt))) {
+    await call(db, 'record_workflow_evidence', {
+      p_workspace: workspaceId, p_repository: repositoryId, p_workflow_id: String(fact.workflowId),
+      p_ref: fact.headRef, p_revision: fact.headSha, p_run: fact.runId, p_attempt: fact.attempt,
+      p_outcome: fact.outcome, p_started: fact.startedAt, p_updated: fact.updatedAt,
+    });
+  }
   if (repositoryId) await call(db, 'touch_sources', { p_repository: repositoryId, p_kinds: rec.sources });
   return stored === true;
 }
@@ -73,10 +85,12 @@ export function createWebhookStore(db: ServiceDb): WebhookStore {
 }
 
 /** SyncRunnerStore on the Data API: claims are exclusive and leased, results are saved in one function call. */
-export function createRunnerStore(db: ServiceDb): SyncRunnerStore {
+export function createRunnerStore(db: ServiceDb, scope?: { repositoryId: string; userId: string }): SyncRunnerStore {
   return {
     async claim(worker, leaseSeconds) {
-      const job = await call<Row | null>(db, 'claim_sync_job', { p_worker: worker, p_lease_seconds: leaseSeconds });
+      const job = scope
+        ? await call<Row | null>(db, 'claim_repository_sync_job', { p_worker: worker, p_lease_seconds: leaseSeconds, p_repository: scope.repositoryId, p_user: scope.userId })
+        : await call<Row | null>(db, 'claim_sync_job', { p_worker: worker, p_lease_seconds: leaseSeconds });
       if (!job || !job.id) return null;
       return { jobId: str(job.id), repositoryId: str(job.repository_id), kind: str(job.kind), attempts: Number(job.attempts ?? 1) } satisfies Claimed;
     },

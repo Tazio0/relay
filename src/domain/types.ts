@@ -119,6 +119,7 @@ export type Outcome = 'success' | 'failure' | 'pending' | 'cancelled' | 'skipped
 export type Evidence = {
   id: string;
   check: string;
+  gateId?: string; // persistence-backed evidence belongs to exactly one gate
   source: 'ci' | 'recorded' | 'human';
   repo: string;
   ref: string;

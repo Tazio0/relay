@@ -244,7 +244,7 @@ export function releaseModel(s: Snapshot, releaseId: string, analysis: Analysis 
     const repo = repoName(s, r.repository_id);
     const t = tupleFor(repo, r.revision);
     evidence.push({
-      id: r.id, check: checkNameOf(gate), source: r.recorded_by ? 'recorded' : 'ci', repo: repo ?? t?.repo ?? '', ref: t?.ref ?? '', revision: r.revision, policyVersion: r.policy_version,
+      id: r.id, gateId: gate.key, check: checkNameOf(gate), source: r.recorded_by ? 'recorded' : 'ci', repo: repo ?? t?.repo ?? '', ref: r.provider_ref ?? t?.ref ?? '', revision: r.revision, policyVersion: r.policy_version,
       runId: r.run_id, attempt: r.attempt, startedAt: r.started_at, observedAt: r.created_at, outcome: OUTCOME[r.outcome] ?? 'unknown',
       ...(r.recorded_by ? { reviewer: r.recorded_by } : {}), ...(r.source_url ? { url: r.source_url } : {}),
     });
@@ -261,7 +261,7 @@ export function releaseModel(s: Snapshot, releaseId: string, analysis: Analysis 
       if (key) basedOn[key] = id;
     }
     evidence.push({
-      id: so.id, check: checkNameOf(gate), source: 'human', repo: t?.repo ?? '', ref: t?.ref ?? '', revision: so.revision, policyVersion: so.policy_version, runId: so.id, attempt: 1,
+      id: so.id, gateId: gate.key, check: checkNameOf(gate), source: 'human', repo: t?.repo ?? '', ref: t?.ref ?? '', revision: so.revision, policyVersion: so.policy_version, runId: so.id, attempt: 1,
       startedAt: so.created_at, observedAt: so.created_at, outcome: so.decision === 'approve' ? 'success' : 'failure', reviewer: so.user_id, basedOn,
     });
   }

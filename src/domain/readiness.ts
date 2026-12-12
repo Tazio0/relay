@@ -104,7 +104,7 @@ export function evaluateGates(policy: Policy, candidate: Candidate, evidence: re
   const decisive = new Map<string, Evidence>();
 
   for (const gate of ordered.order) {
-    const mine = evidence.filter((e) => e.check === gate.check);
+    const mine = evidence.filter((e) => e.check === gate.check && (e.gateId === undefined || e.gateId === gate.id));
     const counted: Evidence[] = [];
     const ignored: GateState['ignored'] = [];
     for (const e of mine) {

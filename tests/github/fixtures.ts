@@ -65,7 +65,7 @@ export const checkRunPayload = (o: { id?: number; status?: string; conclusion?: 
 
 export const workflowRunPayload = (o: { id?: number; attempt?: number; status?: string; conclusion?: string | null; sha?: string } = {}) => ({
   ...ctx, action: 'completed',
-  workflow_run: { id: o.id ?? 777, name: 'CI', run_attempt: o.attempt ?? 1, status: o.status ?? 'completed', conclusion: o.conclusion === undefined ? 'success' : o.conclusion, head_sha: o.sha ?? S('c'), updated_at: '2026-12-12T09:55:00Z', html_url: 'https://github.com/parcelroom/orders-api/actions/runs/777' },
+  workflow_run: { id: o.id ?? 777, workflow_id: 777, head_branch: 'main', run_started_at: '2026-12-12T09:40:00Z', name: 'CI', run_attempt: o.attempt ?? 1, status: o.status ?? 'completed', conclusion: o.conclusion === undefined ? 'success' : o.conclusion, head_sha: o.sha ?? S('c'), updated_at: '2026-12-12T09:55:00Z', html_url: 'https://github.com/parcelroom/orders-api/actions/runs/777' },
 });
 
 export const statusPayload = (o: { id?: number; state?: string; sha?: string } = {}) => ({ ...ctx, id: o.id ?? 31, sha: o.sha ?? S('c'), state: o.state ?? 'success', context: 'ci/legacy', target_url: 'https://ci.example/31', updated_at: '2026-12-12T09:56:00Z' });

@@ -5,6 +5,7 @@ import { jsonResponse, secretsEqual } from '../http.ts';
 
 export type SyncRouteDeps = {
   store: SyncRunnerStore | null;
+  scopedStore?: (repositoryId: string, userId: string) => SyncRunnerStore | null;
   tokens: { get(req: TokenRequest): Promise<string> } | null;
   fetch: FetchLike;
   now: () => Date;
@@ -26,16 +27,28 @@ export type SyncRouteDeps = {
 export async function syncRoute(req: Request, d: SyncRouteDeps): Promise<Response> {
   const bearer = /^Bearer (.+)$/.exec(req.headers.get('authorization') ?? '')?.[1];
   const scheduled = Boolean(d.syncToken && d.syncToken.length >= 32 && bearer && secretsEqual(bearer, d.syncToken));
-  if (!scheduled && !(await d.session(req))) return jsonResponse(401, { error: 'sign-in-required' });
-  if (!d.store || !d.tokens) return jsonResponse(503, { error: 'not-configured' });
+  let store = d.store;
+  if (!scheduled) {
+    const session = await d.session(req);
+    if (!session) return jsonResponse(401, { error: 'sign-in-required' });
+    if (req.headers.get('origin') !== new URL(req.url).origin) return jsonResponse(403, { error: 'origin' });
+    let body: unknown;
+    try { body = await req.json(); } catch { return jsonResponse(400, { error: 'repository-required' }); }
+    const id = body && typeof body === 'object' && 'repositoryId' in body ? body.repositoryId : null;
+    if (typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+      return jsonResponse(400, { error: 'repository-required' });
+    }
+    store = d.scopedStore?.(id, session.userId) ?? null;
+  }
+  if (!store || !d.tokens) return jsonResponse(503, { error: 'not-configured' });
   const started = d.now().getTime();
   const results: { status: string; reason?: string }[] = [];
   try {
     for (let i = 0; i < Math.min(d.maxJobs ?? 3, 10); i += 1) {
       if (d.now().getTime() - started > (d.budgetMs ?? 20_000)) break;
-      const r = await runNextSyncJob({ store: d.store, tokens: d.tokens, fetch: d.fetch, now: d.now, worker: d.worker, ...(d.apiVersion ? { apiVersion: d.apiVersion } : {}) });
+      const r = await runNextSyncJob({ store, tokens: d.tokens, fetch: d.fetch, now: d.now, worker: d.worker, ...(d.apiVersion ? { apiVersion: d.apiVersion } : {}) });
       if (r.status === 'idle') break;
-      results.push({ status: r.status, ...('reason' in r ? { reason: r.reason } : {}) });
+      results.push({ status: r.status, ...(scheduled && 'reason' in r ? { reason: r.reason } : {}) });
     }
   } catch {
     return jsonResponse(500, { error: 'sync-failed' });

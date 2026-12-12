@@ -60,7 +60,7 @@ export function Repositories({ c }: { c: Ctx }) {
     const r = await c.act('Sync requested.', c.api.requestSync(repoId));
     if (!r.ok) return;
     try {
-      const res = await fetch('/api/sync', { method: 'POST' });
+      const res = await fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repositoryId: repoId }) });
       if (res.ok) {
         const out = (await res.json()) as Sync;
         await c.refresh();

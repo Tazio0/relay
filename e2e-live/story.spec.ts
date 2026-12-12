@@ -26,12 +26,14 @@ async function readyOnFirstRevision(page: Page, request: APIRequestContext): Pro
 
   await page.getByText('Add a required check').click();
   await page.getByLabel('Short name').fill('contract-suite');
-  await page.getByLabel('Display name').fill('Contract suite');
+  await page.getByLabel('Display name', { exact: true }).fill('Contract suite');
   await page.getByLabel('Check name in the repository').fill('orders-contract-suite');
+  await page.getByLabel('Workflow repository').selectOption(repo);
+  await page.getByLabel('GitHub workflow ID').fill('777');
   await page.getByRole('button', { name: 'Add required check' }).click();
   await expect(announced(page)).toContainText('Required check added.');
   await page.getByLabel('Short name').fill('lead-signoff');
-  await page.getByLabel('Display name').fill('Lead sign-off');
+  await page.getByLabel('Display name', { exact: true }).fill('Lead sign-off');
   await page.getByLabel('Kind').selectOption('manual');
   await page.getByLabel('Must pass first').selectOption('contract-suite');
   await page.getByRole('button', { name: 'Add required check' }).click();
@@ -49,7 +51,7 @@ async function readyOnFirstRevision(page: Page, request: APIRequestContext): Pro
   await expect(page.locator('[data-gate="contract-suite"]').getByRole('button')).toHaveCount(0);
 
   // The provider's check passes on this revision (written by trusted server code); the lead signs off.
-  await seedCheck(request, ws, 'Release v1.0', 'contract-suite', repo, SHA1, 'success', 'run-100');
+  await seedCheck(request, ws, 'Release v1.0', 'contract-suite', repo, SHA1, 'success', '100');
   await page.getByRole('button', { name: 'Refresh' }).click();
   await expect(page.locator('[data-gate="contract-suite"]')).toHaveAttribute('data-state', 'current');
   await page.getByRole('button', { name: 'Sign off as Alice' }).click();
@@ -71,12 +73,12 @@ test('a green check on an old revision is not enough, and readiness returns only
   const contract = page.locator('[data-gate="contract-suite"]');
   await expect(contract).toHaveAttribute('data-state', 'stale');
   await contract.getByText('Not counted (1)').click();
-  await expect(contract).toContainText('run-100, attempt 1, success');
+  await expect(contract).toContainText('100, attempt 1, success');
   await expect(page.locator('[data-gate="lead-signoff"]')).toHaveAttribute('data-state', 'waiting');
   await page.screenshot({ path: 'test-results/live-old-green-check-not-enough.png' });
 
   // Fresh evidence for the new revision restores it, step by step; the earlier sign-off does not carry over.
-  await seedCheck(request, ws, 'Release v1.0', 'contract-suite', repo, SHA2, 'success', 'run-200');
+  await seedCheck(request, ws, 'Release v1.0', 'contract-suite', repo, SHA2, 'success', '200');
   await page.getByRole('button', { name: 'Refresh' }).click();
   await expect(contract).toHaveAttribute('data-state', 'current');
   await expect(page.getByTestId('gate-progress')).toContainText('1 of 2');

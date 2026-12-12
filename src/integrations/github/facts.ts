@@ -8,7 +8,7 @@ export type Fact = Base & (
   | { type: 'pull-request'; number: number; state: 'open' | 'closed' | 'merged'; draft: boolean; title: string; baseRef: string; baseSha: string | null; headRef: string; headSha: string | null; mergeSha: string | null; linkedIssues: number[]; paths: string[]; pathsTruncated: boolean }
   | { type: 'issue'; number: number; state: 'open' | 'closed'; title: string; labels: string[]; assignees: string[]; milestone: number | null; action: string }
   | { type: 'milestone'; number: number; state: 'open' | 'closed'; title: string }
-  | { type: 'check'; source: 'check_run' | 'check_suite' | 'status' | 'workflow_run'; name: string; headSha: string; outcome: Outcome; runId: string; attempt: number; url: string | null; completedAt: string | null }
+  | { type: 'check'; source: 'check_run' | 'check_suite' | 'status' | 'workflow_run'; name: string; headSha: string; outcome: Outcome; runId: string; attempt: number; url: string | null; completedAt: string | null; workflowId?: number; headRef?: string; startedAt?: string; updatedAt?: string }
   | { type: 'release'; action: string; tag: string; name: string | null; draft: boolean; prerelease: boolean; publishedAt: string | null; targetSha: string | null; targetCommitish: string | null }
   | { type: 'repository'; action: string; visibility: 'public' | 'private' | 'internal' | null; archived: boolean; defaultBranch: string | null; newFullName: string | null }
   | { type: 'installation'; action: string; account: string | null; repoIds: number[] }

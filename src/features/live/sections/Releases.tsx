@@ -319,6 +319,8 @@ function AddGate({ c, rm }: { c: Ctx; rm: Extract<ReturnType<typeof releaseModel
   const [name, setName] = useState('');
   const [kind, setKind] = useState<'check' | 'manual'>('check');
   const [check, setCheck] = useState('');
+  const [workflowId, setWorkflowId] = useState('');
+  const [workflowRepo, setWorkflowRepo] = useState(snap.repositories.find((r) => r.status === 'active')?.id ?? '');
   const [after, setAfter] = useState<string[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -327,8 +329,9 @@ function AddGate({ c, rm }: { c: Ctx; rm: Extract<ReturnType<typeof releaseModel
     if (!/^[a-z0-9-]{1,40}$/.test(key)) return setProblem('The short name uses lowercase letters, digits and hyphens only, up to 40.');
     if (!name.trim()) return setProblem('Give the check a name people will recognise.');
     if (kind === 'check' && !check.trim()) return setProblem('Name the check exactly as the repository reports it, so Relay can match its results.');
+    if (kind === 'check' && (!workflowRepo || !/^[1-9][0-9]{0,19}$/.test(workflowId))) return setProblem('Select a connected repository and enter its GitHub Actions workflow ID.');
     setProblem(null);
-    await c.act('Required check added.', c.api.addGate(snap.workspace.id, rel.id, rel.policy_version, { key, name: name.trim(), kind, checkName: kind === 'check' ? check.trim() : `${key}-signoff`, dependsOn: after }), () => { setKey(''); setName(''); setCheck(''); setAfter([]); });
+    await c.act('Required check added.', c.api.addGate(snap.workspace.id, rel.id, rel.policy_version, { key, name: name.trim(), kind, checkName: kind === 'check' ? check.trim() : `${key}-signoff`, dependsOn: after, ...(kind === 'check' ? { workflowId, repositoryId: workflowRepo } : {}) }), () => { setKey(''); setName(''); setCheck(''); setWorkflowId(''); setAfter([]); });
   }
 
   return (
@@ -340,7 +343,11 @@ function AddGate({ c, rm }: { c: Ctx; rm: Extract<ReturnType<typeof releaseModel
           <Field label="Short name" hint="lowercase, digits, hyphens"><input type="text" className="mono" maxLength={40} value={key} onChange={(e) => setKey(e.target.value.toLowerCase())} /></Field>
           <Field label="Display name"><input type="text" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} /></Field>
           <Field label="Kind"><select value={kind} onChange={(e) => setKind(e.target.value as 'check' | 'manual')}><option value="check">Automated check from the repository</option><option value="manual">Manual sign-off</option></select></Field>
-          {kind === 'check' ? <Field label="Check name in the repository" hint="exactly as GitHub shows it"><input type="text" className="mono" value={check} onChange={(e) => setCheck(e.target.value)} /></Field> : null}
+          {kind === 'check' ? <>
+            <Field label="Check name in the repository" hint="name shown in Actions"><input type="text" className="mono" value={check} onChange={(e) => setCheck(e.target.value)} /></Field>
+            <Field label="Workflow repository"><select value={workflowRepo} onChange={(e) => setWorkflowRepo(e.target.value)}><option value="">Select repository</option>{snap.repositories.filter((r) => r.status === 'active').map((r) => <option key={r.id} value={r.id}>{r.full_name}</option>)}</select></Field>
+            <Field label="GitHub workflow ID" hint="numeric ID from GitHub Actions API"><input type="text" inputMode="numeric" className="mono" value={workflowId} onChange={(e) => setWorkflowId(e.target.value)} /></Field>
+          </> : null}
         </div>
         {existing.length ? (
           <Field label="Must pass first" hint="(hold Ctrl or Cmd to pick several)">

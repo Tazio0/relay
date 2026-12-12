@@ -47,6 +47,7 @@ export function syncDeps(): SyncRouteDeps {
   const gh = githubConfig();
   return {
     store: be.configured ? createRunnerStore(createServiceDb(be.url)) : null,
+    scopedStore: (repositoryId, userId) => be.configured ? createRunnerStore(createServiceDb(be.url), { repositoryId, userId }) : null,
     tokens: gh.configured ? createInstallationTokenProvider({ appId: gh.appId, privateKeyPem: gh.privateKey, fetch: nativeFetch, now: () => new Date() }) : null,
     fetch: nativeFetch, now: () => new Date(), worker: `web-${randomBytes(4).toString('hex')}`,
     ...(gh.configured && gh.apiVersion ? { apiVersion: gh.apiVersion } : {}),

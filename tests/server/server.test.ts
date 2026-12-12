@@ -10,7 +10,7 @@ import { syncRoute } from '../../src/server/handlers/sync.ts';
 import { webhookRoute } from '../../src/server/handlers/webhook.ts';
 import { resourcesTouched } from '../../src/server/mapping.ts';
 import { createRunnerStore, createWebhookStore } from '../../src/server/stores.ts';
-import { fakeGitHub, json, NOW, ok, pushPayload, REPO, S, repoRoutes, prPayload } from '../github/fixtures.ts';
+import { fakeGitHub, json, NOW, ok, pushPayload, REPO, S, repoRoutes, prPayload, workflowRunPayload } from '../github/fixtures.ts';
 
 // ------------------------------------------------------------------------------------------ configuration
 const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -111,6 +111,21 @@ describe('webhook route', () => {
     const r = await webhookRoute(post(prPayload(), { event: 'pull_request' }), { secret, store: createWebhookStore(broken.db), now: () => NOW });
     assert.equal(r.status, 500);
     assert.ok(!(await r.text()).includes('10.0.0.5'));
+  });
+  it('maps a verified workflow delivery to the service evidence function, including duplicate facts', async () => {
+    const f = fakeDb({
+      record_webhook_delivery: () => 'new',
+      resolve_scopes: () => [{ workspace_id: 'ws-1', repository_id: 'repo-1', status: 'active' }],
+      apply_fact: () => false,
+      record_workflow_evidence: () => 1,
+    });
+    const r = await webhookRoute(post(workflowRunPayload({ attempt: 2 }), { event: 'workflow_run' }), { secret, store: createWebhookStore(f.db), now: () => NOW });
+    assert.equal(r.status, 202);
+    assert.deepEqual(f.named('record_workflow_evidence')[0]!.args, {
+      p_workspace: 'ws-1', p_repository: 'repo-1', p_workflow_id: '777',
+      p_ref: 'main', p_revision: S('c'), p_run: '777', p_attempt: 2,
+      p_outcome: 'success', p_started: '2026-12-12T09:40:00Z', p_updated: '2026-12-12T09:55:00Z',
+    });
   });
   it('ignores events for repositories nobody approved', async () => {
     const f = fakeDb({ record_webhook_delivery: () => 'new', resolve_scopes: () => [] });
@@ -235,6 +250,8 @@ describe('sync route', () => {
     return { store: store(db), tokens: { get: async () => 'ghs_x' }, fetch: gh.fetch, now: () => NOW, worker: 'w', syncToken: undefined, session: async () => ({ userId: 'u' }), ...over };
   };
   const req = (h: Record<string, string> = {}) => new Request(`${ORIGIN}/api/sync`, { method: 'POST', headers: h });
+  const scheduled = (db: ServiceDb) => base(db, { syncToken: 't'.repeat(40) });
+  const scheduleReq = () => req({ authorization: `Bearer ${'t'.repeat(40)}` });
   const job = { id: 'job-1', repository_id: 'repo-1', kind: 'refresh', attempts: 1 };
   const targetRow = { workspace_id: 'ws-1', repository_id: 'repo-1', provider_repo_id: 4242, full_name: 'parcelroom/orders-api', default_branch: 'main', content_inspection: false, status: 'active', installation_external_id: 9001, installation_status: 'active', projects: [] };
 
@@ -244,14 +261,23 @@ describe('sync route', () => {
     assert.equal((await syncRoute(req({ authorization: 'Bearer wrong' }), base(f.db, { session: async () => null, syncToken: 't'.repeat(40) }))).status, 401);
     assert.equal((await syncRoute(req({ authorization: `Bearer ${'t'.repeat(40)}` }), base(f.db, { session: async () => null, syncToken: 't'.repeat(40) }))).status, 200);
     assert.equal((await syncRoute(req({ authorization: 'Bearer short' }), base(f.db, { session: async () => null, syncToken: 'short' }))).status, 401, 'a weak token never authorises');
-    assert.equal((await syncRoute(req(), { ...base(f.db), store: null })).status, 503);
+    assert.equal((await syncRoute(scheduleReq(), { ...scheduled(f.db), store: null })).status, 503);
+    assert.equal((await syncRoute(req(), base(f.db))).status, 403);
+  });
+  it('restricts interactive sync to the selected repository and verified user', async () => {
+    const f = fakeDb({ claim_repository_sync_job: () => null });
+    const request = new Request(`${ORIGIN}/api/sync`, { method: 'POST', headers: { origin: ORIGIN, 'content-type': 'application/json' }, body: JSON.stringify({ repositoryId: WS }) });
+    const response = await syncRoute(request, base(f.db, { scopedStore: (repositoryId, userId) => createRunnerStore(f.db, { repositoryId, userId }) }));
+    assert.equal(response.status, 200);
+    assert.deepEqual(f.named('claim_repository_sync_job')[0]!.args, { p_worker: 'w', p_lease_seconds: 120, p_repository: WS, p_user: 'u' });
+    assert.equal(f.named('claim_sync_job').length, 0);
   });
   it('runs queued jobs through the database functions and reports only statuses', async () => {
     let claims = 0;
     const f = fakeDb({
       claim_sync_job: () => (claims++ === 0 ? job : null), sync_target: () => targetRow, apply_fact: () => true, touch_sources: () => 1, save_sync_result: () => ({ saved: true }), finish_sync_job: () => 'succeeded',
     }, { resources: [{ id: 'res-1', paths: ['db/migrations/002_rename_total.sql'], archived_at: null }] });
-    const res = await syncRoute(req(), base(f.db));
+    const res = await syncRoute(scheduleReq(), scheduled(f.db));
     assert.deepEqual(await res.json(), { ran: 1, results: [{ status: 'done' }] });
     const save = f.named('save_sync_result')[0]!.args;
     assert.equal(save.p_repository, 'repo-1');
@@ -266,7 +292,7 @@ describe('sync route', () => {
   it('stops a repository whose installation or status no longer allows reading', async () => {
     let claims = 0;
     const f = fakeDb({ claim_sync_job: () => (claims++ === 0 ? job : null), sync_target: () => ({ ...targetRow, status: 'access-removed' }), finish_sync_job: () => 'succeeded' });
-    const res = await syncRoute(req(), base(f.db));
+    const res = await syncRoute(scheduleReq(), scheduled(f.db));
     assert.deepEqual((await res.json()).results, [{ status: 'skipped', reason: 'The repository is no longer connected, so nothing was read.' }]);
     assert.equal(f.named('save_sync_result').length, 0);
   });

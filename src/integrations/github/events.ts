@@ -164,6 +164,7 @@ export function normaliseEvent(event: string, payload: unknown, receivedAt: stri
         ...base(`workflow_run:${c.repoId}:${id}:${attempt}:${r?.status}:${r?.conclusion ?? ''}`, str(r?.updated_at)),
         type: 'check', source: 'workflow_run', name: str(r?.name, 120) ?? 'workflow', headSha: head as string, outcome: outcomeOf(r?.status, r?.conclusion),
         runId: String(id), attempt, url: str(r?.html_url, 300) ?? null, completedAt: r?.status === 'completed' ? (str(r?.updated_at) ?? null) : null,
+        workflowId: num(r?.workflow_id), headRef: str(r?.head_branch, 250), startedAt: str(r?.run_started_at), updatedAt: str(r?.updated_at),
       }] };
     }
 

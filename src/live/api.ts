@@ -64,7 +64,7 @@ const COLS = {
   release: 'id,name,policy_version,status,version',
   releaseRepo: 'release_id,repository_id,ref,head_sha',
   gate: 'id,release_id,key,name,kind,required,check_identity,depends_on,policy_version',
-  record: 'id,release_id,gate_id,repository_id,revision,policy_version,run_id,attempt,outcome,started_at,completed_at,source_url,recorded_by,created_at',
+  record: 'id,release_id,gate_id,repository_id,revision,policy_version,run_id,attempt,outcome,started_at,completed_at,source_url,recorded_by,created_at,provider_ref',
   finding: 'id,release_id,key,kind,title,gating,reviewed_by,reviewed_at',
   signoff: 'id,release_id,gate_id,revision,policy_version,decision,based_on,user_id,created_at',
   plan: 'id,release_id,analysis_id,strategy_id,analysis_key,status,approved_by,approved_at,created_by,created_at,version',
@@ -293,10 +293,10 @@ export function createLiveApi(db: DataClient) {
       const r = await run(db.from('release_repositories').insert({ workspace_id: workspaceId, release_id: releaseId, repository_id: repositoryId, ref, head_sha: sha }).select('release_id') as Out<Row[]>);
       return r.ok ? ok(null) : r;
     },
-    async addGate(workspaceId: string, releaseId: string, policyVersion: number, gate: { key: string; name: string; kind: 'check' | 'manual'; checkName: string; dependsOn: readonly string[] }): Promise<Res<null>> {
+    async addGate(workspaceId: string, releaseId: string, policyVersion: number, gate: { key: string; name: string; kind: 'check' | 'manual'; checkName: string; dependsOn: readonly string[]; workflowId?: string; repositoryId?: string }): Promise<Res<null>> {
       const r = await run(db.from('release_gates').insert({
         workspace_id: workspaceId, release_id: releaseId, policy_version: policyVersion, key: gate.key, name: gate.name, kind: gate.kind, required: true,
-        check_identity: { name: gate.checkName }, depends_on: [...gate.dependsOn],
+        check_identity: { name: gate.checkName, ...(gate.workflowId && gate.repositoryId ? { source: 'workflow_run', workflow_id: gate.workflowId, repository_id: gate.repositoryId } : {}) }, depends_on: [...gate.dependsOn],
       }).select('id') as Out<Row[]>);
       return r.ok ? ok(null) : r;
     },

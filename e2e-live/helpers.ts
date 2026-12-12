@@ -102,13 +102,11 @@ export async function seedRepository(request: APIRequestContext, ws: string, by:
   return id;
 }
 
-/** What the provider's check run would leave behind: written by trusted server code, never by a person. */
+/** Exercise the real service SQL mapping, not direct insertion of a green check. */
 export async function seedCheck(request: APIRequestContext, ws: string, releaseName: string, gateKey: string, repositoryId: string, revision: string, outcome: 'success' | 'failure', run: string): Promise<void> {
-  await seed(
-    request,
-    `insert into public.verification_records (workspace_id, release_id, gate_id, repository_id, revision, policy_version, run_id, attempt, outcome, started_at, completed_at)
-     select r.workspace_id, r.id, g.id, $4, $5, r.policy_version, $6, 1, $7, now(), now() from public.releases r join public.release_gates g on g.release_id = r.id and g.policy_version = r.policy_version
-     where r.workspace_id = $1 and r.name = $2 and g.key = $3`,
-    [ws, releaseName, gateKey, repositoryId, revision, run, outcome],
-  );
+  // The fixture has a single release and workflow gate. Assert that the RPC actually matched it.
+  const rows = await seed(request, `select public.record_workflow_evidence($1,$2,'777','main',$3,$4,1,$5,now(),now()) as matched
+    where exists(select 1 from public.releases r join public.release_gates g on r.id=g.release_id where r.workspace_id=$1 and r.name=$6 and g.key=$7)`,
+    [ws, repositoryId, revision, run, outcome, releaseName, gateKey]);
+  if (Number(rows[0]?.matched) !== 1) throw new Error('Test workflow did not match its configured release gate');
 }
