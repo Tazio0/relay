@@ -5,7 +5,11 @@ export type CoverageKind = 'git' | 'pull_requests' | 'issues' | 'checks' | 'docs
 export type CoverageStatus = 'covered' | 'limited' | 'permission-required' | 'unsupported' | 'not-requested';
 export type SourceState = 'current' | 'syncing' | 'limited' | 'permission-required' | 'unsupported' | 'disconnected' | 'stale';
 
-export type CoverageRow = { kind: CoverageKind; label: string; status: CoverageStatus; counted: number | null; detail: string };
+export type CoverageRow = {
+  kind: CoverageKind; label: string; status: CoverageStatus; counted: number | null; detail: string;
+  /** The permission to approve when part of this source could not be read. */
+  needs?: string;
+};
 
 /** What each source reads, the permission and events behind it, and its bounds. Rendered as the coverage table. */
 export const COVERAGE_TABLE: readonly { kind: CoverageKind; label: string; reads: string; permission: string; events: string; bounds: string }[] = [
@@ -52,7 +56,10 @@ export function sourceState(i: SourceInput): SourceView {
   if (i.syncing) return { ...base, state: 'syncing', nextAction: 'Wait for the sync to finish, or leave it: the page updates itself.' };
   if (i.lastSuccessAt === null) return { ...base, state: 'stale', nextAction: 'This has not been read yet. Press Sync now.' };
   if (i.now.getTime() - Date.parse(i.lastSuccessAt) > (i.staleAfterMs ?? STALE_AFTER_MS)) return { ...base, state: 'stale', nextAction: 'No updates have arrived for a while. Press Sync now, and check that the webhook is delivering.' };
-  if (i.row.status === 'limited') return { ...base, state: 'limited', omissions: [`${i.row.label}: ${i.row.detail}`], nextAction: 'Nothing is wrong. Read the omission before relying on this source for sign-off.' };
+  if (i.row.status === 'limited') {
+    const nextAction = i.row.needs ? `Approve the ${i.row.needs} permission for the Relay app on GitHub, then press Sync now.` : 'Nothing is wrong. Read the omission before relying on this source for sign-off.';
+    return { ...base, state: 'limited', omissions: [`${i.row.label}: ${i.row.detail}`], nextAction };
+  }
   return { ...base, state: 'current', nextAction: 'Nothing to do.' };
 }
 

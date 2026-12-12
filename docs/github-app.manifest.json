@@ -1,0 +1,40 @@
+{
+  "name": "Relay release readiness",
+  "url": "https://your-app.example",
+  "description": "Read-only. Relay compares what changed after work was marked done with the evidence recorded for a release. It never writes to a repository.",
+  "public": false,
+  "hook_attributes": {
+    "url": "https://your-app.example/api/github/webhook",
+    "active": true
+  },
+  "callback_urls": [
+    "https://your-app.example/api/github/callback"
+  ],
+  "request_oauth_on_install": true,
+  "default_events": [
+    "push",
+    "create",
+    "delete",
+    "pull_request",
+    "issues",
+    "milestone",
+    "check_run",
+    "check_suite",
+    "workflow_run",
+    "status",
+    "release",
+    "repository",
+    "gollum",
+    "projects_v2_item"
+  ],
+  "default_permissions": {
+    "metadata": "read",
+    "pull_requests": "read",
+    "issues": "read",
+    "checks": "read",
+    "actions": "read",
+    "statuses": "read",
+    "contents": "read",
+    "organization_projects": "read"
+  }
+}

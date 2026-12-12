@@ -1,7 +1,7 @@
 import { parseManifest } from '../../domain/manifest.ts';
 import type { GitHubClient } from './client.ts';
 import { ProviderError } from './client.ts';
-import type { CoverageRow } from './coverage.ts';
+import { COVERAGE_TABLE, type CoverageRow } from './coverage.ts';
 import { normaliseEvent } from './events.ts';
 import type { Fact } from './facts.ts';
 import { classifyPath, unsupportedFormats } from './paths.ts';
@@ -56,17 +56,22 @@ export async function readRepository(client: GitHubClient, t: SyncTarget, now: D
     const r = normaliseEvent(event, { ...ctx, ...payload }, at);
     if ('facts' in r) facts.push(...r.facts);
   };
-  /** Runs one optional capability; blocked ones become rows, transient failures abort the whole run. */
-  const attempt = async <T>(kind: CoverageRow['kind'], label: string, fn: () => Promise<T>): Promise<T | null> => {
+  const blocked = new Map<CoverageRow['kind'], { what: string; needs: string }[]>();
+  const unsupportedKinds = new Map<CoverageRow['kind'], string>();
+  /**
+   * Runs one read. A refusal is remembered (and reported once, per source, at the end); a rate limit
+   * or an outage is thrown so the whole job can be retried later.
+   */
+  const attempt = async <T>(kind: CoverageRow['kind'], what: string, needs: string, fn: () => Promise<T>): Promise<T | null> => {
     try {
       return await fn();
     } catch (e) {
       if (e instanceof ProviderError && (e.kind === 'forbidden' || e.kind === 'not-found')) {
-        coverage.push({ kind, label, status: 'permission-required', counted: null, detail: 'GitHub refused this read: the app is missing the permission.' });
+        blocked.set(kind, [...(blocked.get(kind) ?? []), { what, needs }]);
         return null;
       }
       if (e instanceof ProviderError && e.kind === 'invalid') {
-        coverage.push({ kind, label, status: 'unsupported', counted: null, detail: 'The repository has nothing to read here yet (for example, it is empty).' });
+        unsupportedKinds.set(kind, 'The repository has nothing to read here yet (for example, it is empty).');
         return null;
       }
       throw e;
@@ -85,13 +90,18 @@ export async function readRepository(client: GitHubClient, t: SyncTarget, now: D
   const resources: InventoryResource[] = [];
   let unsupported: string[] = [];
   if (defaultBranch) {
-    const branch = await attempt('git', 'Branches, tags and commits', async () => asObj(await client.get(`${base}/branches/${enc(defaultBranch)}`)));
-    const sha = branch ? asObj(branch.commit).sha : null;
-    headSha = typeof sha === 'string' && /^[0-9a-f]{40,64}$/.test(sha) ? sha : null;
+    try {
+      const branch = asObj(await client.get(`${base}/branches/${enc(defaultBranch)}`));
+      const sha = asObj(branch.commit).sha;
+      headSha = typeof sha === 'string' && /^[0-9a-f]{40,64}$/.test(sha) ? sha : null;
+    } catch (e) {
+      // The repository itself was readable a moment ago, so a missing default branch means an empty repository.
+      if (!(e instanceof ProviderError && e.kind === 'not-found')) throw e;
+    }
   }
   if (headSha && defaultBranch) {
     add('push', { ref: `refs/heads/${defaultBranch}`, before: '0'.repeat(40), after: headSha, created: false, deleted: false, forced: false, commits: [], head_commit: { message: 'Baseline when the repository was read', timestamp: at } });
-    const tree = await attempt('docs', 'Documentation, migrations and API descriptions', async () => asObj(await client.get(`${base}/git/trees/${enc(headSha as string)}`, { recursive: 1 })));
+    const tree = await attempt('docs', 'the file tree', 'Contents: read', async () => asObj(await client.get(`${base}/git/trees/${enc(headSha as string)}`, { recursive: 1 })));
     if (tree) {
       const entries = asArr(tree.tree).map(asObj).filter((e) => e.type === 'blob' && typeof e.path === 'string').map((e) => e.path as string);
       unsupported = unsupportedFormats(entries);
@@ -109,13 +119,13 @@ export async function readRepository(client: GitHubClient, t: SyncTarget, now: D
       });
     }
     coverage.push({ kind: 'git', label: 'Branches, tags and commits', status: 'limited', counted: 1, detail: `Default branch ${defaultBranch} read at its head. Paths of later changes arrive with each push.` });
-  } else if (!coverage.some((r) => r.kind === 'git')) {
-    coverage.push({ kind: 'git', label: 'Branches, tags and commits', status: 'unsupported', counted: 0, detail: 'There is no default branch to read yet.' });
+  } else {
+    coverage.push({ kind: 'git', label: 'Branches, tags and commits', status: 'unsupported', counted: 0, detail: 'There is no default branch with a commit to read yet.' });
   }
 
   // 3. Pull requests and the paths of the latest merges.
   const mergeShas: string[] = [];
-  const prs = await attempt('pull_requests', 'Pull requests', () => client.paginate<J>(`${base}/pulls`, { state: 'all', sort: 'updated', direction: 'desc' }, undefined, limits.pullRequestPages));
+  const prs = await attempt('pull_requests', 'pull requests', 'Pull requests: read', () => client.paginate<J>(`${base}/pulls`, { state: 'all', sort: 'updated', direction: 'desc' }, undefined, limits.pullRequestPages));
   if (prs) {
     let filesRead = 0;
     for (const raw of prs.items) {
@@ -126,7 +136,7 @@ export async function readRepository(client: GitHubClient, t: SyncTarget, now: D
       if (!fact || fact.type !== 'pull-request') continue;
       if (merged && fact.mergeSha && mergeShas.length < limits.checkRevisions) mergeShas.push(fact.mergeSha);
       if (merged && filesRead < limits.mergedPrFiles) {
-        const files = await attempt('pull_requests', 'Pull requests', () => client.paginate<J>(`${base}/pulls/${enc(String(raw.number))}/files`, {}, undefined, 1));
+        const files = await attempt('pull_requests', 'changed paths of merged pull requests', 'Pull requests: read', () => client.paginate<J>(`${base}/pulls/${enc(String(raw.number))}/files`, {}, undefined, 1));
         if (files) { fact.paths = files.items.map((f) => String(f.filename ?? '')).filter(Boolean).slice(0, 300); fact.pathsTruncated = files.truncated; filesRead += 1; }
       }
       facts.push(fact);
@@ -135,7 +145,7 @@ export async function readRepository(client: GitHubClient, t: SyncTarget, now: D
   }
 
   // 4. Issues (pull requests excluded) and milestones.
-  const issues = await attempt('issues', 'Issues and milestones', () => client.paginate<J>(`${base}/issues`, { state: 'all', sort: 'updated', direction: 'desc' }, undefined, limits.issuePages));
+  const issues = await attempt('issues', 'issues', 'Issues: read', () => client.paginate<J>(`${base}/issues`, { state: 'all', sort: 'updated', direction: 'desc' }, undefined, limits.issuePages));
   if (issues) {
     let counted = 0;
     for (const raw of issues.items) {
@@ -143,7 +153,7 @@ export async function readRepository(client: GitHubClient, t: SyncTarget, now: D
       counted += 1;
       add('issues', { action: 'synced', issue: raw });
     }
-    const ms = await attempt('issues', 'Issues and milestones', () => client.paginate<J>(`${base}/milestones`, { state: 'all' }, undefined, 1));
+    const ms = await attempt('issues', 'milestones', 'Issues: read', () => client.paginate<J>(`${base}/milestones`, { state: 'all' }, undefined, 1));
     for (const m of ms?.items ?? []) add('milestone', { action: 'synced', milestone: m });
     coverage.push({ kind: 'issues', label: 'Issues and milestones', status: issues.truncated ? 'limited' : 'covered', counted, detail: `${counted} issue(s) and ${ms?.items.length ?? 0} milestone(s) read; pull requests are counted once, as pull requests${issues.truncated ? `; older issues were not read (limit ${limits.issuePages * 100})` : ''}` });
   }
@@ -152,21 +162,19 @@ export async function readRepository(client: GitHubClient, t: SyncTarget, now: D
   const revisions = [...new Set([...(headSha ? [headSha] : []), ...mergeShas])].slice(0, limits.checkRevisions);
   if (revisions.length) {
     let counted = 0;
-    let blocked = false;
     for (const sha of revisions) {
-      const runs = await attempt('checks', 'Checks, statuses and workflow runs', () => client.paginate<J>(`${base}/commits/${enc(sha)}/check-runs`, {}, (b) => asArr(asObj(b).check_runs) as J[], 2));
-      if (runs === null) { blocked = true; break; }
-      for (const r of runs.items) { add('check_run', { action: 'synced', check_run: { ...r, head_sha: r.head_sha ?? sha } }); counted += 1; }
-      const st = await attempt('checks', 'Checks, statuses and workflow runs', async () => asObj(await client.get(`${base}/commits/${enc(sha)}/status`)));
+      const runs = await attempt('checks', 'check runs', 'Checks: read', () => client.paginate<J>(`${base}/commits/${enc(sha)}/check-runs`, {}, (b) => asArr(asObj(b).check_runs) as J[], 2));
+      for (const r of runs?.items ?? []) { add('check_run', { action: 'synced', check_run: { ...r, head_sha: r.head_sha ?? sha } }); counted += 1; }
+      const st = await attempt('checks', 'commit statuses', 'Commit statuses: read', async () => asObj(await client.get(`${base}/commits/${enc(sha)}/status`)));
       for (const s of asArr(st?.statuses).map(asObj)) { add('status', { ...s, sha }); counted += 1; }
-      const wf = await attempt('checks', 'Checks, statuses and workflow runs', () => client.paginate<J>(`${base}/actions/runs`, { head_sha: sha }, (b) => asArr(asObj(b).workflow_runs) as J[], 1));
+      const wf = await attempt('checks', 'workflow runs', 'Actions: read', () => client.paginate<J>(`${base}/actions/runs`, { head_sha: sha }, (b) => asArr(asObj(b).workflow_runs) as J[], 1));
       for (const r of wf?.items ?? []) { add('workflow_run', { action: 'synced', workflow_run: r }); counted += 1; }
     }
-    if (!blocked) coverage.push({ kind: 'checks', label: 'Checks, statuses and workflow runs', status: 'covered', counted, detail: `${counted} check, status and workflow result(s) for ${revisions.length} revision(s); logs are not read` });
+    coverage.push({ kind: 'checks', label: 'Checks, statuses and workflow runs', status: 'covered', counted, detail: `${counted} check, status and workflow result(s) for ${revisions.length} revision(s); logs are not read` });
   }
 
   // 6. Releases.
-  const rel = await attempt('releases', 'Releases', () => client.paginate<J>(`${base}/releases`, { per_page: Math.min(100, limits.releases) }, undefined, 1));
+  const rel = await attempt('releases', 'releases', 'Contents: read', () => client.paginate<J>(`${base}/releases`, { per_page: Math.min(100, limits.releases) }, undefined, 1));
   if (rel) {
     for (const r of rel.items.slice(0, limits.releases)) add('release', { action: 'synced', release: r });
     coverage.push({ kind: 'releases', label: 'Releases', status: rel.truncated || rel.items.length > limits.releases ? 'limited' : 'covered', counted: Math.min(rel.items.length, limits.releases), detail: `${Math.min(rel.items.length, limits.releases)} release(s) read` });
@@ -177,13 +185,13 @@ export async function readRepository(client: GitHubClient, t: SyncTarget, now: D
   if (!t.contentInspection) {
     coverage.push({ kind: 'manifest', label: 'Relay manifest', status: 'not-requested', counted: null, detail: 'Content inspection is off for this repository. Import a manifest yourself, or turn it on to read .relay.json.' });
   } else if (headSha) {
-    const file = await attempt('manifest', 'Relay manifest', async () => asObj(await client.get(`${base}/contents/.relay.json`, { ref: headSha as string })));
+    const file = await attempt('manifest', 'the manifest file', 'Contents: read', async () => asObj(await client.get(`${base}/contents/.relay.json`, { ref: headSha as string })));
     if (file && typeof file.content === 'string' && Number(file.size ?? 0) <= 1_000_000) {
       manifestText = Buffer.from(file.content, 'base64').toString('utf8');
       const check = parseManifest(manifestText);
       coverage.push({ kind: 'manifest', label: 'Relay manifest', status: check.ok ? 'covered' : 'limited', counted: check.ok ? check.manifest.resources.length : 0, detail: check.ok ? `${check.manifest.resources.length} resource(s) and ${check.manifest.dependencies.length} dependency(ies) declared` : `.relay.json has ${check.errors.length} problem(s) and was not used` });
       if (!check.ok) manifestText = null;
-    } else if (!coverage.some((r) => r.kind === 'manifest')) {
+    } else {
       coverage.push({ kind: 'manifest', label: 'Relay manifest', status: 'limited', counted: 0, detail: 'No .relay.json was found in the default branch.' });
     }
   }
@@ -194,17 +202,32 @@ export async function readRepository(client: GitHubClient, t: SyncTarget, now: D
     coverage.push({ kind: 'projects', label: 'GitHub Projects', status: 'not-requested', counted: null, detail: 'No GitHub Project is linked to this workspace.' });
   } else {
     let kept = 0;
-    let blocked = false;
     for (const p of t.projects) {
-      const got = await attempt('projects', 'GitHub Projects', () => readProject(client, p, t.repoId, limits.projectPages));
-      if (!got) { blocked = true; continue; }
+      const got = await attempt('projects', 'project items', 'Organization Projects: read', () => readProject(client, p, t.repoId, limits.projectPages));
+      if (!got) continue;
       dropped += got.dropped;
       for (const item of got.items) { add('projects_v2_item', { action: 'synced', organization: { login: p.orgLogin }, projects_v2_item: item.item, changes: item.changes }); kept += 1; }
     }
-    if (!blocked) coverage.push({ kind: 'projects', label: 'GitHub Projects', status: 'covered', counted: kept, detail: `${kept} item(s) read; ${dropped} item(s) linked to other repositories or redacted were left out` });
+    if (!blocked.has('projects')) coverage.push({ kind: 'projects', label: 'GitHub Projects', status: 'covered', counted: kept, detail: `${kept} item(s) read; ${dropped} item(s) linked to other repositories or redacted were left out` });
   }
 
   coverage.push({ kind: 'wiki', label: 'Wiki', status: 'limited', counted: null, detail: 'Updates since connection only. Earlier wiki history cannot be read, and deleted pages are not reported.' });
+
+  // One row per source: anything refused is folded into that source's row, so each state has one cause.
+  const LABEL = new Map(COVERAGE_TABLE.map((r) => [r.kind, r.label]));
+  for (const [kind, parts] of blocked) {
+    const what = [...new Set(parts.map((p) => p.what))].join(', ');
+    const needs = [...new Set(parts.map((p) => p.needs))].join(' and ');
+    const i = coverage.findIndex((r) => r.kind === kind);
+    const row = coverage[i];
+    if (row && (row.status === 'covered' || row.status === 'limited')) {
+      coverage[i] = { ...row, status: 'limited', needs, detail: `${row.detail}; not read: ${what} (${needs} is not granted)` };
+    } else {
+      const next: CoverageRow = { kind, label: LABEL.get(kind) ?? kind, status: 'permission-required', counted: null, needs, detail: `Not read: ${what}. GitHub refused the read, so ${needs} is missing or the repository is not visible to the app.` };
+      if (i >= 0) coverage[i] = next; else coverage.push(next);
+    }
+  }
+  for (const [kind, reason] of unsupportedKinds) if (!coverage.some((r) => r.kind === kind)) coverage.push({ kind, label: LABEL.get(kind) ?? kind, status: 'unsupported', counted: 0, detail: reason });
 
   return { repository, headSha, facts, resources, manifestText, coverage, unsupportedFormats: unsupported, droppedProjectItems: dropped };
 }

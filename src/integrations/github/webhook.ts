@@ -25,7 +25,7 @@ export async function handleWebhook(req: WebhookRequest, deps: WebhookDeps): Pro
 
   const event = req.headers.get('x-github-event') ?? '';
   const delivery = req.headers.get('x-github-delivery') ?? '';
-  if (!/^[a-z_]{1,40}$/.test(event) || !GUID.test(delivery)) return done(400, { error: 'bad-headers' });
+  if (!/^[a-z0-9_]{1,40}$/.test(event) || !GUID.test(delivery)) return done(400, { error: 'bad-headers' });
 
   let payload: unknown;
   try {

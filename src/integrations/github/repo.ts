@@ -30,9 +30,9 @@ export function parseRepositoryInput(input: string): ParsedRepository {
     if (u.protocol !== 'https:') return no('Use an https link. ' + HELP);
     if (u.hostname !== 'github.com' && u.hostname !== 'www.github.com') return no('Only github.com repositories are supported.');
     if (u.username !== '' || u.password !== '' || u.port !== '') return no('Remove the credentials or port from the link.');
-    path = u.pathname;
+    path = u.pathname.replace(/^\/+/, '');
   }
-  const parts = path.replace(/^\/+/, '').replace(/\/+$/, '').split('/');
+  const parts = path.replace(/\/+$/, '').split('/');
   if (parts.length !== 2) return no(HELP);
   const owner = parts[0] ?? '';
   let repo = parts[1] ?? '';

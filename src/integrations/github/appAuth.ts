@@ -18,8 +18,8 @@ export type TokenRequest = {
   installationId: number;
   /** Restricts the token to these repositories (the approved selection). Always send it. */
   repositoryIds: number[];
-  /** Subset of the app's permissions, e.g. { metadata: 'read', contents: 'read' }. */
-  permissions: Record<string, 'read'>;
+  /** Optional subset of the app's permissions. Omitted: the app's own (read-only) grants, narrowed to the repositories. */
+  permissions?: Record<string, 'read'>;
 };
 
 type Cached = { token: string; expiresAtMs: number };
@@ -33,7 +33,7 @@ export function createInstallationTokenProvider(deps: { appId: string; privateKe
   return {
     async get(req: TokenRequest): Promise<string> {
       if (req.repositoryIds.length === 0) throw new Error('A token needs at least one approved repository');
-      const key = `${req.installationId}|${[...req.repositoryIds].sort((a, b) => a - b).join(',')}|${JSON.stringify(Object.entries(req.permissions).sort())}`;
+      const key = `${req.installationId}|${[...req.repositoryIds].sort((a, b) => a - b).join(',')}|${JSON.stringify(Object.entries(req.permissions ?? {}).sort())}`;
       const hit = cache.get(key);
       const nowMs = deps.now().getTime();
       if (hit && hit.expiresAtMs - nowMs > 60_000) return hit.token;
@@ -41,7 +41,7 @@ export function createInstallationTokenProvider(deps: { appId: string; privateKe
       const res = await deps.fetch(`${API_BASE}/app/installations/${encodeURIComponent(String(req.installationId))}/access_tokens`, {
         method: 'POST',
         headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${jwt}`, 'X-GitHub-Api-Version': API_VERSION, 'User-Agent': USER_AGENT, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ repository_ids: req.repositoryIds, permissions: req.permissions }),
+        body: JSON.stringify({ repository_ids: req.repositoryIds, ...(req.permissions ? { permissions: req.permissions } : {}) }),
       });
       if (res.status !== 201) throw new Error(`GitHub refused to create an installation token (HTTP ${res.status})`);
       const body = (await res.json()) as { token?: unknown; expires_at?: unknown };
