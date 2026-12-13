@@ -32,7 +32,7 @@ function stepFor(stage: number, state: DemoState, model: DemoModel): Step {
     case 1:
       return {
         title: 'Change: the board did not notice',
-        body: `The board still says ${r.counts.boardDone} of ${r.counts.boardTotal} done, but ${r.counts.gatesCurrent} of ${r.counts.gatesTotal} checks are current for ${model.revision}. Relay found ${model.analysis.counts.affected} resources to review. Nothing is shown to be broken; it is only not proven again.`,
+        body: `The board still says ${r.counts.boardDone} of ${r.counts.boardTotal} done, but ${r.counts.gatesCurrent} of ${r.counts.gatesTotal} checks are current for ${model.revision}. Relay found ${model.analysis.counts.affected} resources to review. The previous checks ran before the change. Run them again to find out what still works.`,
         action: { label: 'Trace the impact', run: (_d, go) => go('graph') },
       };
     case 2:

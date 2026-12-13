@@ -40,7 +40,11 @@ export function RecoverySection({ c }: { c: Ctx }) {
   const rec = useMemo(() => recommend(alternatives, constraints), [alternatives, constraints]);
   const effective = chosen && alternatives.some((a) => a.id === chosen) ? chosen : rec.recommended;
   const selected = alternatives.find((a) => a.id === effective) ?? null;
-  const proposedAlt = plan ? alternatives.find((a) => a.id === plan.strategy_id) ?? null : null;
+  const proposal = snap.plans.filter(p => p.release_id === rel?.id && p.status === 'proposed' &&
+    (!plan?.approved_at || Date.parse(p.created_at) >= Date.parse(plan.approved_at)))
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
+  const proposedAlt = alternatives.find(a => a.id === proposal?.strategy_id);
+  const approvedAlt = alternatives.find(a => a.id === plan?.strategy_id);
   const label = (id: string | null) => (id ? model.resources.find((r) => r.id === id)?.label ?? 'a resource you cannot see' : 'None');
 
   if (releases.length === 0) {
@@ -64,9 +68,9 @@ export function RecoverySection({ c }: { c: Ctx }) {
           <p role="status">{analysis.summary}</p>
           {plan?.status === 'approved' ? (
             <section className="card stack" aria-labelledby="plan-h" data-testid="approved-plan">
-              <h3 id="plan-h" style={{ margin: 0 }}>Approved plan: {proposedAlt?.title ?? plan.strategy_id}</h3>
+              <h3 id="plan-h" style={{ margin: 0 }}>Approved plan: {approvedAlt?.title ?? plan.strategy_id}</h3>
               <p style={{ margin: 0 }}>Approved by {memberName(snap, plan.approved_by)}. {rm && !rm.restricted ? `${rm.tasks.filter((t) => t.status === 'done').length} of ${rm.tasks.filter((t) => t.status !== 'cancelled').length} tasks done.` : ''}</p>
-              {rm && !rm.restricted && rm.planStale ? <p className="notice warn" role="status"><StatePill state="stale" /> What changed after this plan was approved, so it needs a second look. Propose a new plan below; approving it replaces this one.</p> : null}
+              {rm && !rm.restricted && rm.planStale ? <p className="notice warn" role="status"><StatePill state="stale" /> The impact changed after approval. Approve a new plan to replace this one.</p> : null}
               <div className="btn-row"><button type="button" className="btn btn-primary" onClick={() => c.go('workboard')}>Open the workboard</button></div>
             </section>
           ) : null}
@@ -149,14 +153,14 @@ export function RecoverySection({ c }: { c: Ctx }) {
             </>
           )}
 
-          {plan?.status === 'proposed' && rel ? (
+          {proposal && rel ? (
             <section className="card stack" aria-labelledby="prop-h" data-testid="proposed-plan">
-              <h3 id="prop-h" style={{ margin: 0 }}>Proposed: {proposedAlt?.title ?? plan.strategy_id}</h3>
-              <p style={{ margin: 0 }}>Proposed by {memberName(snap, plan.created_by)}. It becomes work only when a lead approves it.</p>
-              {plan.analysis_key !== analysis.key ? <p className="notice warn" role="status"><StatePill state="stale" /> The impact changed since this was proposed, so it cannot be approved as written. Propose it again.</p> : null}
-              {lead && proposedAlt && plan.analysis_key === analysis.key ? (
+              <h3 id="prop-h" style={{ margin: 0 }}>Proposed: {proposedAlt?.title ?? proposal.strategy_id}</h3>
+              <p style={{ margin: 0 }}>Proposed by {memberName(snap, proposal.created_by)}. It becomes work only when a lead approves it.</p>
+              {proposal.analysis_key !== analysis.key ? <p className="notice warn" role="status"><StatePill state="stale" /> The impact changed since this was proposed, so it cannot be approved as written. Propose it again.</p> : null}
+              {lead && proposedAlt && proposal.analysis_key === analysis.key ? (
                 <div className="btn-row">
-                  <button type="button" className="btn btn-accent" disabled={c.busy} onClick={() => void c.act((n: number) => `Plan approved with ${n} tasks.`, c.api.approvePlan(plan.id, plan.version, analysis.key, proposedAlt.tasks.map((t) => ({ key: t.key, title: t.title, owner: t.ownerId, resource_id: t.resourceId, minutes: t.minutes, after: t.after }))))}>Approve this plan</button>
+                  <button type="button" className="btn btn-accent" disabled={c.busy || !analysis.complete || proposedAlt.tasks.length > 100} onClick={() => void c.act((n: number) => `Plan approved with ${n} tasks.`, c.api.approvePlan(proposal.id, proposal.version, analysis.key, proposedAlt.tasks.map((t) => ({ key: t.key, title: t.title, owner: t.ownerId, resource_id: t.resourceId, minutes: t.minutes, after: t.after }))))}>Approve this plan</button>
                 </div>
               ) : null}
               {!lead ? <p className="muted small" style={{ margin: 0 }}>Waiting for a lead to approve.</p> : null}

@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { MANIFEST } from './fixtures.ts';
-import { announced, createWorkspace, importManifest, open, recordChange, seedCheck, seedRepository, SHA1, SHA2, signUp, uniqueEmail, userId, workspaceId } from './helpers.ts';
+import { announced, createWorkspace, importManifest, open, recordChange, seed, seedCheck, seedRepository, SHA1, SHA2, signUp, uniqueEmail, userId, workspaceId } from './helpers.ts';
 
 // The headline story on the production screens: done and proven, then needing proof again after the revision moves,
 // then ready again only with fresh evidence for the new revision.
@@ -97,4 +97,47 @@ test('a recorded change that no plan or review covers keeps the release from sho
   await open(page, 'Releases');
   await expect(pill(page)).toContainText('Needs verification');
   await expect(page.getByTestId('readiness-headline')).toContainText('recorded change');
+});
+
+test('reviewing a change leaves old proof stale until a fresh run and sign-off', async ({ page, request }) => {
+  const { ws, repo } = await readyOnFirstRevision(page, request);
+  await recordChange(page, 'Rename orders.total to orders.amount', ['Orders migration']);
+  await open(page, 'Releases');
+  const progress = page.getByTestId('gate-progress');
+  const sign = page.getByRole('button', { name: 'Sign off as Alice' });
+  await expect(progress).toContainText('0 of 2');
+  await expect(sign).toBeDisabled();
+  const review = page.getByRole('button', { name: 'No recovery action needed' });
+  await expect(review).toBeDisabled();
+  await page.getByLabel('Reason no recovery action is needed').fill('Both field names are supported during the migration.');
+  await review.click();
+  await expect(page.getByText('Recorded reviews (1)')).toBeVisible();
+  await page.getByText('Recorded reviews (1)').click();
+  await expect(page.getByText(/Both field names are supported during the migration.*Alice/)).toBeVisible();
+  await expect(pill(page)).toContainText('Needs verification');
+  await expect(sign).toBeDisabled();
+
+  await seedCheck(request, ws, 'Release v1.0', 'contract-suite', repo, SHA1, 'success', '201');
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  await expect(progress).toContainText('1 of 2');
+  await expect(sign).toBeEnabled();
+  await sign.click();
+  await expect(pill(page)).toContainText('Ready');
+  await page.reload();
+  await expect(pill(page)).toContainText('Ready');
+  await expect(review).toHaveCount(0);
+});
+
+test('switching branch on the same SHA invalidates the old lead decision', async ({ page, request }) => {
+  const { ws, repo } = await readyOnFirstRevision(page, request);
+  await page.getByLabel('Branch or tag').fill('release');
+  await page.getByLabel('Commit id').fill(SHA1);
+  await page.getByRole('button', { name: 'Save candidate' }).click();
+  await expect(pill(page)).toContainText('Needs verification');
+  await seed(request, "select public.record_workflow_evidence($1,$2,'777','release',$3,'333',1,'success',now(),now())", [ws,repo,SHA1]);
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  await expect(page.getByTestId('gate-progress')).toContainText('1 of 2');
+  await expect(page.locator('[data-gate="lead-signoff"]')).toHaveAttribute('data-state', 'stale');
+  await page.getByRole('button', { name: 'Sign off as Alice' }).click();
+  await expect(pill(page)).toContainText('Ready');
 });

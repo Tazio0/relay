@@ -23,7 +23,7 @@ const FULL_RELOAD_EVERY = 8;
 export function WorkspaceApp({ workspaceId }: { workspaceId: string }) {
   return (
     <BackendProvider>
-      <RequireSession next={`/app/${workspaceId}`}>{(user) => <Loaded workspaceId={workspaceId} user={user} />}</RequireSession>
+      <RequireSession next={`/app/${workspaceId}`}>{(user) => <Loaded key={workspaceId + user.id} workspaceId={workspaceId} user={user} />}</RequireSession>
     </BackendProvider>
   );
 }
@@ -44,28 +44,50 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
   const [query] = useState(() => new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search));
   const snapRef = useRef<Snapshot | null>(null);
   const inFlight = useRef<Promise<boolean> | null>(null);
+  const snapshotKey = useRef<string | null>(null);
+  const generation = useRef(0);
   const ticks = useRef(0);
   const first = useRef(true);
   const caughtUp = useRef(new Set<string>());
   snapRef.current = snap;
 
   // ------------------------------------------------------------------ loading
-  const fullReload = useCallback((): Promise<boolean> => {
-    if (inFlight.current) return inFlight.current;
+  const clearAccess = useCallback(() => {
+    generation.current += 1;
+    snapRef.current = null;
+    setSnap(null);
+    setDrafts({});
+    setMessage(null);
+    setRemoved(true);
+  }, []);
+
+  const fullReload = useCallback((afterWrite = false): Promise<boolean> => {
+    if (!afterWrite && inFlight.current) return inFlight.current;
+    const request = ++generation.current;
     const p = (async () => {
+      // Read the key first. A concurrent edit will trigger another reload on the next poll.
+      const key = await api.snapshotKey(workspaceId);
       const r = await api.loadSnapshot(workspaceId, user.id);
+      if (generation.current !== request) return false;
       if (!r.ok) {
+        if (r.error.code === 'not-member' && snapRef.current) {
+          clearAccess();
+          return false;
+        }
         if (r.error.code === '28000') void refreshSession();
-        setProblem((prev) => (snapRef.current ? prev : r.error.message));
+        if (snapRef.current) setMessage({ text: r.error.message, tone: 'err' });
+        else setProblem(r.error.message);
         return false;
       }
+      snapshotKey.current = key.ok ? key.data : null;
       setProblem(null);
+      snapRef.current = r.data;
       setSnap(r.data);
       return true;
-    })().finally(() => { inFlight.current = null; });
+    })().finally(() => { if (inFlight.current === p) inFlight.current = null; });
     inFlight.current = p;
     return p;
-  }, [api, workspaceId, user.id, refreshSession]);
+  }, [api, workspaceId, user.id, refreshSession, clearAccess]);
 
   useEffect(() => { void fullReload(); }, [fullReload]);
 
@@ -89,7 +111,7 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
           if (response.ok) refreshed = true;
         } catch { /* A queued job survives; manual sync can retry. */ }
       }
-      if (refreshed) await fullReload();
+      if (refreshed) await fullReload(true);
     })();
   }, [snap, api, fullReload]);
 
@@ -111,14 +133,31 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
       load: async () => {
         const s = snapRef.current;
         if (!s) return false;
+        if (inFlight.current) return inFlight.current;
+        const request = generation.current;
         ticks.current += 1;
         if (ticks.current % FULL_RELOAD_EVERY === 0) return fullReload();
-        const r = await api.loadLive(workspaceId, s.releases.map((x) => x.id));
+        const [key, r] = await Promise.all([
+          api.snapshotKey(workspaceId),
+          api.loadLive(workspaceId, s.releases.map((x) => x.id)),
+        ]);
+        if (request !== generation.current) return true;
         if (!r.ok) {
           if (r.error.code === '28000') void refreshSession();
           return false;
         }
-        if (!r.data.members.some((m) => m.user_id === s.meId)) { setRemoved(true); return true; }
+        const me = r.data.members.find(m => m.user_id === s.meId);
+        if (!me) { clearAccess(); return true; }
+        const visible = new Map(r.data.repositories.map(repo => [repo.id, repo.status]));
+        const accessChanged = me.role !== s.me.role || me.scope_all !== s.me.scope_all ||
+          s.repositories.some(repo => visible.get(repo.id) !== repo.status);
+        if (accessChanged) {
+          // Do not retain a private graph while a replacement snapshot is loading.
+          setSnap(null);
+          setDrafts({});
+          setMessage(null);
+        }
+        if (accessChanged || !key.ok || key.data !== snapshotKey.current) return fullReload();
         setSnap((prev) => (prev ? mergeLive(prev, r.data) : prev));
         return true;
       },
@@ -158,11 +197,11 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
     if (r.ok) {
       onWritten?.(r.data);
       setMessage({ text: typeof okText === 'function' ? okText(r.data) : okText, tone: 'ok' });
-      await fullReload();
+      await fullReload(true);
     } else {
       setMessage({ text: r.error.message, tone: r.error.code === '40001' ? 'warn' : 'err' });
       // A stale write means someone else changed it: show what is there now, as the message says.
-      if (r.error.code === '40001') await fullReload();
+      if (['40001', '42501', '23505'].includes(r.error.code ?? '')) await fullReload(true);
       if (r.error.code === '28000') void refreshSession();
     }
     return r;
@@ -206,6 +245,8 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
   };
   const a = derived.analysis;
   const failing = poll.failures > 0;
+  const approvedPlans = new Set(snap.plans.filter(p => p.status === 'approved').map(p => p.id));
+  const activeTasks = snap.tasks.filter(t => approvedPlans.has(t.plan_id) && (t.status === 'todo' || t.status === 'doing'));
 
   return (
     <div>
@@ -245,7 +286,7 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
               <button key={s.id} type="button" {...(section === s.id ? { 'aria-current': 'page' as const } : {})} onClick={() => go(s.id)}>
                 <span>{s.label}</span>
                 {s.id === 'impact' && a.counts.affected ? <span className="count">{a.counts.affected}</span> : null}
-                {s.id === 'workboard' && snap.tasks.some((t) => t.status === 'todo' || t.status === 'doing') ? <span className="count">{snap.tasks.filter((t) => t.status === 'todo' || t.status === 'doing').length}</span> : null}
+                {s.id === 'workboard' && activeTasks.length > 0 ? <span className="count">{activeTasks.length}</span> : null}
               </button>
             ))}
           </nav>

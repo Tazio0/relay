@@ -10,7 +10,9 @@ export function Overview({ c }: { c: Ctx }) {
   const repos = effectiveSources(snap, c.now);
   const worst = repos.map((r) => r.summary);
   const empty = snap.resources.length === 0 && snap.repositories.length === 0;
-  const openTasks = snap.tasks.filter((t) => t.status === 'todo' || t.status === 'doing').length;
+  const approved = new Set(snap.plans.filter(p => p.status === 'approved').map(p => p.id));
+  const currentTasks = snap.tasks.filter(t => approved.has(t.plan_id));
+  const openTasks = currentTasks.filter((t) => t.status === 'todo' || t.status === 'doing').length;
   const lead = snap.me.role === 'owner' || snap.me.role === 'lead';
 
   return (
@@ -63,7 +65,7 @@ export function Overview({ c }: { c: Ctx }) {
         </section>
         <section className="card" aria-labelledby="ov-work">
           <h3 id="ov-work" style={{ marginTop: 0 }}>Recovery work</h3>
-          <p style={{ margin: 0 }}>{openTasks} open {openTasks === 1 ? 'task' : 'tasks'}, {snap.tasks.filter((t) => t.status === 'done').length} done.</p>
+          <p style={{ margin: 0 }}>{openTasks} open {openTasks === 1 ? 'task' : 'tasks'}, {currentTasks.filter((t) => t.status === 'done').length} done.</p>
           <div className="btn-row"><button type="button" className="btn btn-small btn-quiet" onClick={() => c.go('workboard')}>Open the workboard</button></div>
         </section>
       </div>

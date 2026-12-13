@@ -22,6 +22,13 @@ const row = (rows: CoverageRow[], kind: string) => rows.find((r) => r.kind === k
 const ofType = <T extends Fact['type']>(facts: Fact[], type: T) => facts.filter((f): f is Extract<Fact, { type: T }> => f.type === type);
 
 describe('first bounded sync of one repository', () => {
+  it('includes an active release branch in catch-up and asks for checks on its exact head', async () => {
+    const { gh, out } = await read({}, { branches: ['main', 'release/v2', 'release/v2'] }, [
+      { path: /branches\/release%2Fv2$/, reply: () => ok({ name: 'release/v2', commit: { sha: S('7') } }) },
+    ]);
+    assert.deepEqual(ofType(out.facts, 'ref-update').map(f => f.ref), ['main', 'release/v2']);
+    assert.ok(gh.log.some(c => c.path.includes(S('7') + '/check-runs')));
+  });
   it('reads the baseline, pull requests, issues, checks and releases into small facts', async () => {
     const { out } = await read();
     assert.deepEqual(out.repository, { repoId: 4242, fullName: 'parcelroom/orders-api', visibility: 'private', defaultBranch: 'main', archived: false });

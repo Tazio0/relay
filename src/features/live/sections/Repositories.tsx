@@ -15,6 +15,8 @@ export function Repositories({ c }: { c: Ctx }) {
   const { snap } = c;
   const lead = snap.me.role === 'owner' || snap.me.role === 'lead';
   const [canConnect, setCanConnect] = useState<boolean | null>(null);
+  const [syncing, setSyncing] = useState<string | null>(null);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [repo, setRepo] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -57,22 +59,39 @@ export function Repositories({ c }: { c: Ctx }) {
   }
 
   async function syncNow(repoId: string) {
-    const r = await c.act('Sync requested.', c.api.requestSync(repoId));
-    if (!r.ok) return;
+    setSyncing(repoId);
+    setProblem(null);
+    setSyncNotice(null);
     try {
+      const queued = await c.act('Sync requested.', c.api.requestSync(repoId));
+      if (!queued.ok) return;
       const res = await fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repositoryId: repoId }) });
-      if (res.ok) {
-        const out = (await res.json()) as Sync;
-        await c.refresh();
-        void out;
-      } else if (res.status === 503) setProblem('The sync was queued, but this deployment cannot run it yet (the GitHub App or backend is not configured). It will run once it is.');
-    } catch { /* the queued job stays; the next catch-up runs it */ }
+      if (!res.ok) {
+        setProblem(res.status === 503
+          ? 'Sync queued. This deployment needs the GitHub App and backend configured before it can run.'
+          : 'Relay queued the sync but could not confirm it ran. Refresh to check the source status.');
+        return;
+      }
+      const { results } = (await res.json()) as Sync;
+      const outcome = results.find(r => r.status !== 'done');
+      if (outcome) {
+        setProblem(outcome.status === 'retry' ? 'GitHub could not be read. A retry is queued.' :
+          'Sync did not complete. Check your repository access and the source details below.');
+      } else {
+        setSyncNotice(results.length ? 'Sync finished. Check the source details for any gaps.' : 'No sync ran on this request. A job may already be running or waiting to retry.');
+      }
+      await c.refresh();
+    } catch {
+      setProblem('Relay could not confirm the sync. Refresh to check the source status.');
+    } finally {
+      setSyncing(null);
+    }
   }
 
   return (
     <div className="stack">
       <h2 id="section-heading" tabIndex={-1}>Repositories</h2>
-      {returned ? <Notice tone="ok" role="status">{returned}</Notice> : null}
+      {syncNotice || (returned && !problem && !syncing) ? <Notice tone="ok" role="status">{syncNotice ?? returned}</Notice> : null}
       {code ? <Notice tone="err" role="alert">{CONNECT_ERRORS[code] ?? 'The connection did not finish. Nothing was connected.'}</Notice> : null}
       {problem ? <Notice tone="err" role="alert">{problem}</Notice> : null}
 
@@ -105,7 +124,7 @@ export function Repositories({ c }: { c: Ctx }) {
                     <td>
                       <div className="row" style={{ flexWrap: 'wrap', gap: '0.4rem' }}>
                         <button type="button" className="btn btn-small btn-quiet" aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? null : r.id)}>{open === r.id ? 'Hide sources' : `Sources (${sources.length})`}</button>
-                        {lead && r.status !== 'disconnected' ? <button type="button" className="btn btn-small" disabled={c.busy} onClick={() => void syncNow(r.id)}>Sync now</button> : null}
+                        {lead && r.status !== 'disconnected' ? <button type="button" className="btn btn-small" disabled={c.busy || !!syncing} onClick={() => void syncNow(r.id)}>{syncing === r.id ? 'Syncing…' : 'Sync now'}</button> : null}
                         {canConnect && r.status !== 'disconnected' ? <button type="button" className="btn btn-small btn-quiet" onClick={() => setConfirmPurge(r.id)}>Disconnect</button> : null}
                       </div>
                     </td>
@@ -129,6 +148,8 @@ export function Repositories({ c }: { c: Ctx }) {
         {rows.filter((r) => r.repo.id === open).map(({ repo: r, sources }) => (
           <div key={r.id} className="stack" role="region" aria-label={`Sources for ${r.full_name}`}>
             <h4 style={{ margin: 0 }}>Sources for <span className="mono">{r.full_name}</span></h4>
+            <p className="muted small">Sync reads the default branch and up to four additional branches chosen in Releases. The candidate stays pinned until a lead changes it.</p>
+            {canConnect && r.status === 'active' ? <ProjectLinks c={c} repoId={r.id} installationId={r.installation_id} owner={r.full_name.split('/')[0] ?? ''} /> : null}
             {sources.length === 0 ? <p className="muted">Not read yet. {lead ? 'Press Sync now.' : 'A lead can press Sync now.'}</p> : (
               <TableWrap label={`Sources for ${r.full_name}`}>
                 <table>
@@ -168,6 +189,9 @@ export function Repositories({ c }: { c: Ctx }) {
 
 function ManifestImport({ c }: { c: Ctx }) {
   const [text, setText] = useState('');
+  const [target, setTarget] = useState('');
+  const repos = c.snap.repositories.filter(r => r.status === 'active' || r.status === 'paused');
+  const targetMissing = target !== '' && !repos.some(r => r.id === target);
   const [parsed, setParsed] = useState<{ ok: true; manifest: Manifest; warnings: number } | { ok: false; errors: string[] } | null>(null);
 
   function check() {
@@ -179,14 +203,61 @@ function ManifestImport({ c }: { c: Ctx }) {
       <summary><b>Add resources from a manifest</b></summary>
       <div className="stack">
         <p className="muted" style={{ margin: 0 }}>A <span className="mono">.relay.json</span> file lists what exists and what depends on what. Declared links count as confirmed. Anyone with a lead role can add one; nothing is read from GitHub for this.</p>
+        <Field label="Apply this manifest to">
+          <select value={target} onChange={e => setTarget(e.target.value)}>
+            <option value="">Shared workspace resources</option>
+            {repos.map(r => <option key={r.id} value={r.id}>{r.full_name}</option>)}
+          </select>
+        </Field>
+        <p className="small muted" role="status">{targetMissing ? 'Repository access changed. Choose another target.' : target
+          ? 'New GitHub changes in this repository will match the file paths in the manifest.'
+          : 'Everyone in this workspace can see shared resources. Choose a repository to match its GitHub changes automatically.'}</p>
         <Field label="Manifest (JSON)"><textarea value={text} onChange={(e) => { setText(e.target.value); setParsed(null); }} rows={8} spellCheck={false} /></Field>
         <div className="btn-row">
           <button type="button" className="btn btn-small" onClick={check} disabled={!text.trim()}>Check it</button>
-          {parsed?.ok ? <button type="button" className="btn btn-small btn-accent" disabled={c.busy} onClick={async () => { await c.act((d: { resources: number; dependencies: number }) => `Added ${d.resources} resources and ${d.dependencies} links.`, c.api.importManifest(c.snap.workspace.id, parsed.manifest), () => { setText(''); setParsed(null); }); }}>Add {parsed.manifest.resources.length} resources and {parsed.manifest.dependencies.length} links</button> : null}
+          {parsed?.ok ? <button type="button" className="btn btn-small btn-accent" disabled={c.busy || targetMissing} onClick={async () => { await c.act((d: { resources: number; dependencies: number }) => `Added ${d.resources} resources and ${d.dependencies} links.`, c.api.importManifest(c.snap.workspace.id, parsed.manifest, target || null), () => { setText(''); setParsed(null); }); }}>Add {parsed.manifest.resources.length} resources and {parsed.manifest.dependencies.length} links</button> : null}
         </div>
         {parsed && !parsed.ok ? <Notice tone="err" role="alert"><ul style={{ margin: 0, paddingLeft: '1.1rem' }}>{parsed.errors.map((e) => <li key={e}>{e}</li>)}</ul></Notice> : null}
         {parsed?.ok ? <Notice tone="ok" role="status">The manifest is valid{parsed.warnings ? ` (${parsed.warnings} warnings)` : ''}. Adding it creates new resources; adding the same manifest twice is refused.</Notice> : null}
       </div>
     </details>
+  );
+}
+
+
+function ProjectLinks({ c, repoId, installationId, owner }: { c: Ctx; repoId: string; installationId: string; owner: string }) {
+  const [links, setLinks] = useState<number[] | null>(null);
+  const [number, setNumber] = useState('');
+  const [failed, setFailed] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const workspace = c.snap.workspace.id;
+  useEffect(() => {
+    let active = true;
+    void c.api.linkedProjects(workspace, installationId).then(r => {
+      if (active) { setLinks(r.ok ? r.data : null); setFailed(!r.ok); }
+    });
+    return () => { active = false; };
+  }, [c.api, workspace, installationId, revision]);
+
+  const change = async (n: number, link: boolean) => {
+    const r = await c.act(link ? 'Project linked. Press Sync now to read it.' : 'Project unlinked. Existing activity stays in the workspace.',
+      c.api.setProjectLink(repoId, n, link));
+    if (r.ok) { setNumber(''); setRevision(v => v + 1); }
+  };
+  return (
+    <div className="stack">
+      <h4>GitHub Projects</h4>
+      <p className="small muted">Link up to three boards for the {owner} organisation on this installation. Each sync keeps only items for the connected repository. The GitHub App needs permission to read organisation projects.</p>
+      {failed ? <Notice tone="err" role="alert">Could not load linked projects.</Notice> : null}
+      {links?.map(n => <div key={n} className="row"><span>{owner} #{n}</span>
+        <button className="btn btn-small" type="button" disabled={c.busy} onClick={() => void change(n, false)}>Unlink project #{n}</button>
+      </div>)}
+      {links && links.length < 3 ? (
+        <form className="row" onSubmit={e => { e.preventDefault(); void change(Number(number), true); }}>
+          <Field label="Project number"><input type="number" min="1" max="2147483647" value={number} onChange={e => setNumber(e.target.value)} required /></Field>
+          <button type="submit" className="btn btn-small" disabled={c.busy || !number || links.includes(Number(number))}>Link project</button>
+        </form>
+      ) : null}
+    </div>
   );
 }

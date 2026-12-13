@@ -243,6 +243,7 @@ describe('live data access (real schema, emulated auth)', { skip }, () => {
       const s = await snap(bob, BOB);
       const t = s.tasks.find((x) => x.owner_user_id === BOB)!;
       await refused(bob.addComment(ids.ws, t.id, '   '), /write a comment/i);
+      await refused(bob.addComment(ids.ws, t.id, 'a'.repeat(501)), /500 characters/);
       await okOf(bob.addComment(ids.ws, t.id, 'Checked the column rename in staging.'));
       await refused(cara.addComment(ids.ws, t.id, 'viewer comment'), /role|not allowed|does not allow/i);
       const comments = await okOf(alice.loadComments([t.id]));

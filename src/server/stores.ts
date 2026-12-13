@@ -88,10 +88,12 @@ export function createWebhookStore(db: ServiceDb): WebhookStore {
 export function createRunnerStore(db: ServiceDb, scope?: { repositoryId: string; userId: string }): SyncRunnerStore {
   return {
     async claim(worker, leaseSeconds) {
-      const job = scope
-        ? await call<Row | null>(db, 'claim_repository_sync_job', { p_worker: worker, p_lease_seconds: leaseSeconds, p_repository: scope.repositoryId, p_user: scope.userId })
-        : await call<Row | null>(db, 'claim_sync_job', { p_worker: worker, p_lease_seconds: leaseSeconds });
-      if (!job || !job.id) return null;
+      // A composite RPC may be represented as a single row or a one-row result set.
+      const response = scope
+        ? await call<Row | Row[] | null>(db, 'claim_repository_sync_job', { p_worker: worker, p_lease_seconds: leaseSeconds, p_repository: scope.repositoryId, p_user: scope.userId })
+        : await call<Row | Row[] | null>(db, 'claim_sync_job', { p_worker: worker, p_lease_seconds: leaseSeconds });
+      const job = Array.isArray(response) ? response[0] : response;
+      if (!job?.id) return null;
       return { jobId: str(job.id), repositoryId: str(job.repository_id), kind: str(job.kind), attempts: Number(job.attempts ?? 1) } satisfies Claimed;
     },
     async target(repositoryId) {
@@ -100,7 +102,8 @@ export function createRunnerStore(db: ServiceDb, scope?: { repositoryId: string;
       const [owner = '', repo = ''] = str(t.full_name).split('/');
       const projects = Array.isArray(t.projects) ? (t.projects as Row[]).map((p) => ({ orgLogin: str(p.org_login), number: Number(p.number) })) : [];
       const info: TargetInfo = {
-        target: { owner, repo, repoId: Number(t.provider_repo_id), installationId: Number(t.installation_external_id), defaultBranch: typeof t.default_branch === 'string' ? t.default_branch : null, contentInspection: t.content_inspection === true, projects },
+        target: { owner, repo, repoId: Number(t.provider_repo_id), installationId: Number(t.installation_external_id), defaultBranch: typeof t.default_branch === 'string' ? t.default_branch : null, contentInspection: t.content_inspection === true, projects,
+          branches: Array.isArray(t.branches) ? t.branches.map(str) : [] },
         workspaceId: str(t.workspace_id), repositoryStatus: str(t.status) as RepoStatus, installationStatus: str(t.installation_status) as TargetInfo['installationStatus'],
       };
       return info;

@@ -62,6 +62,48 @@ test('workspace entry requests one bounded catch-up for a stale repository', asy
   await page.getByRole('button', { name: 'Refresh' }).click();
   await expect(page.getByTestId('freshness')).toBeVisible();
   await open(page, 'Repositories');
-  await expect(page.getByText('parcelroom/catch-up', { exact: true })).toBeVisible();
+  await expect(page.getByRole('rowheader', { name: 'parcelroom/catch-up' })).toBeVisible();
   expect(calls).toBe(1);
+  await page.getByRole("button", { name: "Sync now" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Sync queued." })).toBeVisible();
+  expect(calls).toBe(2);
+});
+
+test('approve a replacement plan after a second change without losing the first plan history', async ({ page, request }) => {
+  await signUp(page, uniqueEmail('replace'));
+  const ws = await createWorkspace(page, 'Plan review', 'Alice');
+  await importManifest(page, MANIFEST);
+  await open(page, 'Releases');
+  await page.getByLabel('New release').fill('New orders API');
+  await page.getByRole('button', { name: 'Create release' }).click();
+  await expect(announced(page)).toContainText('Release created.');
+  for (const change of ['First migration', 'Adjust column type']) {
+    await recordChange(page, change, ['Orders migration']);
+    await open(page, 'Recovery');
+    await page.getByRole('radio', { name: /^Map it back/ }).check();
+    await page.getByRole('button', { name: 'Propose this plan' }).click();
+    await expect(page.getByTestId('proposed-plan')).toBeVisible();
+    await page.getByRole('button', { name: 'Approve this plan' }).click();
+    await expect(announced(page)).toContainText('Plan approved with');
+    await expect(page.getByTestId('approved-plan')).toBeVisible();
+    await expect(page.getByTestId('proposed-plan')).toHaveCount(0);
+  }
+  const plans = await seed(request, 'select status from public.recovery_plans where workspace_id = $1 order by created_at', [ws]);
+  expect(plans.map(p => p.status)).toEqual(['superseded', 'approved']);
+});
+
+test('an owner links and unlinks an organisation board under the connected repository', async ({ page, request }) => {
+  const email = uniqueEmail('project');
+  await signUp(page, email);
+  const ws = await createWorkspace(page, 'Board settings', 'Alice');
+  await seedRepository(request, ws, await userId(request, email), 'parcelroom/site', { providerId: 9003, installation: 4244 });
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  await open(page, 'Repositories');
+  await page.getByRole('button', { name: /^Sources \(/ }).click();
+  await page.getByLabel('Project number').fill('12');
+  await page.getByRole('button', { name: 'Link project', exact: true }).click();
+  await expect(page.getByText('parcelroom #12', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Unlink project #12' }).click();
+  await expect(announced(page)).toContainText('Project unlinked');
+  await expect(page.getByText('parcelroom #12', { exact: true })).toHaveCount(0);
 });

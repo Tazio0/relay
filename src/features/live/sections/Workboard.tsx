@@ -40,7 +40,7 @@ function Comments({ c, task }: { c: Ctx; task: TaskRow }) {
           await c.act('Comment added.', c.api.addComment(c.snap.workspace.id, task.id, body), () => c.setDraft(key, ''));
         }}>
           <label htmlFor={`cm-${task.id}`} className="small">Add a comment</label><br />
-          <textarea id={`cm-${task.id}`} rows={2} maxLength={2000} value={draft} onChange={(e) => c.setDraft(key, e.target.value)} style={{ width: '100%' }} />
+          <textarea id={`cm-${task.id}`} rows={2} maxLength={500} value={draft} onChange={(e) => c.setDraft(key, e.target.value)} style={{ width: '100%' }} />
           <div className="btn-row"><button type="submit" className="btn btn-small" disabled={c.busy || !draft.trim()}>Post comment</button></div>
         </form>
       ) : <p className="muted small">Viewers can read comments but not write them.</p>}
@@ -56,24 +56,27 @@ export function WorkboardSection({ c }: { c: Ctx }) {
   const planRelease = useMemo(() => new Map(snap.plans.map((p) => [p.id, snap.releases.find((r) => r.id === p.release_id)?.name ?? 'a release'])), [snap.plans, snap.releases]);
   const resourceLabel = (id: string | null) => (id ? snap.resources.find((r) => r.id === id)?.label ?? 'a resource you cannot see' : null);
 
+  const visible = useMemo(() => {
+    const approved = new Set(snap.plans.filter(p => p.status === 'approved').map(p => p.id));
+    return snap.tasks.filter(t => approved.has(t.plan_id));
+  }, [snap.plans, snap.tasks]);
   const tasks = useMemo(() => {
-    const visible = snap.tasks.filter((t) => snap.plans.find((p) => p.id === t.plan_id)?.status === 'approved');
     return visible.filter((t) => {
       if (filter === 'mine') return t.owner_user_id === snap.meId;
       if (filter === 'blocked') return t.status !== 'done' && t.status !== 'cancelled' && blockedBy(t, snap.tasks).length > 0;
       if (filter === 'help') return t.help_requested && t.status !== 'done' && t.status !== 'cancelled';
       return true;
     }).sort((a, b) => (a.plan_id === b.plan_id ? (a.key < b.key ? -1 : 1) : a.plan_id < b.plan_id ? -1 : 1));
-  }, [snap.tasks, snap.plans, snap.meId, filter]);
+  }, [visible, snap.tasks, snap.meId, filter]);
   const counts = { todo: 0, doing: 0, done: 0 };
-  for (const t of snap.tasks) if (t.status === 'todo' || t.status === 'doing' || t.status === 'done') counts[t.status] += 1;
+  for (const t of visible) if (t.status === 'todo' || t.status === 'doing' || t.status === 'done') counts[t.status] += 1;
 
   const mutate = (t: TaskRow, patch: Parameters<Ctx['api']['updateTask']>[2], text: string) => c.act(text, c.api.updateTask(t.id, t.version, patch));
 
   return (
     <div className="stack">
       <h2 id="section-heading" tabIndex={-1}>Workboard</h2>
-      {snap.tasks.length === 0 ? (
+      {visible.length === 0 ? (
         <p className="notice" role="status">No work yet. Tasks appear here when a lead approves a recovery plan.</p>
       ) : (
         <>

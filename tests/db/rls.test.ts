@@ -328,7 +328,8 @@ describe('workspace database (PostgreSQL, emulated auth)', { skip }, () => {
     });
 
     it('lets a contributor move only their own task, never reassign it, and stamps completion', async () => {
-      const t = (await admin(`insert into public.recovery_plans (workspace_id, release_id, strategy_id, analysis_key, status) values ($1, $2, 'mapping', 'k3', 'approved') returning id`, [w.ws, w.rel]))[0].id;
+      const taskRelease = (await admin(`insert into public.releases (workspace_id, name) values ($1, 'Task permissions') returning id`, [w.ws]))[0].id;
+      const t = (await admin(`insert into public.recovery_plans (workspace_id, release_id, strategy_id, analysis_key, status) values ($1, $2, 'mapping', 'k3', 'approved') returning id`, [w.ws, taskRelease]))[0].id;
       const mine = (await admin(`insert into public.plan_tasks (workspace_id, plan_id, key, title, owner_user_id) values ($1, $2, 'a', 'Mine', $3) returning id`, [w.ws, t, CONTRIB]))[0].id;
       const notMine = (await admin(`insert into public.plan_tasks (workspace_id, plan_id, key, title, owner_user_id) values ($1, $2, 'b', 'Not mine', $3) returning id`, [w.ws, t, LEAD]))[0].id;
       assert.equal((await db.as(U(CONTRIB), (q) => q(`update public.plan_tasks set status = 'done', version = 1 where id = $1`, [notMine]))).rowCount, 0);
@@ -494,7 +495,7 @@ describe('workspace database (PostgreSQL, emulated auth)', { skip }, () => {
       const t = (await one(SERVICE, `select public.sync_target($1) as t`, [g.repo])).t;
       assert.deepEqual({ ...t, workspace_id: undefined, repository_id: undefined }, {
         provider_repo_id: 77, full_name: 'acme/api', default_branch: 'main', content_inspection: false, status: 'active', installation_external_id: 2002,
-        installation_status: 'active', projects: [], workspace_id: undefined, repository_id: undefined });
+        installation_status: 'active', branches: [], projects: [], workspace_id: undefined, repository_id: undefined });
       assert.equal(await count(U(LEAD), 'resources', `repository_id = '${g.repo}'`), 0, 'a lead the provider has not confirmed sees none of it');
     });
   });

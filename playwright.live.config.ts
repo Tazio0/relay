@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 // The emulated-backend run: the production screens in e2e-live/ against tests/fakes/bridge.ts, which runs the
 // real migrations in PostgreSQL. Build first with `npm run build:e2e-live`. It is NOT a test of the deployed
-// Amplify backend or SDK; tests/dataapi covers that when credentials exist.
+// Amplify backend or SDK; a separate preview check is needed.
 const app = Number(process.env.E2E_LIVE_PORT ?? 3198);
 const bridge = Number(process.env.BRIDGE_PORT ?? 3299);
 const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH || undefined;
@@ -16,6 +16,7 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   reporter: process.env.CI ? [['github'], ['list']] : [['list']],
   use: {
+    actionTimeout: 15_000,
     baseURL: `http://127.0.0.1:${app}`,
     trace: 'retain-on-failure',
     launchOptions: { ...(executablePath ? { executablePath } : {}), args: ['--no-sandbox'] },
@@ -34,7 +35,7 @@ export default defineConfig({
       env: { BRIDGE_PORT: String(bridge), BRIDGE_ALLOW_ORIGIN: `http://127.0.0.1:${app}` },
     },
     {
-      command: `node node_modules/next/dist/bin/next start -p ${app}`,
+      command: `node node_modules/next/dist/bin/next start -H 127.0.0.1 -p ${app}`,
       url: `http://127.0.0.1:${app}/api/health`,
       reuseExistingServer: false,
       timeout: 60_000,

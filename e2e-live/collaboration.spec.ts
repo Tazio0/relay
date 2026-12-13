@@ -51,3 +51,62 @@ test('two collaborators share task progress without losing an unfinished comment
     await context.close();
   }
 });
+
+test('a stale edit loses, viewer access is read-only and removal clears the workspace', async ({ browser, page, request }) => {
+  const email = uniqueEmail('lead');
+  await signUp(page, email);
+  const ws = await createWorkspace(page, 'Release checks', 'Alice');
+  const alice = await userId(request, email);
+  const release = (await seed(request, "insert into public.releases(workspace_id,name) values ($1,'Team release') returning id", [ws]))[0]!.id;
+  const plan = (await seed(request, "insert into public.recovery_plans(workspace_id,release_id,strategy_id,analysis_key,status,approved_by,approved_at) values ($1,$2,'verify','fixture','approved',$3,now()) returning id", [ws, release, alice]))[0]!.id;
+  await open(page, 'Members');
+  await page.getByRole('button', { name: 'Create link', exact: true }).click();
+  const link = await page.getByLabel('Join link', { exact: true }).inputValue();
+  const context = await browser.newContext();
+  try {
+    const member = await context.newPage();
+    const memberEmail = uniqueEmail('second');
+    await signUp(member, memberEmail);
+    const bob = await userId(request, memberEmail);
+    await seed(request, "insert into public.plan_tasks(workspace_id,plan_id,key,title,owner_user_id) values ($1,$2,'shared','Verify totals',$3)", [ws, plan, bob]);
+    await member.goto(link);
+    await member.getByLabel('What should your team call you?').fill('Bob');
+    await member.getByRole('button', { name: 'Join workspace' }).click();
+    await expect(member.getByTestId('freshness')).toBeVisible();
+    await page.getByRole('button', { name: 'Refresh' }).click();
+    await expect(page.getByRole('row', { name: /Bob/ })).toBeVisible();
+    for (const p of [page, member]) await open(p, 'Workboard');
+    const task = member.locator('[data-task="shared"]');
+    await task.getByRole('button', { name: 'Comments', exact: true }).click();
+    await task.getByLabel('Add a comment').fill('Unsent comment');
+    await page.locator('[data-task="shared"]').getByRole('button', { name: 'Start', exact: true }).click();
+    await expect(page.locator('[data-task="shared"]')).toHaveAttribute('data-status', 'doing');
+    await task.getByRole('button', { name: 'Mark done' }).click();
+    await expect(member.getByText(/Someone changed this while you were looking/)).toBeVisible();
+    await expect(task).toHaveAttribute('data-status', 'doing');
+    await expect(task.getByLabel('Add a comment')).toHaveValue('Unsent comment');
+    await open(page, 'Members');
+    const bobRow = page.getByRole('row', { name: /Bob/ });
+    await bobRow.getByRole('button', { name: 'Change access' }).click();
+    const editor = page.getByRole('group', { name: 'Change access for Bob' });
+    await editor.getByRole('combobox', { name: 'Role', exact: true }).selectOption('viewer');
+    await editor.getByRole('button', { name: 'Save access' }).click();
+    await expect(bobRow).toContainText('viewer');
+    const refresh = member.getByRole('button', { name: 'Refresh', exact: true });
+    await refresh.click();
+    await expect(member.getByText(/Bob, viewer/)).toBeVisible();
+    await expect(task.getByRole('button', { name: 'Mark done' })).toHaveCount(0);
+    await expect(task.getByLabel('Add a comment')).toHaveCount(0);
+    await expect(task).toContainText('Viewers can read comments');
+    await bobRow.getByRole('button', { name: 'Change access' }).click();
+    await editor.getByRole('button', { name: 'Remove from workspace' }).click();
+    await editor.getByRole('button', { name: 'Remove', exact: true }).click();
+    await expect(bobRow).toHaveCount(0);
+    await refresh.click();
+    await expect(member.getByRole('heading', { name: 'You are no longer in this workspace' })).toBeVisible();
+    await expect(member.getByText('Verify totals')).toHaveCount(0);
+    await expect(member.getByTestId('freshness')).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});

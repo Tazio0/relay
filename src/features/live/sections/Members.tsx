@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ROLES, type MemberRow, type Role } from '../../../live/types.ts';
 import { Notice, TableWrap } from '../../ui/primitives.tsx';
 import { copyText, Field, when, type Ctx } from '../common.tsx';
@@ -49,7 +49,7 @@ export function MembersSection({ c }: { c: Ctx }) {
             </tbody>
           </table>
         </TableWrap>
-        {editing ? <Editor c={c} member={snap.members.find((m) => m.user_id === editing)} onDone={() => setEditing(null)} /> : null}
+        {editing ? <Editor key={editing} c={c} member={snap.members.find((m) => m.user_id === editing)} onDone={() => setEditing(null)} /> : null}
         <details style={{ marginTop: '0.75rem' }}>
           <summary>What each role can do</summary>
           <ul className="tight">{ROLES.map((r) => <li key={r}><b>{r}</b>: {ROLE_HELP[r]}</li>)}</ul>
@@ -111,26 +111,39 @@ function Editor({ c, member, onDone }: { c: Ctx; member: MemberRow | undefined; 
   const [role, setRole] = useState<Role>(member?.role ?? 'viewer');
   const [scopeAll, setScopeAll] = useState(member?.scope_all ?? false);
   const [canConnect, setCanConnect] = useState(member?.can_connect_repos ?? false);
-  const [granted, setGranted] = useState<string[]>([]);
+  const [original] = useState(member);
+  const [granted, setGranted] = useState<string[] | null>(null);
+  const [error, setError] = useState('');
+  const api = c.api;
+  const workspaceId = snap.workspace.id;
+  useEffect(() => {
+    if (!original) return;
+    let active = true;
+    void api.getMemberScope(workspaceId, original.user_id).then(r => {
+      if (!active) return;
+      if (r.ok) setGranted(r.data);
+      else setError(r.error.message);
+    });
+    return () => { active = false; };
+  }, [api, original, workspaceId]);
   const [confirmRemove, setConfirmRemove] = useState(false);
-  if (!member) return null;
+  if (!member || !original) return null;
   const self = member.user_id === snap.meId;
   const repos = snap.repositories.filter((r) => r.status !== 'disconnected');
   const effectiveScopeAll = role === 'owner' ? true : scopeAll;
 
   async function save() {
-    const a = await c.act('Access saved.', c.api.setMemberAccess(snap.workspace.id, member!.user_id, role, role === 'lead' ? canConnect : role === 'owner', effectiveScopeAll));
-    if (!a.ok) return;
-    if (!effectiveScopeAll) {
-      const s = await c.act('Repository scope saved.', c.api.setMemberScope(snap.workspace.id, member!.user_id, granted));
-      if (!s.ok) return;
-    }
+    if (!original || !granted) return;
+    const saved = await c.act('Access saved.', api.saveMemberAccess(workspaceId, original, role, role === 'lead' ? canConnect : role === 'owner', effectiveScopeAll, granted));
+    if (!saved.ok) return;
     onDone();
   }
 
   return (
     <div className="card stack" role="group" aria-label={`Change access for ${member.display_name}`} style={{ marginTop: '0.75rem' }}>
       <b>{member.display_name}</b>
+      {error && <p role="alert">{error}</p>}
+      {member.version !== original.version && <p role="status">Access changed. Close and reopen this editor to see the latest settings.</p>}
       <div className="row" style={{ alignItems: 'end', flexWrap: 'wrap' }}>
         <Field label="Role"><select value={role} disabled={self} onChange={(e) => setRole(e.target.value as Role)}>{ROLES.map((r) => <option key={r} value={r}>{r}</option>)}</select></Field>
         {self ? <span className="muted small">Nobody changes their own role.</span> : null}
@@ -139,13 +152,16 @@ function Editor({ c, member, onDone }: { c: Ctx; member: MemberRow | undefined; 
       {role !== 'owner' ? <label className="check"><input type="checkbox" checked={scopeAll} onChange={(e) => setScopeAll(e.target.checked)} /> <span>May see every repository in this workspace</span></label> : null}
       {role !== 'owner' && !scopeAll ? (
         <Field label="Repositories they may see" hint="(replaces their current grants)">
-          <select multiple size={Math.min(6, Math.max(2, repos.length))} value={granted} onChange={(e) => setGranted([...e.target.selectedOptions].map((o) => o.value))}>
+          <select multiple size={Math.min(6, Math.max(2, repos.length))} disabled={!granted} value={granted ?? []} onChange={(e) => setGranted([
+              ...(granted ?? []).filter(id => !repos.some(r => r.id === id)),
+              ...[...e.target.selectedOptions].map(o => o.value),
+            ])}>
             {repos.map((r) => <option key={r.id} value={r.id}>{r.full_name}</option>)}
           </select>
         </Field>
       ) : null}
       <div className="btn-row">
-        <button type="button" className="btn btn-primary" disabled={c.busy} onClick={() => void save()}>Save access</button>
+        <button type="button" className="btn btn-primary" disabled={c.busy || !granted || member.version !== original.version} onClick={() => void save()}>Save access</button>
         {!self ? <button type="button" className="btn btn-quiet" onClick={() => setConfirmRemove(true)}>Remove from workspace</button> : null}
         <button type="button" className="btn btn-quiet" onClick={onDone}>Cancel</button>
       </div>

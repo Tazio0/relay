@@ -20,7 +20,9 @@
     "test:github": "node --test \"tests/github/*.test.ts\"",
     "test:server": "node --test \"tests/server/*.test.ts\"",
     "build:e2e-live": "node scripts/build-e2e-live.mjs",
-    "test:e2e-live": "playwright test --config playwright.live.config.ts"
+    "test:e2e-live": "playwright test --config playwright.live.config.ts",
+    "demo:check": "node scripts/demo.mjs",
+    "backend:check": "node scripts/check-backend.mjs"
   },
   "engines": {
     "node": ">=22.18.0"

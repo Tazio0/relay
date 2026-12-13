@@ -221,17 +221,23 @@ test('there is no way to reach Ready without current evidence for every gate (ex
   }
 });
 
-test('a recorded change requires fresh proof, even with all revision gates current', () => {
+test('a recorded change makes old passes stale on the same revision', () => {
   const before = '2026-12-12T10:00:00Z';
   const change = '2026-12-12T11:00:00Z';
   const after = '2026-12-12T12:00:00Z';
   const old = [ev('a', 'success', { startedAt: before }), ev('b', 'success', { startedAt: before })];
   const stale = evaluateReadiness(base({ evidence: old, evidenceAfter: change }));
   assert.equal(stale.status, 'needs-verification');
-  assert.equal(stale.counts.gatesCurrent, 2);
+  assert.equal(stale.counts.gatesCurrent, 0);
+  assert.deepEqual(stale.gates.map(g => g.state), ['stale', 'stale']);
+  assert.equal(stale.counts.evidenceIgnored, 2);
   assert.ok(stale.reasons.some((r) => r.code === 'change-unverified'));
   const one = [...old, ev('a', 'success', { startedAt: after })];
-  assert.equal(evaluateReadiness(base({ evidence: one, evidenceAfter: change })).status, 'needs-verification');
+  const partial = evaluateReadiness(base({ evidence: one, evidenceAfter: change }));
+  assert.equal(partial.status, 'needs-verification');
+  assert.equal(partial.counts.gatesCurrent, 1);
+  assert.equal(evaluateReadiness(base({ evidence: one, evidenceAfter: 'invalid' })).counts.gatesCurrent, 0);
+  assert.equal(evaluateReadiness(base({ evidence: [ev('a', 'failure', { startedAt: before })], evidenceAfter: change })).status, 'blocked');
   const fresh = [...one, ev('b', 'success', { startedAt: after })];
   assert.equal(evaluateReadiness(base({ evidence: fresh, evidenceAfter: change })).status, 'ready');
   assert.equal(evaluateReadiness(base({ evidence: fresh, incompleteInputs: true })).status, 'needs-verification');

@@ -138,8 +138,13 @@ describe('release change coverage', () => {
     const older = change('old', 30, ['a']);
     const check = { ...change('check', 0, []), kind: 'check' };
     const s = snapshot({ releaseRepos, changes: [older, check] });
-    assert.equal(openChangeRows(s, NOW).length, 1);
+    assert.deepEqual(openChangeRows(s, NOW), []);
     assert.equal(latestRelevantChange(s, 'rel'), older.occurred_at);
+  });
+  it('keeps a real change in the Impact window through a burst of CI activity', () => {
+    const push = { ...change('push', 1, ['a']), kind: 'ref-update' };
+    const checks = Array.from({ length: 60 }, (_, i) => ({ ...change(String(i), 0, []), kind: 'check' }));
+    assert.deepEqual(openChangeRows({ changes: [...checks, push] }, NOW), [push]);
   });
   it('includes upstream dependencies and shared manual changes, but excludes unrelated mapped repositories', () => {
     const s = snapshot({ releaseRepos });

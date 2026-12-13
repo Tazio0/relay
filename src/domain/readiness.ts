@@ -75,6 +75,7 @@ export function compareAttempts(a: Evidence, b: Evidence): number {
 }
 
 function whyNotCounted(e: Evidence, policy: Policy, candidate: Candidate): { reason: StaleReason; detail: string } | null {
+  if (e.candidateChanged) return { reason: 'other-candidate', detail: 'the release candidate changed after this decision' };
   if (e.policyVersion !== policy.version) {
     return { reason: 'other-policy', detail: `recorded under policy v${e.policyVersion}; current policy is v${policy.version}` };
   }
@@ -97,7 +98,7 @@ function describeOutcome(outcome: Outcome): string {
  * revision and policy version counts, and the latest attempt decides. A human sign-off
  * counts only while the checks it reviewed are still the current ones.
  */
-export function evaluateGates(policy: Policy, candidate: Candidate, evidence: readonly Evidence[], nameOf: (personId: string) => string = (id) => id): GateState[] {
+export function evaluateGates(policy: Policy, candidate: Candidate, evidence: readonly Evidence[], nameOf: (personId: string) => string = (id) => id, evidenceAfter?: string): GateState[] {
   const ordered = orderGates(policy.gates);
   if (!ordered.ok) throw new Error(`Policy gates contain a cycle: ${ordered.cycle.join(' → ')}`);
   const states = new Map<string, GateState>();
@@ -145,6 +146,18 @@ export function evaluateGates(policy: Policy, candidate: Candidate, evidence: re
     }
     if (latest.outcome !== 'success') {
       states.set(gate.id, { ...common, state: 'not-satisfied', reason: `Latest attempt ${describeOutcome(latest.outcome)}, which does not satisfy the gate.` });
+      continue;
+    }
+
+    // A pass that predates a relevant change is history, even on the same commit.
+    // Mark it here so progress, dependent gates and sign-off controls all agree.
+    if (evidenceAfter !== undefined && !(Date.parse(latest.startedAt) > Date.parse(evidenceAfter))) {
+      const detail = 'it did not start after the latest relevant change';
+      states.set(gate.id, {
+        ...common, state: 'stale',
+        reason: gate.kind === 'manual' ? 'Sign off again after the recorded change.' : 'Run this check again after the recorded change.',
+        ignored: [...ignored, { evidenceId: latest.id, reason: 'before-change', detail }],
+      });
       continue;
     }
 
@@ -250,7 +263,7 @@ export function evaluateReadiness(input: ReadinessInput): Readiness {
     return { status: 'unconfigured', headline: 'Unconfigured: no release candidate', reasons, counts: empty([]), gates: [] };
   }
 
-  const gates = evaluateGates(input.policy, input.candidate, input.evidence, input.nameOf);
+  const gates = evaluateGates(input.policy, input.candidate, input.evidence, input.nameOf, input.evidenceAfter);
   const counts = empty(gates);
   const candidateLabel = input.candidate.revisions.map((r) => r.revision).join(', ');
 
@@ -271,17 +284,13 @@ export function evaluateReadiness(input: ReadinessInput): Readiness {
   if (input.analysis && !input.analysis.complete) {
     reasons.push({ code: 'analysis-incomplete', severity: 'warning', text: 'Impact analysis did not finish, so some dependents are unknown rather than unaffected.' });
   }
-  const proofById = new Map(input.evidence.map((e) => [e.id, e]));
-  const uncoveredChange = input.evidenceAfter !== undefined && gates.some((g) => {
-    const proof = g.evidenceId ? proofById.get(g.evidenceId) : undefined;
-    return g.state === 'current' && (!proof || epoch(proof.startedAt) <= epoch(input.evidenceAfter!));
-  });
+  const uncoveredChange = gates.some((g) => g.ignored.some((item) => item.reason === 'before-change'));
   if (uncoveredChange) {
-    reasons.push({ code: 'change-unverified', severity: 'warning', text: 'A relevant recorded change is newer than at least one required check or sign-off. Obtain fresh evidence before relying on this release.' });
+    reasons.push({ code: 'change-unverified', severity: 'warning', text: 'At least one check or sign-off needs fresh evidence after the recorded change.' });
   }
   const uncoveredCount = input.uncoveredChangeCount ?? 0;
   if (uncoveredCount > 0) {
-    reasons.push({ code: 'change-coverage-open', severity: 'warning', text: `${plural(uncoveredCount, 'recorded change')} need a current recovery plan or a lead review.` });
+    reasons.push({ code: 'change-coverage-open', severity: 'warning', text: `${plural(uncoveredCount, 'recorded change')} ${uncoveredCount === 1 ? 'needs' : 'need'} a current recovery plan or a lead review.` });
   }
   if (input.incompleteInputs) {
     reasons.push({ code: 'inputs-incomplete', severity: 'warning', text: 'Some release inputs are missing or the loaded data is incomplete. Relay cannot establish readiness.' });
@@ -303,15 +312,13 @@ export function evaluateReadiness(input: ReadinessInput): Readiness {
     headline = `Incomplete: ${openWork.length ? plural(openWork.length, 'planned task') : plural(input.openPlanTasks ?? 0, 'recovery task')} still open`;
   } else if (counts.gatesCurrent < counts.gatesTotal || (input.analysis && !input.analysis.complete) || input.planStale || uncoveredChange || uncoveredCount > 0 || input.incompleteInputs) {
     status = 'needs-verification';
-    headline =
+    headline = uncoveredChange ? 'Needs verification: a recorded change needs fresh evidence' :
       counts.gatesCurrent === counts.gatesTotal
         ? input.analysis && !input.analysis.complete
           ? 'Needs verification: impact analysis is incomplete'
           : input.incompleteInputs
             ? 'Needs verification: release inputs are incomplete'
-            : uncoveredChange
-              ? 'Needs verification: a recorded change needs fresh evidence'
-              : uncoveredCount > 0 ? 'Needs verification: recorded change coverage is open' : 'Needs verification: the recovery plan needs review'
+            : uncoveredCount > 0 ? 'Needs verification: recorded change coverage is open' : 'Needs verification: the recovery plan needs review'
         : `Needs verification: ${counts.gatesCurrent} of ${counts.gatesTotal} required checks are current for ${candidateLabel}`;
   } else {
     status = 'ready';

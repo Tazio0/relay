@@ -229,7 +229,7 @@ function Candidate({ c, rm, lead }: { c: Ctx; rm: Extract<ReturnType<typeof rele
   const [ref, setRef] = useState('');
   const [sha, setSha] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
-  const latest = repo ? [...snap.changes].filter((x) => x.repository_id === repo.id && x.head_sha).sort((a, b) => (a.occurred_at < b.occurred_at ? 1 : -1))[0]?.head_sha ?? null : null;
+  const latest = repo ? [...snap.changes].filter((x) => x.repository_id === repo.id && x.kind === 'ref-update' && x.head_sha && x.fact_key === `push:${repo.provider_repo_id}:refs/heads/${ref.trim() || repo.default_branch || 'main'}:${x.head_sha}`).sort((a, b) => (a.occurred_at < b.occurred_at ? 1 : -1))[0]?.head_sha ?? null : null;
 
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -250,7 +250,7 @@ function Candidate({ c, rm, lead }: { c: Ctx; rm: Extract<ReturnType<typeof rele
         repos.length === 0 ? <p className="muted small" style={{ margin: 0 }}>Connect a repository first (Repositories screen).</p> : (
           <form className="stack" onSubmit={save}>
             <div className="row" style={{ alignItems: 'end', flexWrap: 'wrap' }}>
-              <Field label="Repository"><select value={repo?.id ?? ''} onChange={(e) => { setRepoId(e.target.value); setRef(''); }}>{repos.map((r) => <option key={r.id} value={r.id}>{r.full_name}</option>)}</select></Field>
+              <Field label="Repository"><select value={repo?.id ?? ''} onChange={(e) => { setRepoId(e.target.value); setRef(''); setSha(''); }}>{repos.map((r) => <option key={r.id} value={r.id}>{r.full_name}</option>)}</select></Field>
               <Field label="Branch or tag"><input type="text" value={ref} placeholder={repo?.default_branch ?? 'main'} onChange={(e) => setRef(e.target.value)} /></Field>
               <Field label="Commit id" hint="the exact revision you intend to ship"><input type="text" className="mono" value={sha} onChange={(e) => setSha(e.target.value)} spellCheck={false} autoComplete="off" style={{ minWidth: '20rem' }} /></Field>
             </div>
@@ -283,7 +283,7 @@ function ManualControls({ c, rm, gateId, gateName, enabled, basedOn }: { c: Ctx;
     if (!ref.trim()) return setProblem('Give this result a reference, such as a ticket or test-run id.');
     if (url.trim() && !/^https:\/\//.test(url.trim())) return setProblem('A link must start with https://.');
     setProblem(null);
-    await c.act('Result recorded.', c.api.recordEvidence(snap.workspace.id, { releaseId: rel.id, gateId, repositoryId: repoId, revision: tuple.revision, policyVersion: rel.policy_version, runId: ref.trim().slice(0, 120), outcome, sourceUrl: url.trim() || null }, snap.meId), () => { setRef(''); setUrl(''); });
+    await c.act('Result recorded.', c.api.recordEvidence(snap.workspace.id, { candidateVersion: rel.candidate_version ?? undefined, releaseId: rel.id, gateId, repositoryId: repoId, revision: tuple.revision, policyVersion: rel.policy_version, runId: ref.trim(), outcome, sourceUrl: url.trim() || null }, snap.meId), () => { setRef(''); setUrl(''); });
   }
 
   return (
@@ -292,8 +292,8 @@ function ManualControls({ c, rm, gateId, gateName, enabled, basedOn }: { c: Ctx;
         <Field label="Revision this applies to"><select value={pick} onChange={(e) => setPick(Number(e.target.value))}>{candidate.revisions.map((x, i) => <option key={i} value={i}>{x.repo}@{x.ref} {short(x.revision)}</option>)}</select></Field>
       ) : null}
       <div className="btn-row">
-        <button type="button" className="btn btn-small btn-primary" disabled={c.busy || !enabled} aria-describedby={enabled ? undefined : `${gateId}-why`} onClick={() => void c.act('Signed off.', c.api.signOff(snap.workspace.id, { releaseId: rel.id, gateId, revision: tuple.revision, policyVersion: rel.policy_version, decision: 'approve', basedOn }, snap.meId))}>Sign off as {memberName(snap, snap.meId)}</button>
-        <button type="button" className="btn btn-small btn-quiet" disabled={c.busy || !enabled} onClick={() => void c.act('Declined.', c.api.signOff(snap.workspace.id, { releaseId: rel.id, gateId, revision: tuple.revision, policyVersion: rel.policy_version, decision: 'decline', basedOn }, snap.meId))}>Decline</button>
+        <button type="button" className="btn btn-small btn-primary" disabled={c.busy || !enabled} aria-describedby={enabled ? undefined : `${gateId}-why`} onClick={() => void c.act('Signed off.', c.api.signOff(snap.workspace.id, { candidateVersion: rel.candidate_version ?? undefined, releaseId: rel.id, gateId, revision: tuple.revision, policyVersion: rel.policy_version, decision: 'approve', basedOn }, snap.meId))}>Sign off as {memberName(snap, snap.meId)}</button>
+        <button type="button" className="btn btn-small btn-quiet" disabled={c.busy || !enabled} onClick={() => void c.act('Declined.', c.api.signOff(snap.workspace.id, { candidateVersion: rel.candidate_version ?? undefined, releaseId: rel.id, gateId, revision: tuple.revision, policyVersion: rel.policy_version, decision: 'decline', basedOn }, snap.meId))}>Decline</button>
         {!enabled ? <span id={`${gateId}-why`} className="small muted">Available once the checks it depends on pass on this revision.</span> : null}
       </div>
       <details>
@@ -301,7 +301,7 @@ function ManualControls({ c, rm, gateId, gateName, enabled, basedOn }: { c: Ctx;
         <form className="stack" onSubmit={record}>
           <div className="row" style={{ alignItems: 'end', flexWrap: 'wrap' }}>
             <Field label="Result"><select value={outcome} onChange={(e) => setOutcome(e.target.value as 'success' | 'failure')}><option value="success">Passed</option><option value="failure">Failed</option></select></Field>
-            <Field label="Reference" hint="ticket or run id"><input type="text" maxLength={120} value={ref} onChange={(e) => setRef(e.target.value)} /></Field>
+            <Field label="Reference" hint="ticket or run id"><input type="text" maxLength={100} value={ref} onChange={(e) => setRef(e.target.value)} /></Field>
             <Field label="Link" hint="(optional, https)"><input type="url" value={url} onChange={(e) => setUrl(e.target.value)} /></Field>
             <button type="submit" className="btn btn-small" disabled={c.busy}>Record result</button>
           </div>

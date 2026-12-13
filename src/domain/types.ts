@@ -117,6 +117,7 @@ export type Policy = {
 export type Outcome = 'success' | 'failure' | 'pending' | 'cancelled' | 'skipped' | 'unknown';
 
 export type Evidence = {
+  candidateChanged?: boolean;
   id: string;
   check: string;
   gateId?: string; // persistence-backed evidence belongs to exactly one gate
@@ -141,7 +142,7 @@ export type Evidence = {
 
 export type GateStateKind = 'current' | 'failed' | 'pending' | 'missing' | 'stale' | 'waiting' | 'not-satisfied';
 
-export type StaleReason = 'other-revision' | 'other-ref' | 'other-repo' | 'other-policy' | 'superseded' | 'prerequisite-changed';
+export type StaleReason = 'other-revision' | 'other-ref' | 'other-repo' | 'other-policy' | 'superseded' | 'prerequisite-changed' | 'before-change' | 'other-candidate';
 
 export type GateState = {
   gateId: string;

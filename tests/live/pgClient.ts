@@ -57,7 +57,8 @@ export function pgDataClient(db: Db, who: Who): DataClient & { calls: string[] }
       calls.push(`${op.kind} ${op.table}`);
       const r = await run(sql, params);
       if (r.error) return r;
-      return { data: op.kind === 'select' || returning ? (r.data as { rows: Row[] }).rows : null, error: null };
+      // Match the transport: timestamps arrive as ISO strings, not Date objects.
+      return { data: op.kind === 'select' || returning ? JSON.parse(JSON.stringify((r.data as { rows: Row[] }).rows)) : null, error: null };
     };
 
     // Filters are applied in the order called, as in PostgREST. `where` is built lazily, so values are bound at exec time.

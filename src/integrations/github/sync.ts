@@ -14,6 +14,7 @@ export type SyncTarget = {
   installationId: number;
   defaultBranch: string | null;
   contentInspection: boolean;
+  branches?: string[];
   projects: { orgLogin: string; number: number }[];
 };
 
@@ -80,6 +81,9 @@ export async function readRepository(client: GitHubClient, t: SyncTarget, now: D
 
   // 1. The repository itself. If this fails the whole source is blocked, so it is not wrapped.
   const info = asObj(await client.get(base));
+  if (Number(info.id) !== t.repoId) {
+    throw new ProviderError('forbidden', 403, 'The repository identity changed. Confirm the connection again.');
+  }
   const parsed = parseRepositoryInput(String(info.full_name ?? ''));
   const visibility = info.visibility === 'public' || info.visibility === 'internal' ? info.visibility : info.private === false ? 'public' : 'private';
   const defaultBranch = typeof info.default_branch === 'string' ? info.default_branch : t.defaultBranch;
@@ -124,6 +128,26 @@ export async function readRepository(client: GitHubClient, t: SyncTarget, now: D
   }
 
   // 3. Pull requests and the paths of the latest merges.
+  // A release can target an unmerged branch. Read its head and CI without
+  // advancing the candidate selected by the lead or fetching its contents.
+  const releaseShas: string[] = [];
+  const branches = [...new Set(t.branches ?? [])].filter(ref => ref !== defaultBranch);
+  for (const ref of branches.slice(0, 4)) {
+    if (!ref || ref.includes('..') || ref.startsWith('/') || ref.endsWith('/') || ref === '.') continue;
+    const branch = await attempt('git', 'a release branch', 'Contents: read', async () =>
+      asObj(await client.get(`${base}/branches/${enc(ref)}`)));
+    const commit = asObj(branch?.commit);
+    const sha = commit.sha;
+    if (branch?.name !== ref || typeof sha !== 'string' || !/^[0-9a-f]{40,64}$/.test(sha)) continue;
+    releaseShas.push(sha);
+    add('push', { ref: `refs/heads/${ref}`, before: '0'.repeat(40), after: sha, created: false, deleted: false,
+      forced: false, commits: [], head_commit: { message: 'Release branch head at sync', timestamp: at } });
+  }
+  const git = coverage.find(c => c.kind === 'git');
+  if (git && branches.length) {
+    git.detail += ` Read ${releaseShas.length} additional release branch head(s). Up to four are checked per sync.`;
+    if (branches.length > 4) git.detail += ' Older release branches were omitted.';
+  }
   const mergeShas: string[] = [];
   const prs = await attempt('pull_requests', 'pull requests', 'Pull requests: read', () => client.paginate<J>(`${base}/pulls`, { state: 'all', sort: 'updated', direction: 'desc' }, undefined, limits.pullRequestPages));
   if (prs) {
@@ -159,7 +183,7 @@ export async function readRepository(client: GitHubClient, t: SyncTarget, now: D
   }
 
   // 5. Checks, statuses and workflow runs for the head and the latest merges.
-  const revisions = [...new Set([...(headSha ? [headSha] : []), ...mergeShas])].slice(0, limits.checkRevisions);
+  const revisions = [...new Set([...(headSha ? [headSha] : []), ...releaseShas, ...mergeShas])].slice(0, limits.checkRevisions);
   if (revisions.length) {
     let counted = 0;
     for (const sha of revisions) {

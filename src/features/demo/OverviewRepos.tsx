@@ -32,6 +32,7 @@ function Summary({ title, model, id }: { title: string; model: DemoModel; id: st
 
 export function OverviewSection({ state, model, baseline, dispatch, go }: SectionProps) {
   const [view, setView] = useState<'now' | 'before' | 'both'>('both');
+  const changed = state.changes.length > 0;
   const migration = SAMPLE_EVENTS.migration;
   const applied = state.changes.some((c) => c.id === migration.change.id);
   const brandApplied = state.changes.some((c) => c.id === SAMPLE_EVENTS.brand.change.id);
@@ -43,21 +44,25 @@ export function OverviewSection({ state, model, baseline, dispatch, go }: Sectio
         <p className="lead muted" style={{ fontSize: '1.1rem' }}>What changed after we marked it done? Completion doesn&apos;t mean consistency.</p>
       </div>
 
-      <fieldset className="card card-tight" style={{ border: '1px solid var(--line)' }}>
-        <legend className="small muted" style={{ padding: '0 0.4rem' }}>Compare</legend>
-        <div className="btn-row" role="radiogroup" aria-label="Before and after">
-          {([['before', 'Before the change'], ['now', 'Now'], ['both', 'Side by side']] as const).map(([id, label]) => (
-            <button key={id} type="button" role="radio" aria-checked={view === id} className={`btn btn-small ${view === id ? 'btn-primary' : 'btn-quiet'}`} onClick={() => setView(id)}>
-              {label}
-            </button>
-          ))}
-        </div>
-      </fieldset>
+      {changed ? (
+        <>
+          <fieldset className="card card-tight" style={{ border: '1px solid var(--line)' }}>
+            <legend className="small muted" style={{ padding: '0 0.4rem' }}>Compare</legend>
+            <div className="btn-row" role="radiogroup" aria-label="Before and after">
+              {([['before', 'Before the change'], ['now', 'Now'], ['both', 'Side by side']] as const).map(([id, label]) => (
+                <button key={id} type="button" role="radio" aria-checked={view === id} className={`btn btn-small ${view === id ? 'btn-primary' : 'btn-quiet'}`} onClick={() => setView(id)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </fieldset>
 
-      <div className={view === 'both' ? 'grid grid-2' : ''}>
-        {view !== 'now' ? <Summary id="sum-before" title={`Before: baseline ${BASELINE_REVISION}`} model={baseline} /> : null}
-        {view !== 'before' ? <Summary id="sum-now" title={`Now: ${model.revision}`} model={model} /> : null}
-      </div>
+          <div className={view === 'both' ? 'grid grid-2' : ''}>
+            {view !== 'now' ? <Summary id="sum-before" title={`Before: baseline ${BASELINE_REVISION}`} model={baseline} /> : null}
+            {view !== 'before' ? <Summary id="sum-now" title={`Now: ${model.revision}`} model={model} /> : null}
+          </div>
+        </>
+      ) : <Summary id="sum-now" title={`Current release · ${model.revision}`} model={model} />}
 
       <section className="card" aria-labelledby="change-heading">
         <h2 id="change-heading">What changed</h2>

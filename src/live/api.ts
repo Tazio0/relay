@@ -1,7 +1,7 @@
 import type { Manifest } from '../domain/manifest.ts';
 import { fail, friendlyError, ok, type Res } from './errors.ts';
 
-type DbErrorLike = { message?: string; code?: string };
+type DbErrorLike = { message: string; code?: string };
 import type {
   ActivityRow, ChangeReviewRow, ChangeRow, CommentRow, DependencyRow, FindingRow, GateRow, InstallationRow, JoinLinkRow, LivePart, MemberRow, MembershipRow, PlanRow, RecordRow,
   ReleaseRepoRow, ReleaseRow, RepoRow, ResourceRow, Role, SignoffRow, Snapshot, SourceRow, TaskRow, WorkspaceRow,
@@ -62,12 +62,12 @@ const COLS = {
   change: 'id,repository_id,fact_key,kind,head_sha,summary,resource_ids,occurred_at,created_at',
   changeReview: 'id,release_id,change_id,reviewed_by,reason,created_at',
   activity: 'id,repository_id,actor,kind,summary,created_at',
-  release: 'id,name,policy_version,status,version,created_at',
+  release: 'id,candidate_version,name,policy_version,status,version,created_at',
   releaseRepo: 'release_id,repository_id,ref,head_sha',
   gate: 'id,release_id,key,name,kind,required,check_identity,depends_on,policy_version',
-  record: 'id,release_id,gate_id,repository_id,revision,policy_version,run_id,attempt,outcome,started_at,completed_at,source_url,recorded_by,created_at,provider_ref',
+  record: 'id,candidate_version,release_id,gate_id,repository_id,revision,policy_version,run_id,attempt,outcome,started_at,completed_at,source_url,recorded_by,created_at,provider_ref',
   finding: 'id,release_id,key,kind,title,gating,reviewed_by,reviewed_at',
-  signoff: 'id,release_id,gate_id,revision,policy_version,decision,based_on,user_id,created_at',
+  signoff: 'id,candidate_version,release_id,gate_id,revision,policy_version,decision,based_on,user_id,created_at',
   plan: 'id,release_id,analysis_id,strategy_id,analysis_key,status,approved_by,approved_at,created_by,created_at,version',
   task: 'id,plan_id,key,title,owner_user_id,resource_id,minutes,status,help_requested,after_keys,completed_by,completed_at,updated_at,version',
   comment: 'id,task_id,author,body,created_at',
@@ -102,14 +102,10 @@ export function createLiveApi(db: DataClient) {
     });
   }
 
-  async function restrictedReleases(releaseIds: readonly string[]): Promise<string[]> {
-    const out: string[] = [];
-    for (const id of releaseIds) {
-      const r = await run(db.rpc('release_has_restricted_inputs', { p_release: id }) as Out<boolean>);
-      // If the check itself fails, assume restricted: the safe incomplete state, not a partial verdict.
-      if (!r.ok || r.data === true) out.push(id);
-    }
-    return out;
+  async function restrictedReleases(workspaceId: string, releaseIds: readonly string[]): Promise<string[]> {
+    if (!releaseIds.length) return [];
+    const r = await run(db.rpc('restricted_releases', { p_workspace: workspaceId, p_releases: [...releaseIds] }) as Out<string[]>);
+    return r.ok && Array.isArray(r.data) ? r.data : [...releaseIds];
   }
 
   return {
@@ -138,6 +134,9 @@ export function createLiveApi(db: DataClient) {
       return r.ok ? ok(String(r.data)) : r;
     },
 
+    async snapshotKey(workspaceId: string): Promise<Res<string>> {
+      return run(db.rpc('workspace_snapshot_key', { p_workspace: workspaceId }) as Out<string>);
+    },
     // ------------------------------------------------------------------ snapshot
     async loadSnapshot(workspaceId: string, meId: string): Promise<Res<Snapshot>> {
       const truncated: string[] = [];
@@ -167,7 +166,7 @@ export function createLiveApi(db: DataClient) {
         repositories: l.repositories, sources: l.sources, resources: (resources as { data: ResourceRow[] }).data, dependencies: (deps as { data: DependencyRow[] }).data,
         changes: l.changes, changeReviews: l.changeReviews, activity: l.activity, releases: releaseRows, releaseRepos: (releaseRepos as { data: ReleaseRepoRow[] | null }).data ?? [],
         gates: (gates as { data: GateRow[] }).data, records: l.records, findings: l.findings, signoffs: l.signoffs, plans: l.plans, tasks: l.tasks,
-        restricted: await restrictedReleases(releaseRows.map((r) => r.id)), truncated, fetchedAt: new Date().toISOString(),
+        restricted: await restrictedReleases(workspaceId, releaseRows.map((r) => r.id)), truncated, fetchedAt: new Date().toISOString(),
       });
     },
     /** The dynamic subset, polled while a workspace is open. */
@@ -175,7 +174,7 @@ export function createLiveApi(db: DataClient) {
       const truncated: string[] = [];
       const live = await liveTables(workspaceId, truncated);
       if (!live.ok) return live;
-      return ok({ ...live.data, restricted: await restrictedReleases(releaseIds), truncated, fetchedAt: new Date().toISOString() });
+      return ok({ ...live.data, restricted: await restrictedReleases(workspaceId, releaseIds), truncated, fetchedAt: new Date().toISOString() });
     },
     async loadComments(taskIds: readonly string[]): Promise<Res<CommentRow[]>> {
       if (taskIds.length === 0) return ok([]);
@@ -200,6 +199,19 @@ export function createLiveApi(db: DataClient) {
       const r = await run(db.rpc('revoke_join_link', { p_link: id }) as Out<null>);
       return r.ok ? ok(null) : r;
     },
+    async getMemberScope(workspaceId: string, userId: string): Promise<Res<string[]>> {
+      const cut: string[] = [];
+      const rows = await all<{repository_id: string}>(() => db.from('membership_scopes').select('repository_id')
+        .eq('workspace_id', workspaceId).eq('user_id', userId), 'membership_scopes', cut, 'repository_id');
+      if (!rows.ok) return rows;
+      return cut.length ? fail('Could not load every repository grant.') : ok(rows.data.map(r => r.repository_id));
+    },
+    async saveMemberAccess(workspaceId: string, member: MemberRow, role: Role, canConnect: boolean, scopeAll: boolean, repositories: string[]): Promise<Res<null>> {
+      return run(db.rpc('save_member_access', {
+        p_workspace: workspaceId, p_user: member.user_id, p_version: member.version, p_role: role,
+        p_can_connect: canConnect, p_scope_all: scopeAll, p_repositories: repositories,
+      }) as Out<null>);
+    },
     async setMemberAccess(workspaceId: string, userId: string, role: Role, canConnect: boolean, scopeAll: boolean): Promise<Res<null>> {
       const r = await run(db.rpc('set_member_access', { p_workspace: workspaceId, p_user: userId, p_role: role, p_can_connect: canConnect, p_scope_all: scopeAll }) as Out<null>);
       return r.ok ? ok(null) : r;
@@ -223,6 +235,15 @@ export function createLiveApi(db: DataClient) {
       const r = await run(db.rpc('can_connect_repositories', { p_workspace: workspaceId }) as Out<boolean>);
       return r.ok ? ok(r.data === true) : r;
     },
+    async linkedProjects(workspaceId: string, installationId: string): Promise<Res<number[]>> {
+      const r = await run(db.from('monitored_projects').select('project_number').eq('workspace_id', workspaceId)
+        .eq('installation_id', installationId).order('project_number') as Out<{ project_number: number }[]>);
+      return r.ok ? ok((r.data ?? []).map(p => p.project_number)) : r;
+    },
+    async setProjectLink(repositoryId: string, number: number, link: boolean): Promise<Res<null>> {
+      if (!Number.isInteger(number) || number < 1 || number > 2147483647) return fail('Enter a valid project number.');
+      return run(db.rpc('set_project_link', { p_repository: repositoryId, p_number: number, p_link: link }) as Out<null>);
+    },
     async requestSync(repositoryId: string): Promise<Res<boolean>> {
       const r = await run(db.rpc('request_sync', { p_repository: repositoryId, p_kind: 'refresh' }) as Out<string | null>);
       return r.ok ? ok(r.data !== null) : r;
@@ -233,20 +254,12 @@ export function createLiveApi(db: DataClient) {
     },
 
     // ------------------------------------------------------------------ graph
-    async importManifest(workspaceId: string, manifest: Pick<Manifest, 'resources' | 'dependencies'>): Promise<Res<ManifestImportResult>> {
-      if (manifest.resources.length === 0) return fail('The manifest has no resources.');
-      const rows = manifest.resources.map((r) => ({ workspace_id: workspaceId, stable_key: `manifest:${r.id}`, kind: r.kind, label: r.label, paths: r.paths ?? [] }));
-      const made = await run(db.from('resources').insert(rows).select('id,stable_key') as Out<{ id: string; stable_key: string }[]>);
-      if (!made.ok) return made;
-      const idOf = new Map((made.data ?? []).map((r) => [r.stable_key, r.id]));
-      const edges = manifest.dependencies.flatMap((d) => {
-        const from = idOf.get(`manifest:${d.from}`);
-        const to = idOf.get(`manifest:${d.to}`);
-        return from && to ? [{ workspace_id: workspaceId, from_resource: from, to_resource: to, kind: d.kind ?? 'references', confidence: d.confidence, status: 'active', evidence: d.evidence }] : [];
-      });
-      if (edges.length === 0) return ok({ resources: rows.length, dependencies: 0 });
-      const deps = await run(db.from('dependencies').insert(edges).select('id') as Out<Row[]>);
-      return deps.ok ? ok({ resources: rows.length, dependencies: (deps.data ?? []).length }) : deps;
+    async importManifest(workspaceId: string, manifest: Pick<Manifest, 'resources' | 'dependencies'>, repositoryId: string | null = null): Promise<Res<ManifestImportResult>> {
+      if (!manifest.resources.length) return fail('The manifest has no resources.');
+      return run(db.rpc('import_graph', {
+        p_workspace: workspaceId, p_repository: repositoryId,
+        p_graph: { resources: manifest.resources, dependencies: manifest.dependencies },
+      }) as Out<ManifestImportResult>);
     },
     async reviewDependency(id: string, version: number, status: 'active' | 'rejected' | 'retired', confidence?: 'confirmed' | 'inferred'): Promise<Res<null>> {
       const patch: Row = { status, version, ...(confidence ? { confidence } : {}) };
@@ -278,7 +291,8 @@ export function createLiveApi(db: DataClient) {
     },
     async addComment(workspaceId: string, taskId: string, body: string): Promise<Res<null>> {
       if (!body.trim()) return fail('Write a comment first.');
-      const r = await run(db.from('task_comments').insert({ workspace_id: workspaceId, task_id: taskId, body: body.trim().slice(0, 500) }).select('id') as Out<Row[]>);
+      if (body.trim().length > 500) return fail('Keep your comment to 500 characters or fewer.');
+      const r = await run(db.from('task_comments').insert({ workspace_id: workspaceId, task_id: taskId, body: body.trim() }).select('id') as Out<Row[]>);
       return r.ok ? ok(null) : r;
     },
 
@@ -308,10 +322,10 @@ export function createLiveApi(db: DataClient) {
       }).select('id') as Out<Row[]>);
       return r.ok ? ok(null) : r;
     },
-    async recordEvidence(workspaceId: string, e: { releaseId: string; gateId: string; repositoryId: string | null; revision: string; policyVersion: number; runId: string; outcome: 'success' | 'failure' | 'cancelled' | 'skipped' | 'neutral' | 'pending'; sourceUrl: string | null }, meId: string): Promise<Res<null>> {
+    async recordEvidence(workspaceId: string, e: { candidateVersion?: number; releaseId: string; gateId: string; repositoryId: string | null; revision: string; policyVersion: number; runId: string; outcome: 'success' | 'failure' | 'cancelled' | 'skipped' | 'neutral' | 'pending'; sourceUrl: string | null }, meId: string): Promise<Res<null>> {
       const now = new Date().toISOString();
       const r = await run(db.from('verification_records').insert({
-        workspace_id: workspaceId, release_id: e.releaseId, gate_id: e.gateId, repository_id: e.repositoryId, revision: e.revision, policy_version: e.policyVersion, run_id: e.runId,
+        workspace_id: workspaceId, candidate_version: e.candidateVersion ?? null, release_id: e.releaseId, gate_id: e.gateId, repository_id: e.repositoryId, revision: e.revision, policy_version: e.policyVersion, run_id: e.runId,
         attempt: 1, outcome: e.outcome, started_at: now, completed_at: e.outcome === 'pending' ? null : now, source_url: e.sourceUrl, recorded_by: meId,
       }).select('id') as Out<Row[]>);
       return r.ok ? ok(null) : r;
@@ -322,9 +336,9 @@ export function createLiveApi(db: DataClient) {
       if (!r.ok) return r;
       return (r.data ?? []).length ? ok(null) : fail('Your role in this workspace does not allow that.', '42501');
     },
-    async signOff(workspaceId: string, s: { releaseId: string; gateId: string; revision: string; policyVersion: number; decision: 'approve' | 'decline'; basedOn: readonly string[] }, meId: string): Promise<Res<null>> {
+    async signOff(workspaceId: string, s: { candidateVersion?: number; releaseId: string; gateId: string; revision: string; policyVersion: number; decision: 'approve' | 'decline'; basedOn: readonly string[] }, meId: string): Promise<Res<null>> {
       const r = await run(db.from('signoffs').insert({
-        workspace_id: workspaceId, release_id: s.releaseId, gate_id: s.gateId, revision: s.revision, policy_version: s.policyVersion, decision: s.decision, based_on: [...s.basedOn], user_id: meId,
+        workspace_id: workspaceId, candidate_version: s.candidateVersion ?? null, release_id: s.releaseId, gate_id: s.gateId, revision: s.revision, policy_version: s.policyVersion, decision: s.decision, based_on: [...s.basedOn], user_id: meId,
       }).select('id') as Out<Row[]>);
       return r.ok ? ok(null) : r;
     },

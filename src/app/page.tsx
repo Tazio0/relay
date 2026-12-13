@@ -15,12 +15,9 @@ function previewModel() {
 }
 
 const LOOP: [string, string][] = [
-  ['Observe', 'Read the repository, the board and the checks. Read only.'],
-  ['Understand', 'Build the map of what depends on what, with the evidence for each link.'],
-  ['Propagate', 'Walk from a change to everything downstream, and say how sure each link is.'],
-  ['Simulate', 'Ask "what if this changed?" without touching the real release.'],
-  ['Coordinate', 'Turn the options into a plan with owners, estimates and tasks.'],
-  ['Verify', 'Count only evidence for the exact revision. Nothing can be marked green by hand.'],
+  ['Trace the change', 'Follow a changed file through the dependency graph. Inspect the evidence for each link and confirm or reject suggestions.'],
+  ['Choose a fix', 'Compare the options against your deadline and the parts of the release you need to keep. Approve a plan and track the work together.'],
+  ['Check the release', 'See which tests ran on the candidate commit, what still needs a human review and why an earlier pass no longer counts.'],
 ];
 
 export default function Landing() {
@@ -34,33 +31,36 @@ export default function Landing() {
           <Wordmark sub="Completion doesn't mean consistency." />
           <nav aria-label="Main">
             <a className="btn btn-small btn-quiet" href="/import">Try a manifest</a>
-            <a className="btn btn-small btn-quiet" href="/sign-in">Sign in</a>
-            <a className="btn btn-small btn-quiet" href="/connect">Connect repository</a>
+            <a className="btn btn-small btn-quiet" href="#loop-heading">How it works</a>
           </nav>
         </header>
 
         <main id="main" tabIndex={-1}>
           <section className="hero" aria-labelledby="headline">
-            <p className="eyebrow">Release readiness for software teams</p>
-            <h1 id="headline">What changed after we marked it done?</h1>
-            <p className="lead">
-              Relay tells a software team which completed work needs checking again after a change, why it matters, who can help, and what evidence would make the release ready again.
-            </p>
-            <div className="btn-row" style={{ marginTop: '1rem' }}>
-              <a className="btn btn-accent" href="/demo" style={{ fontSize: '1.1rem', padding: '0.7rem 1.4rem' }}>Try the demo</a>
-              <a className="btn btn-quiet" href="/connect">Connect repository</a>
-              <a className="btn btn-quiet" href="/sign-in">Sign in</a>
+            <div>
+              <p className="eyebrow">Release readiness for software teams</p>
+              <h1 id="headline">What changed after we marked it done?</h1>
             </div>
-            <p className="small muted" style={{ marginTop: '0.75rem' }}>No sign-up. The demo runs in your browser on a fictional project and takes about two minutes.</p>
+            <div className="hero-intro">
+              <p className="lead">
+                Relay tells a software team which completed work needs checking again after a change. Trace the impact, agree on a fix and verify the exact commit you want to ship.
+              </p>
+              <div className="btn-row" style={{ marginTop: '1rem' }}>
+                <a className="btn btn-accent" href="/demo" style={{ fontSize: '1.1rem', padding: '0.7rem 1.4rem' }}>Try the demo</a>
+                <a className="btn btn-quiet" href="/connect">Connect repository</a>
+                <a className="btn btn-quiet" href="/sign-in">Sign in</a>
+              </div>
+              <p className="small muted" style={{ marginTop: '0.75rem' }}>Two minutes with a sample project. No sign-up required.</p>
+            </div>
           </section>
 
           <section className="card" aria-labelledby="preview-heading" style={{ marginTop: '0.5rem' }}>
             <div className="row between">
-              <h2 id="preview-heading" style={{ margin: 0 }}>What Relay shows after a change</h2>
+              <h2 id="preview-heading" style={{ margin: 0 }}>A database column was renamed</h2>
               <span className="sample-badge">{SAMPLE_LABEL}</span>
             </div>
             <p className="muted">
-              {RELEASE_NAME}: every task on the board is done, then a migration renames a column. This is the engine&apos;s real output for that change.
+              {RELEASE_NAME}: every task is still done. The checkout screen, API and tests may now disagree about the field name.
             </p>
             <div className="row" style={{ margin: '0.5rem 0' }}>
               <StatePill state={m.readiness.status} />
@@ -111,21 +111,11 @@ export default function Landing() {
             </ol>
           </section>
 
-          <section className="grid grid-2" style={{ marginTop: '2.5rem' }} aria-label="Principles">
-            <div className="card">
-              <h2>Explainable, not scored</h2>
-              <p className="muted">Every answer comes from a rule you can read: a list of resources, the links between them, and the evidence for each link. The same inputs always give the same output. There is no model, no score and no guess presented as fact.</p>
-            </div>
-            <div className="card">
-              <h2>Honest about what it does not know</h2>
-              <p className="muted">Inferred links are labelled and can be confirmed or rejected. If an analysis cannot finish, Relay says so instead of reporting that nothing is affected. A resource with no links is reported as unmapped, never as safe.</p>
-            </div>
-          </section>
         </main>
 
         <footer className="site-footer">
           <p>
-            Relay is open source under the MIT licence. Source: <a href="https://github.com/Tazio0/relay">github.com/Tazio0/relay</a>. Built by Tazio Petersen.
+            Built by Tazio Petersen. MIT licence.
           </p>
           <p className="small">Parcelroom is a fictional project made up for this demo. Its names, people and revisions are not real.</p>
         </footer>
