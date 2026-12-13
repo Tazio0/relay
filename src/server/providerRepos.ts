@@ -2,7 +2,8 @@ import { createAppJwt } from '../integrations/github/appAuth.ts';
 import { API_VERSION } from '../integrations/github/constants.ts';
 import type { Choice, Listing, Provider } from '../live/providers.ts';
 import { githubConfig } from './config.ts';
-import { resourcesTouched } from './mapping.ts';
+import { resourcesTouched, type PathedResource } from './mapping.ts';
+import { normalizePath } from '../domain/glob.ts';
 import { call, type ServiceDb } from './serviceDb.ts';
 
 type Row = Record<string, unknown>;
@@ -84,6 +85,7 @@ export async function gitlabSnapshot(read: Read, repo: Choice, previous: string 
   if (repo.branch && (typeof sha !== 'string' || !/^[a-f0-9]{40,64}$/.test(sha))) throw new Error('provider-format');
   const head = typeof sha === 'string' ? sha : null;
   const changed: string[] = [];
+  let complete = previous !== null && head !== null;
   const omissions = ['Only the default branch is tracked.'];
   if (previous && head && previous !== head) {
     try {
@@ -92,8 +94,11 @@ export async function gitlabSnapshot(read: Read, repo: Choice, previous: string 
       for (const d of diff.slice(0,150)) {
         for (const key of ['old_path','new_path']) if (typeof d[key] === 'string') changed.push(d[key]);
       }
-      if (delta.compare_timeout || diff.length > 150 || diff.some(x => x.too_large || x.collapsed)) omissions.push('Some file changes may be missing.');
-    } catch { omissions.push('Changed paths could not be compared.'); }
+      if (delta.compare_timeout || diff.length > 150 || diff.some(x => x.too_large || x.collapsed || typeof x.old_path !== 'string' || typeof x.new_path !== 'string') || changed.some(p => normalizePath(p) === null) || diff.length === 0) {
+        complete = false;
+        omissions.push('Some file changes may be missing.');
+      }
+    } catch { complete = false; omissions.push('Changed paths could not be compared.'); }
   }
   const activity = await Promise.all([['issues','issues','issues'],['pull_requests','merge_requests','merge requests'],['checks','pipelines','pipelines']].map(async ([kind,endpoint,label]) => {
     try {
@@ -106,10 +111,20 @@ export async function gitlabSnapshot(read: Read, repo: Choice, previous: string 
       return { kind, state: 'limited', last_success_at: null, scope_note: 'Could not read ' + label, omissions: ['Read failed'], next_action: 'Check GitLab permissions and retry.' };
     }
   }));
-  return { head, changed: [...new Set(changed)], sources: [
+  return { head, complete, changed: [...new Set(changed)], sources: [
     { kind: 'git', state: 'limited', last_success_at: timestamp, scope_note: head ? repo.branch + ' · ' + head : 'Empty project', omissions, next_action: 'Use Sync now to check GitLab for new commits.' },
     ...activity,
   ] };
+}
+
+// If the provider cannot prove the changed paths, mark every active resource in
+// this repository as potentially affected instead of silently keeping checks fresh.
+export function gitlabAffectedResources(resources: readonly PathedResource[], snapshot: { complete: boolean; changed: string[] }): string[] {
+  const active = resources.filter(r => !r.archivedAt);
+  const matched = resourcesTouched(active, snapshot.changed);
+  return !snapshot.complete || matched.length === 200
+    ? active.map(r => r.id).sort()
+    : matched;
 }
 
 export async function attachGitlab(target: Target, read: Read, action: 'connect' | 'sync' | 'confirm') {
@@ -123,12 +138,12 @@ export async function attachGitlab(target: Target, read: Read, action: 'connect'
     .find(r => r.ref === repo.branch)?.head_sha : null;
   const prior = typeof previous === 'string' ? previous : null;
   const snapshot = action === 'confirm' ? null : await gitlabSnapshot(read, repo, prior);
-  const resources = snapshot?.changed.length && repoId
+  const resources = snapshot?.head && snapshot.head !== prior && repoId
     ? (await rows(db, 'resources', 'id,paths,archived_at', 'repository_id', repoId))
       .filter(r => !r.archived_at).map(r => ({ id: String(r.id), paths: r.paths as string[] })) : [];
   return call<string>(db, 'save_gitlab_project', {
     p_workspace: workspace, p_user: user, p_action: action, p_project: id, p_path: repo.name, p_visibility: repo.visibility,
     p_branch: repo.branch, p_sha: snapshot?.head ?? null, p_previous: prior,
-    p_resources: resourcesTouched(resources, snapshot?.changed ?? []), p_sources: snapshot?.sources ?? [],
+    p_resources: snapshot ? gitlabAffectedResources(resources, snapshot) : [], p_sources: snapshot?.sources ?? [],
   });
 }

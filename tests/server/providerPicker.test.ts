@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import { startGrant, finishGrant, grant, grantConfig } from '../../src/server/providerAuth.ts';
-import { browse, normalizeRepo, gitlabSnapshot, providerReader } from '../../src/server/providerRepos.ts';
+import { browse, normalizeRepo, gitlabSnapshot, gitlabAffectedResources, providerReader } from '../../src/server/providerRepos.ts';
 import { afterSocialLogin, consentUrl } from '../../src/live/providers.ts';
 
 const origin = 'https://relay.example';
@@ -74,6 +74,7 @@ it('maps changed paths on GitLab without storing file content or treating pipeli
     return [];
   },{id:5,name:'team/project',branch:'main',visibility:'private'},before);
   assert.equal(result.head,head);
+  assert.equal(result.complete,true);
   assert.deepEqual(result.changed,['a.ts','b.ts']);
   assert.ok(!JSON.stringify(result).includes('sensitive code'));
   assert.ok(result.sources.every(s=>s.state==='limited'));
@@ -87,4 +88,20 @@ it('uses fixed API origins with no redirect or caching',async()=>{
     return new Response(null,{status:401});
   });
   await assert.rejects(get('/projects/5'),/authorize/);
+});
+
+it('invalidates all active repository resources when GitLab comparison is incomplete',async()=>{
+  const resources=[{id:'a',paths:['a.ts']},{id:'b',paths:['b.ts']},{id:'old',paths:['a.ts'],archivedAt:'yesterday'}];
+  const repo={id:5,name:'team/project',branch:'main',visibility:'private' as const};
+  for (const compare of [null,{diffs:[],compare_timeout:true},{diffs:[{old_path:'a.ts',new_path:'a.ts',collapsed:true}]}]) {
+    const snapshot=await gitlabSnapshot(async path=>{
+      if(path.includes('/branches/')) return {commit:{id:'b'.repeat(40)}};
+      if(path.includes('/compare?')) { if(!compare) throw new Error('unavailable'); return compare; }
+      return [];
+    },repo,'a'.repeat(40));
+    assert.equal(snapshot.complete,false);
+    assert.deepEqual(gitlabAffectedResources(resources,snapshot),['a','b']);
+  }
+  assert.deepEqual(gitlabAffectedResources(resources,{complete:true,changed:['a.ts']}),['a']);
+  assert.deepEqual(gitlabAffectedResources(resources,{complete:false,changed:[]}),['a','b']);
 });
