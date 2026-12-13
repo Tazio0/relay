@@ -1,11 +1,13 @@
 'use client';
 
+import { useText } from '../preferences/Preferences.tsx';
 import { useEffect, useMemo, useState } from 'react';
 import { analyze } from '../../domain/analysis.ts';
 import { LIMITS, manifestToGraph, mapChangedPaths, parseManifest } from '../../domain/manifest.ts';
 import { StatePill, TableWrap } from '../ui/primitives.tsx';
 
 export function ManifestImport() {
+  const tr = useText();
   const [text, setText] = useState('');
   const [paths, setPaths] = useState('');
   const [fileNote, setFileNote] = useState('');
@@ -32,14 +34,14 @@ export function ManifestImport() {
 
   return (
     <div className="stack" data-ready={ready ? 'true' : 'false'}>
-      <h1>Check a manifest</h1>
+      <h1>{tr("Check a manifest")}</h1>
       <p className="muted">A <code>.relay.json</code> manifest lists the resources in your project and the links between them. Paste your manifest or choose a file, then enter the paths that changed. Everything runs in this browser tab. Nothing is uploaded, nothing is executed, and no address in the file is ever fetched.</p>
 
       <section className="card" aria-labelledby="m-heading">
-        <h2 id="m-heading">1. The manifest</h2>
+        <h2 id="m-heading">{tr("1. The manifest")}</h2>
         <div className="btn-row" style={{ marginBottom: '0.5rem' }}>
           <label className="btn btn-small btn-quiet" style={{ cursor: 'pointer' }}>
-            Choose a file
+            {tr("Choose a file")}
             <input
               type="file"
               accept=".json,application/json"
@@ -58,31 +60,31 @@ export function ManifestImport() {
             />
           </label>
         </div>
-        <label htmlFor="manifest-text" className="small muted">Manifest JSON</label>
+        <label htmlFor="manifest-text" className="small muted">{tr("Manifest JSON")}</label>
         <textarea id="manifest-text" value={text} onChange={(e) => { setText(e.target.value); setChecked(false); }} spellCheck={false} rows={12} placeholder='{ "relay": 1, "project": "…", "resources": […] }' />
         <div className="btn-row" style={{ marginTop: '0.5rem' }}>
-          <button type="button" className="btn btn-primary" onClick={() => setChecked(true)} disabled={!text.trim()}>Check the manifest</button>
+          <button type="button" className="btn btn-primary" onClick={() => setChecked(true)} disabled={!text.trim()}>{tr("Check the manifest")}</button>
           <span role="status" className="small muted">{fileNote}</span>
         </div>
       </section>
 
       {result ? (
         <section className="card" aria-labelledby="v-heading" aria-live="polite">
-          <h2 id="v-heading">2. Check</h2>
+          <h2 id="v-heading">{tr("2. Check")}</h2>
           {result.ok ? (
-            <p className="notice ok" role="status"><b>Valid.</b> {result.manifest.resources.length} resources, {result.manifest.dependencies.length} dependencies{result.manifest.gates.length ? `, ${result.manifest.gates.length} required checks` : ''}.</p>
+            <p className="notice ok" role="status"><b>{tr("Valid.")}</b> {result.manifest.resources.length} resources, {result.manifest.dependencies.length} {tr("dependencies")}{result.manifest.gates.length ? `, ${result.manifest.gates.length} required checks` : ''}.</p>
           ) : (
             <div className="notice err" role="alert">
               <b>{result.errors.length} problem{result.errors.length === 1 ? '' : 's'} to fix.</b>
               <ul className="tight">
-                {result.errors.map((e, i) => <li key={i}><span className="mono">line {e.line}, column {e.column}</span> {e.path !== '(root)' ? <span className="mono faint">{e.path}</span> : null}: {e.message}</li>)}
+                {result.errors.map((e, i) => <li key={i}><span className="mono">{tr("line")} {e.line}, column {e.column}</span> {e.path !== '(root)' ? <span className="mono faint">{e.path}</span> : null}: {e.message}</li>)}
               </ul>
             </div>
           )}
           {result.warnings.length ? (
             <details>
-              <summary>{result.warnings.length} warning{result.warnings.length === 1 ? '' : 's'}</summary>
-              <ul className="tight">{result.warnings.map((w, i) => <li key={i}><span className="mono">line {w.line}</span>: {w.message}</li>)}</ul>
+              <summary>{result.warnings.length} {tr("warning")}{result.warnings.length === 1 ? '' : 's'}</summary>
+              <ul className="tight">{result.warnings.map((w, i) => <li key={i}><span className="mono">{tr("line")} {w.line}</span>: {w.message}</li>)}</ul>
             </details>
           ) : null}
         </section>
@@ -90,7 +92,7 @@ export function ManifestImport() {
 
       {result && result.ok ? (
         <section className="card" aria-labelledby="p-heading">
-          <h2 id="p-heading">3. What changed?</h2>
+          <h2 id="p-heading">{tr("3. What changed?")}</h2>
           <label htmlFor="changed-paths" className="small muted">Changed file paths, one per line (up to {LIMITS.changedPaths})</label>
           <textarea id="changed-paths" value={paths} onChange={(e) => setPaths(e.target.value)} spellCheck={false} rows={5} />
           {mapping && analysis ? (
@@ -102,8 +104,8 @@ export function ManifestImport() {
               {analysis.analysis.affected.length ? (
                 <TableWrap label="Resources that need review (scrolls sideways)">
                   <table>
-                    <caption className="sr-only">Resources that need review</caption>
-                    <thead><tr><th scope="col">Resource</th><th scope="col">Evidence</th><th scope="col">Reach</th><th scope="col">Path</th></tr></thead>
+                    <caption className="sr-only">{tr("Resources that need review")}</caption>
+                    <thead><tr><th scope="col">{tr("Resource")}</th><th scope="col">{tr("Evidence")}</th><th scope="col">{tr("Reach")}</th><th scope="col">{tr("Path")}</th></tr></thead>
                     <tbody>
                       {analysis.analysis.affected.map((a) => (
                         <tr key={a.id}>
@@ -117,7 +119,7 @@ export function ManifestImport() {
                   </table>
                 </TableWrap>
               ) : null}
-              <p className="small faint">Examined {analysis.analysis.examinedEdges} relationships. Without a connected repository there is no release candidate or evidence, so this page can show impact but never says a release is ready.</p>
+              <p className="small faint">{tr("Examined")} {analysis.analysis.examinedEdges} relationships. Without a connected repository there is no release candidate or evidence, so this page can show impact but never says a release is ready.</p>
             </div>
           ) : null}
         </section>

@@ -1,5 +1,6 @@
 'use client';
 
+import { useText } from '../preferences/Preferences.tsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GraphSvg } from './GraphSvg.tsx';
 import type { GraphEdgeView, GraphNodeView } from './GraphSvg.tsx';
@@ -23,6 +24,7 @@ const MIN = 0.4;
 const MAX = 3;
 
 export function GraphView(p: GraphViewProps) {
+  const tr = useText();
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [scale, setScale] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -132,15 +134,15 @@ export function GraphView(p: GraphViewProps) {
     // Keyboard events from the focusable nodes bubble to this wrapper, which handles arrow navigation.
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div className="graph-box" onKeyDown={onKeyDown}>
-      <div className="graph-toolbar" role="toolbar" aria-label="Graph controls">
-        <button type="button" className="btn btn-small btn-quiet" onClick={() => zoomTo(scale * 1.25)} aria-label="Zoom in">+</button>
-        <button type="button" className="btn btn-small btn-quiet" onClick={() => zoomTo(scale / 1.25)} aria-label="Zoom out">−</button>
-        <button type="button" className="btn btn-small btn-quiet" onClick={fit}>Fit</button>
-        <label className="sr-only" htmlFor="graph-search">Search resources</label>
+      <div className="graph-toolbar" role="toolbar" aria-label={tr("Graph controls")}>
+        <button type="button" className="btn btn-small btn-quiet" onClick={() => zoomTo(scale * 1.25)} aria-label={tr("Zoom in")}>+</button>
+        <button type="button" className="btn btn-small btn-quiet" onClick={() => zoomTo(scale / 1.25)} aria-label={tr("Zoom out")}>−</button>
+        <button type="button" className="btn btn-small btn-quiet" onClick={fit}>{tr("Fit")}</button>
+        <label className="sr-only" htmlFor="graph-search">{tr("Search resources")}</label>
         <input
           id="graph-search"
           type="search"
-          placeholder="Search resources"
+          placeholder={tr("Search resources")}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
@@ -184,10 +186,10 @@ export function GraphView(p: GraphViewProps) {
           className={panning ? 'panning' : ''}
         />
       </div>
-      <div className="legend" aria-label="Legend">
-        <span><svg width="26" height="8" aria-hidden="true"><line x1="0" y1="4" x2="26" y2="4" stroke="currentColor" strokeWidth="2" /></svg> confirmed link</span>
-        <span><svg width="26" height="8" aria-hidden="true"><line x1="0" y1="4" x2="26" y2="4" stroke="currentColor" strokeWidth="2" strokeDasharray="6 5" /></svg> inferred link</span>
-        <span><svg width="26" height="8" aria-hidden="true"><line x1="0" y1="4" x2="26" y2="4" stroke="#dc4814" strokeWidth="3.5" /></svg> path to the selected resource</span>
+      <div className="legend" aria-label={tr("Legend")}>
+        <span><svg width="26" height="8" aria-hidden="true"><line x1="0" y1="4" x2="26" y2="4" stroke="currentColor" strokeWidth="2" /></svg> {tr("confirmed link")}</span>
+        <span><svg width="26" height="8" aria-hidden="true"><line x1="0" y1="4" x2="26" y2="4" stroke="currentColor" strokeWidth="2" strokeDasharray="6 5" /></svg> {tr("inferred link")}</span>
+        <span><svg width="26" height="8" aria-hidden="true"><line x1="0" y1="4" x2="26" y2="4" stroke="var(--accent)" strokeWidth="3.5" /></svg> {tr("path to the selected resource")}</span>
         <span className="faint">Arrow keys move between resources, Enter selects, Esc clears, + and − zoom, 0 fits.</span>
       </div>
     </div>

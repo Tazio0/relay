@@ -8,7 +8,8 @@
     "active": true
   },
   "callback_urls": [
-    "https://your-app.example/api/github/callback"
+    "https://your-app.example/api/github/callback",
+    "https://your-app.example/api/providers/github"
   ],
   "request_oauth_on_install": true,
   "default_events": [

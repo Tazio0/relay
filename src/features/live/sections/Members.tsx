@@ -1,5 +1,6 @@
 'use client';
 
+import { useText } from '../../preferences/Preferences.tsx';
 import { useEffect, useState } from 'react';
 import { ROLES, type MemberRow, type Role } from '../../../live/types.ts';
 import { Notice, TableWrap } from '../../ui/primitives.tsx';
@@ -13,6 +14,7 @@ const ROLE_HELP: Record<Role, string> = {
 };
 
 export function MembersSection({ c }: { c: Ctx }) {
+  const tr = useText();
   const { snap } = c;
   const owner = snap.me.role === 'owner';
   const [role, setRole] = useState<Exclude<Role, 'owner'>>('contributor');
@@ -30,12 +32,12 @@ export function MembersSection({ c }: { c: Ctx }) {
 
   return (
     <div className="stack">
-      <h2 id="section-heading" tabIndex={-1}>Members</h2>
+      <h2 id="section-heading" tabIndex={-1}>{tr("Members")}</h2>
       <section className="card" aria-labelledby="mem-h">
-        <h3 id="mem-h" style={{ marginTop: 0 }}>People in {snap.workspace.name}</h3>
-        <TableWrap label="Workspace members">
+        <h3 id="mem-h" style={{ marginTop: 0 }}>{tr("People in")} {snap.workspace.name}</h3>
+        <TableWrap label={tr("Workspace members")}>
           <table>
-            <thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Sees</th><th scope="col">Can connect repositories</th>{owner ? <th scope="col">Actions</th> : null}</tr></thead>
+            <thead><tr><th scope="col">{tr("Name")}</th><th scope="col">{tr("Role")}</th><th scope="col">{tr("Sees")}</th><th scope="col">{tr("Can connect repositories")}</th>{owner ? <th scope="col">{tr("Actions")}</th> : null}</tr></thead>
             <tbody>
               {snap.members.map((m) => (
                 <tr key={m.user_id}>
@@ -43,7 +45,7 @@ export function MembersSection({ c }: { c: Ctx }) {
                   <td>{m.role}</td>
                   <td>{m.scope_all ? 'Every repository' : 'Only repositories granted to them'}</td>
                   <td>{m.can_connect_repos ? 'Yes' : 'No'}</td>
-                  {owner ? <td><button type="button" className="btn btn-small btn-quiet" aria-expanded={editing === m.user_id} onClick={() => setEditing(editing === m.user_id ? null : m.user_id)}>{editing === m.user_id ? 'Close' : 'Change access'}</button></td> : null}
+                  {owner ? <td><button type="button" className="btn btn-small btn-quiet" aria-expanded={editing === m.user_id} onClick={() => setEditing(editing === m.user_id ? null : m.user_id)}>{editing === m.user_id ? tr('Close') : 'Change access'}</button></td> : null}
                 </tr>
               ))}
             </tbody>
@@ -51,7 +53,7 @@ export function MembersSection({ c }: { c: Ctx }) {
         </TableWrap>
         {editing ? <Editor key={editing} c={c} member={snap.members.find((m) => m.user_id === editing)} onDone={() => setEditing(null)} /> : null}
         <details style={{ marginTop: '0.75rem' }}>
-          <summary>What each role can do</summary>
+          <summary>{tr("What each role can do")}</summary>
           <ul className="tight">{ROLES.map((r) => <li key={r}><b>{r}</b>: {ROLE_HELP[r]}</li>)}</ul>
           <p className="muted small">Seeing private repository details needs two things: a role and scope here, and GitHub confirming the person can see that repository. Either one missing hides them.</p>
         </details>
@@ -59,38 +61,38 @@ export function MembersSection({ c }: { c: Ctx }) {
 
       {owner ? (
         <section className="card stack" aria-labelledby="link-h">
-          <h3 id="link-h" style={{ margin: 0 }}>Invite with a link</h3>
-          <p className="muted" style={{ margin: 0 }}>Relay never sends an invitation. Create a link, copy it, and share it yourself. It expires, has a use limit, and can be revoked. The secret part is shown once and never stored.</p>
+          <h3 id="link-h" style={{ margin: 0 }}>{tr("Invite with a link")}</h3>
+          <p className="muted" style={{ margin: 0 }}>{tr("Relay never sends an invitation. Create a link, copy it, and share it yourself. It expires, has a use limit, and can be revoked. The secret part is shown once and never stored.")}</p>
           <div className="row" style={{ alignItems: 'end', flexWrap: 'wrap' }}>
-            <Field label="Role they get"><select value={role} onChange={(e) => setRole(e.target.value as Exclude<Role, 'owner'>)}><option value="viewer">viewer</option><option value="contributor">contributor</option><option value="lead">lead</option></select></Field>
-            <Field label="Valid for" hint="hours, up to 720"><input type="number" min={1} max={720} value={hours} onChange={(e) => setHours(Math.max(1, Math.min(720, Number(e.target.value) || 1)))} style={{ width: '6rem' }} /></Field>
-            <Field label="People it can admit" hint="1 to 100"><input type="number" min={1} max={100} value={uses} onChange={(e) => setUses(Math.max(1, Math.min(100, Number(e.target.value) || 1)))} style={{ width: '6rem' }} /></Field>
-            <button type="button" className="btn btn-accent" disabled={c.busy} onClick={() => void make()}>Create link</button>
+            <Field label={tr("Role they get")}><select value={role} onChange={(e) => setRole(e.target.value as Exclude<Role, 'owner'>)}><option value="viewer">{tr("viewer")}</option><option value="contributor">{tr("contributor")}</option><option value="lead">{tr("lead")}</option></select></Field>
+            <Field label={tr("Valid for")} hint={tr("hours, up to 720")}><input type="number" min={1} max={720} value={hours} onChange={(e) => setHours(Math.max(1, Math.min(720, Number(e.target.value) || 1)))} style={{ width: '6rem' }} /></Field>
+            <Field label={tr("People it can admit")} hint={tr("1 to 100")}><input type="number" min={1} max={100} value={uses} onChange={(e) => setUses(Math.max(1, Math.min(100, Number(e.target.value) || 1)))} style={{ width: '6rem' }} /></Field>
+            <button type="button" className="btn btn-accent" disabled={c.busy} onClick={() => void make()}>{tr("Create link")}</button>
           </div>
           {fresh ? (
             <Notice tone="ok" role="status">
               <p style={{ margin: '0 0 0.4rem' }}>Link for the {fresh.role} role, valid until {when(fresh.expiresAt)}. This is the only time it is shown.</p>
-              <label htmlFor="fresh-link" className="sr-only">Join link</label>
+              <label htmlFor="fresh-link" className="sr-only">{tr("Join link")}</label>
               <input id="fresh-link" type="text" readOnly value={fresh.url} className="mono" style={{ width: '100%' }} onFocus={(e) => e.currentTarget.select()} />
               <div className="btn-row">
-                <button type="button" className="btn btn-small btn-primary" onClick={async () => setCopied((await copyText(fresh.url)) ? 'Copied the link.' : 'Copying was blocked. Select the link above and copy it yourself.')}>Copy link</button>
-                <button type="button" className="btn btn-small btn-quiet" onClick={() => { setFresh(null); setCopied(''); }}>Hide it</button>
+                <button type="button" className="btn btn-small btn-primary" onClick={async () => setCopied((await copyText(fresh.url)) ? 'Copied the link.' : 'Copying was blocked. Select the link above and copy it yourself.')}>{tr("Copy link")}</button>
+                <button type="button" className="btn btn-small btn-quiet" onClick={() => { setFresh(null); setCopied(''); }}>{tr("Hide it")}</button>
                 <span role="status" className="small">{copied}</span>
               </div>
             </Notice>
           ) : null}
-          <h4 style={{ margin: '0.5rem 0 0' }}>Links so far</h4>
-          {snap.joinLinks.length === 0 ? <p className="muted" style={{ margin: 0 }}>None.</p> : (
-            <TableWrap label="Join links">
+          <h4 style={{ margin: '0.5rem 0 0' }}>{tr("Links so far")}</h4>
+          {snap.joinLinks.length === 0 ? <p className="muted" style={{ margin: 0 }}>{tr("None.")}</p> : (
+            <TableWrap label={tr("Join links")}>
               <table>
-                <thead><tr><th scope="col">Role</th><th scope="col">Created</th><th scope="col">Expires</th><th scope="col">Used</th><th scope="col">State</th><th scope="col">Action</th></tr></thead>
+                <thead><tr><th scope="col">{tr("Role")}</th><th scope="col">{tr("Created")}</th><th scope="col">{tr("Expires")}</th><th scope="col">{tr("Used")}</th><th scope="col">{tr("State")}</th><th scope="col">{tr("Action")}</th></tr></thead>
                 <tbody>
                   {snap.joinLinks.map((l) => {
                     const state = l.revoked_at ? 'Revoked' : Date.parse(l.expires_at) <= c.now.getTime() ? 'Expired' : l.use_count >= l.max_uses ? 'Used up' : 'Active';
                     return (
                       <tr key={l.id}>
-                        <th scope="row">{l.role}</th><td>{when(l.created_at)}</td><td>{when(l.expires_at)}</td><td>{l.use_count} of {l.max_uses}</td><td>{state}</td>
-                        <td>{state === 'Active' ? <button type="button" className="btn btn-small btn-quiet" disabled={c.busy} onClick={() => void c.act('Link revoked. It no longer admits anyone.', c.api.revokeJoinLink(l.id))}>Revoke</button> : null}</td>
+                        <th scope="row">{l.role}</th><td>{when(l.created_at)}</td><td>{when(l.expires_at)}</td><td>{l.use_count} {tr("of")} {l.max_uses}</td><td>{state}</td>
+                        <td>{state === 'Active' ? <button type="button" className="btn btn-small btn-quiet" disabled={c.busy} onClick={() => void c.act('Link revoked. It no longer admits anyone.', c.api.revokeJoinLink(l.id))}>{tr("Revoke")}</button> : null}</td>
                       </tr>
                     );
                   })}
@@ -99,7 +101,7 @@ export function MembersSection({ c }: { c: Ctx }) {
             </TableWrap>
           )}
         </section>
-      ) : <p className="muted small">The workspace owner manages members and join links.</p>}
+      ) : <p className="muted small">{tr("The workspace owner manages members and join links.")}</p>}
 
       <MyName c={c} />
     </div>
@@ -107,6 +109,7 @@ export function MembersSection({ c }: { c: Ctx }) {
 }
 
 function Editor({ c, member, onDone }: { c: Ctx; member: MemberRow | undefined; onDone: () => void }) {
+  const tr = useText();
   const { snap } = c;
   const [role, setRole] = useState<Role>(member?.role ?? 'viewer');
   const [scopeAll, setScopeAll] = useState(member?.scope_all ?? false);
@@ -145,13 +148,13 @@ function Editor({ c, member, onDone }: { c: Ctx; member: MemberRow | undefined; 
       {error && <p role="alert">{error}</p>}
       {member.version !== original.version && <p role="status">Access changed. Close and reopen this editor to see the latest settings.</p>}
       <div className="row" style={{ alignItems: 'end', flexWrap: 'wrap' }}>
-        <Field label="Role"><select value={role} disabled={self} onChange={(e) => setRole(e.target.value as Role)}>{ROLES.map((r) => <option key={r} value={r}>{r}</option>)}</select></Field>
-        {self ? <span className="muted small">Nobody changes their own role.</span> : null}
+        <Field label={tr("Role")}><select value={role} disabled={self} onChange={(e) => setRole(e.target.value as Role)}>{ROLES.map((r) => <option key={r} value={r}>{r}</option>)}</select></Field>
+        {self ? <span className="muted small">{tr("Nobody changes their own role.")}</span> : null}
       </div>
       {role === 'lead' ? <label className="check"><input type="checkbox" checked={canConnect} onChange={(e) => setCanConnect(e.target.checked)} /> <span>May connect repositories (you delegate this; it never lets them see more than their scope)</span></label> : null}
-      {role !== 'owner' ? <label className="check"><input type="checkbox" checked={scopeAll} onChange={(e) => setScopeAll(e.target.checked)} /> <span>May see every repository in this workspace</span></label> : null}
+      {role !== 'owner' ? <label className="check"><input type="checkbox" checked={scopeAll} onChange={(e) => setScopeAll(e.target.checked)} /> <span>{tr("May see every repository in this workspace")}</span></label> : null}
       {role !== 'owner' && !scopeAll ? (
-        <Field label="Repositories they may see" hint="(replaces their current grants)">
+        <Field label={tr("Repositories they may see")} hint={tr("(replaces their current grants)")}>
           <select multiple size={Math.min(6, Math.max(2, repos.length))} disabled={!granted} value={granted ?? []} onChange={(e) => setGranted([
               ...(granted ?? []).filter(id => !repos.some(r => r.id === id)),
               ...[...e.target.selectedOptions].map(o => o.value),
@@ -161,17 +164,17 @@ function Editor({ c, member, onDone }: { c: Ctx; member: MemberRow | undefined; 
         </Field>
       ) : null}
       <div className="btn-row">
-        <button type="button" className="btn btn-primary" disabled={c.busy || !granted || member.version !== original.version} onClick={() => void save()}>Save access</button>
-        {!self ? <button type="button" className="btn btn-quiet" onClick={() => setConfirmRemove(true)}>Remove from workspace</button> : null}
-        <button type="button" className="btn btn-quiet" onClick={onDone}>Cancel</button>
+        <button type="button" className="btn btn-primary" disabled={c.busy || !granted || member.version !== original.version} onClick={() => void save()}>{tr("Save access")}</button>
+        {!self ? <button type="button" className="btn btn-quiet" onClick={() => setConfirmRemove(true)}>{tr("Remove from workspace")}</button> : null}
+        <button type="button" className="btn btn-quiet" onClick={onDone}>{tr("Cancel")}</button>
       </div>
       {confirmRemove ? (
         <div className="notice warn" role="alertdialog" aria-labelledby="rm-h">
-          <b id="rm-h">Remove {member.display_name}?</b>
+          <b id="rm-h">{tr("Remove")} {member.display_name}?</b>
           <p style={{ margin: '0.4rem 0' }}>They lose access straight away. What they recorded stays, attributed to them. They can rejoin with a new link.</p>
           <div className="btn-row">
-            <button type="button" className="btn btn-small btn-primary" disabled={c.busy} onClick={async () => { const r = await c.act('Member removed.', c.api.removeMember(snap.workspace.id, member.user_id)); if (r.ok) onDone(); }}>Remove</button>
-            <button type="button" className="btn btn-small btn-quiet" onClick={() => setConfirmRemove(false)}>Keep them</button>
+            <button type="button" className="btn btn-small btn-primary" disabled={c.busy} onClick={async () => { const r = await c.act('Member removed.', c.api.removeMember(snap.workspace.id, member.user_id)); if (r.ok) onDone(); }}>{tr("Remove")}</button>
+            <button type="button" className="btn btn-small btn-quiet" onClick={() => setConfirmRemove(false)}>{tr("Keep them")}</button>
           </div>
         </div>
       ) : null}
@@ -180,6 +183,7 @@ function Editor({ c, member, onDone }: { c: Ctx; member: MemberRow | undefined; 
 }
 
 function MyName({ c }: { c: Ctx }) {
+  const tr = useText();
   const { snap } = c;
   const [name, setName] = useState(snap.me.display_name);
   const key = 'my-name';
@@ -189,8 +193,8 @@ function MyName({ c }: { c: Ctx }) {
       e.preventDefault();
       await c.act('Name updated.', c.api.renameSelf(snap.workspace.id, snap.meId, shown, snap.me.version), () => { setName(shown); c.clearDraft(key); });
     }}>
-      <Field label="What people see as your name"><input type="text" maxLength={60} value={shown} onChange={(e) => c.setDraft(key, e.target.value)} /></Field>
-      <button type="submit" className="btn" disabled={c.busy || !shown.trim() || shown === snap.me.display_name}>Save name</button>
+      <Field label={tr("What people see as your name")}><input type="text" maxLength={60} value={shown} onChange={(e) => c.setDraft(key, e.target.value)} /></Field>
+      <button type="submit" className="btn" disabled={c.busy || !shown.trim() || shown === snap.me.display_name}>{tr("Save name")}</button>
     </form>
   );
 }

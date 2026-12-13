@@ -81,7 +81,7 @@ export function toDomain(s: Snapshot, changeRows: readonly ChangeRow[] = s.chang
     const limited = c.repository_id !== null && repoSources.some((x) => x.state !== 'current');
     const label = c.summary ?? c.kind;
     const out: Change = {
-      id: c.id, origin: c.kind === 'manual' ? 'manual' : 'github', summary: label, type: changeType(kinds), resources: touched, head: c.head_sha ?? '', observedAt: c.occurred_at,
+      id: c.id, origin: c.kind === 'manual' ? 'manual' : c.fact_key.startsWith('gl:') ? 'gitlab' : 'github', summary: label, type: changeType(kinds), resources: touched, head: c.head_sha ?? '', observedAt: c.occurred_at,
       coverage: limited || touched.length === 0 ? 'limited' : 'complete',
     };
     if (repo) out.repo = repo;

@@ -1,11 +1,14 @@
 'use client';
 
+import { Appearance, useText } from '../preferences/Preferences.tsx';
 import { useEffect, useState } from 'react';
 import { Wordmark } from '../ui/primitives.tsx';
 import { BackendProvider, RequireSession, SignOut } from './backend.tsx';
+import { LoginMethods } from './SocialLogin.tsx';
 import { Tutorial } from './Tutorial.tsx';
 
 function Settings({ email }: { email: string }) {
+  const tr = useText();
   const [replay, setReplay] = useState(false);
   const [workspace, setWorkspace] = useState('');
   useEffect(() => {
@@ -21,24 +24,26 @@ function Settings({ email }: { email: string }) {
     <div className="shell">
       <header className="site-header">
         <Wordmark href="/app" />
-        <nav aria-label="Main">
-          {workspace ? <a className="btn btn-small btn-quiet" href={`/app/${workspace}`}>Back to workspace</a> : null}
-          <a className="btn btn-small btn-quiet" href="/app">All workspaces</a>
+        <nav aria-label={tr("Main")}>
+          {workspace ? <a className="btn btn-small btn-quiet" href={`/app/${workspace}`}>{tr("Back to workspace")}</a> : null}
+          <a className="btn btn-small btn-quiet" href="/app">{tr("All workspaces")}</a>
         </nav>
       </header>
       <main id="main" tabIndex={-1} className="walkthrough">
-        <h1>Settings</h1>
+        <h1>{tr("Settings")}</h1>
+        <Appearance />
+        <LoginMethods />
         <section className="preference">
-          <div><h2>Account</h2><p className="muted">{email || 'Signed in'}</p></div>
+          <div><h2>{tr("Account")}</h2><p className="muted">{email || 'Signed in'}</p></div>
           <SignOut />
         </section>
         <section className="preference">
-          <div><h2>Getting started</h2><p className="muted">Review how to connect a repository, trace a change and check a release.</p></div>
-          <button id="replay" className="btn btn-accent" onClick={() => setReplay(true)}>Replay tutorial</button>
+          <div><h2>{tr("Getting started")}</h2><p className="muted">{tr("Review how to connect a repository, trace a change and check a release.")}</p></div>
+          <button id="replay" className="btn btn-accent" onClick={() => setReplay(true)}>{tr("Replay tutorial")}</button>
         </section>
         <section className="preference">
-          <div><h2>Repository access</h2><p className="muted">Review what Relay can read. Manage connections in each workspace under Repositories.</p></div>
-          <a className="btn btn-quiet" href="/connect">GitHub access</a>
+          <div><h2>{tr("Repository access")}</h2><p className="muted">{tr("Review what Relay can read. Manage connections in each workspace under Repositories.")}</p></div>
+          <a className="btn btn-quiet" href="/connect">{tr("Repository access")}</a>
         </section>
       </main>
     </div>

@@ -1,0 +1,70 @@
+import { isProvider } from '../../../../live/providers.ts';
+import { sessionOf } from '../../../../server/runtime.ts';
+import { backendConfig, githubConfig } from '../../../../server/config.ts';
+import { createServiceDb } from '../../../../server/dataApi.ts';
+import { call, DataApiError } from '../../../../server/serviceDb.ts';
+import { jsonResponse, readLimited, UUID } from '../../../../server/http.ts';
+import { finishGrant, grant, grantConfig, removeGrant, startGrant } from '../../../../server/providerAuth.ts';
+import { attachGithub, attachGitlab, browse, positive, providerReader } from '../../../../server/providerRepos.ts';
+
+export const dynamic = 'force-dynamic';
+export const runtime = 'nodejs';
+type Route = { params: Promise<{ provider: string }> };
+
+export async function GET(req: Request, route: Route) {
+  const { provider } = await route.params;
+  if (!isProvider(provider)) return jsonResponse(404, {});
+  const origin = new URL(req.url).origin;
+  const config = grantConfig(provider);
+  const me = await sessionOf(req);
+  if (!me || !config) return Response.redirect(origin + '/sign-in?consent=failed', 303);
+  return finishGrant(req, { provider, origin, user: me.userId, config });
+}
+
+export async function POST(req: Request, route: Route) {
+  const { provider } = await route.params;
+  if (!isProvider(provider)) return jsonResponse(404, {});
+  const origin = new URL(req.url).origin;
+  if (req.headers.get('origin') !== origin || req.headers.get('content-type')?.split(';')[0] !== 'application/json') return jsonResponse(403, {});
+  const config = grantConfig(provider), be = backendConfig();
+  if (!config || !be.configured) return jsonResponse(503, { error: 'configuration' });
+  const me = await sessionOf(req);
+  if (!me) return jsonResponse(401, { error: 'session' });
+  const ctx = { user: me.userId, origin, provider, config };
+  let b: Record<string, unknown>;
+  try { b = JSON.parse(new TextDecoder().decode(await readLimited(req, 4096) ?? new Uint8Array())); }
+  catch { return jsonResponse(400, {}); }
+  if (!b || typeof b.action !== 'string') return jsonResponse(400, {});
+  if (b.action === 'authorize') {
+    const result = startGrant(ctx, b.workspace);
+    return jsonResponse(200, { url: result.url }, { 'Set-Cookie': result.cookie });
+  }
+  const token = grant(req, ctx);
+  if (!token) return jsonResponse(401, { error: 'authorize' });
+  const page = b.page ?? 1, accountPage = b.accountPage ?? 1;
+  if (!positive(page) || !positive(accountPage)) return jsonResponse(400, {});
+  const read = providerReader(provider, token);
+  try {
+    if (b.action === 'list') {
+      const result = await browse(provider, read, page, b.installation, accountPage);
+      const github = githubConfig();
+      if (provider === 'github' && github.configured) result.installUrl = 'https://github.com/apps/' + github.appSlug + '/installations/new';
+      return jsonResponse(200, result);
+    }
+    if (typeof b.workspace !== 'string' || !UUID.test(b.workspace) || !positive(b.id) ||
+      (b.action !== 'connect' && !(provider === 'gitlab' && (b.action === 'sync' || b.action === 'confirm')))) return jsonResponse(400, {});
+    const db = createServiceDb(be.url);
+    if (b.action === 'connect' && !(await call<boolean>(db,'user_can_connect',{p_workspace:b.workspace,p_user:ctx.user}))) {
+      return jsonResponse(403, { error: 'role' });
+    }
+    const target = { user: ctx.user, workspace: b.workspace, id: b.id, db };
+    const id = provider === 'github' ? await attachGithub(target, read, page, b.installation, accountPage)
+      : await attachGitlab(target, read, b.action);
+    return jsonResponse(200, { id });
+  } catch (e) {
+    if (e instanceof DataApiError && e.code === '42501') return jsonResponse(403, { error: 'role' });
+    if (e instanceof Error && e.message === 'authorize') return jsonResponse(401, { error: 'authorize' }, { 'Set-Cookie': removeGrant(origin, provider) });
+    if (e instanceof Error && e.message === 'rate-limit') return jsonResponse(429, { error: 'rate-limit' });
+    return jsonResponse(502, { error: 'read-failed' });
+  }
+}

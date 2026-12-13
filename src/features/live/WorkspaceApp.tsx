@@ -1,7 +1,9 @@
 'use client';
 
+import { useText } from '../preferences/Preferences.tsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { analyzeLive, catchUpRepositories, mergeLive, openChangeRows } from '../../live/derive.ts';
+import { providerRequest } from './RepoPicker.tsx';
 import { createPoller, freshnessLabel, type PollerState } from '../../live/refresh.ts';
 import type { Res } from '../../live/errors.ts';
 import type { Snapshot } from '../../live/types.ts';
@@ -31,6 +33,7 @@ export function WorkspaceApp({ workspaceId }: { workspaceId: string }) {
 type Message = { text: string; tone: 'ok' | 'warn' | 'err' };
 
 function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string; email: string } }) {
+  const tr = useText();
   const { api, refreshSession } = useBackend();
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -102,6 +105,12 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
       let refreshed = false;
       for (const repositoryId of ids) {
         try {
+          const gitlab = snap.repositories.find(r => r.provider === 'gitlab' && r.id === repositoryId);
+          if (gitlab) {
+            await providerRequest('gitlab', { action:'sync',workspace:snap.workspace.id,id:Number(gitlab.provider_repo_id) });
+            refreshed = true;
+            continue;
+          }
           const queued = await api.requestSync(repositoryId);
           if (!queued.ok) continue;
           const response = await fetch('/api/sync', {
@@ -218,7 +227,7 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
 
   // ------------------------------------------------------------------ render
   if (removed) {
-    return <div className="shell"><main id="main" tabIndex={-1} className="stack"><h1>You are no longer in this workspace</h1><p>Someone removed you, or the workspace was deleted. What you wrote stays with the workspace.</p><a className="btn btn-accent" href="/app">Back to your workspaces</a></main></div>;
+    return <div className="shell"><main id="main" tabIndex={-1} className="stack"><h1>{tr("You are no longer in this workspace")}</h1><p>{tr("Someone removed you, or the workspace was deleted. What you wrote stays with the workspace.")}</p><a className="btn btn-accent" href="/app">{tr("Back to your workspaces")}</a></main></div>;
   }
   if (!snap || !derived) {
     return (
@@ -227,11 +236,11 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
         <main id="main" tabIndex={-1} className="stack">
           {problem ? (
             <>
-              <h1>This workspace could not be opened</h1>
+              <h1>{tr("This workspace could not be opened")}</h1>
               <Notice tone="err" role="alert">{problem}</Notice>
-              <div className="btn-row"><button type="button" className="btn btn-accent" onClick={() => void fullReload()}>Try again</button><a className="btn btn-quiet" href="/app">All workspaces</a></div>
+              <div className="btn-row"><button type="button" className="btn btn-accent" onClick={() => void fullReload()}>{tr("Try again")}</button><a className="btn btn-quiet" href="/app">{tr("All workspaces")}</a></div>
             </>
-          ) : <p role="status" className="muted">Loading the workspace…</p>}
+          ) : <p role="status" className="muted">{tr("Loading the workspace…")}</p>}
         </main>
       </div>
     );
@@ -253,13 +262,13 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
       <header className="statusbar">
         <div className="shell statusbar-inner">
           <Wordmark href="/" />
-          <span className="metric"><b>{snap.workspace.name}</b> <span className="muted small">you are {snap.me.display_name}, {snap.me.role}</span></span>
-          <span className="metric" data-testid="status-review">Needs review <b>{a.outcome === 'incomplete' ? '?' : a.counts.affected}</b></span>
+          <span className="metric"><b>{snap.workspace.name}</b> <span className="muted small">{tr("you are")} {snap.me.display_name}, {snap.me.role}</span></span>
+          <span className="metric" data-testid="status-review">{tr("Needs review")} <b>{a.outcome === 'incomplete' ? '?' : a.counts.affected}</b></span>
           <span className="metric" data-testid="freshness">{freshnessLabel(Date.now(), snap.fetchedAt)}</span>
           <span style={{ marginLeft: 'auto' }} className="row">
-            <button type="button" className="btn btn-small btn-quiet" disabled={busy} onClick={() => void fullReload()}>Refresh</button>
-            <a className="btn btn-small btn-quiet" href={`/app/settings?workspace=${workspaceId}`}>Settings</a>
-            <a className="btn btn-small btn-quiet" href="/app">All workspaces</a>
+            <button type="button" className="btn btn-small btn-quiet" disabled={busy} onClick={() => void fullReload()}>{tr("Refresh")}</button>
+            <a className="btn btn-small btn-quiet" href={`/app/settings?workspace=${workspaceId}`}>{tr("Settings")}</a>
+            <a className="btn btn-small btn-quiet" href="/app">{tr("All workspaces")}</a>
             <SignOut />
           </span>
         </div>
@@ -269,23 +278,23 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
         <div role="status" aria-live="polite" className="sr-only" data-testid="announce">{message?.tone === 'ok' ? message.text : ''}</div>
         {message && message.tone !== 'ok' ? (
           <div className={`notice ${message.tone === 'err' ? 'err' : 'warn'}`} role={message.tone === 'err' ? 'alert' : 'status'} style={{ marginTop: '0.75rem' }}>
-            {message.text} <button type="button" className="rowbtn" onClick={() => setMessage(null)}>Dismiss</button>
+            {message.text} <button type="button" className="rowbtn" onClick={() => setMessage(null)}>{tr("Dismiss")}</button>
           </div>
         ) : null}
         {failing ? (
           <div className="notice warn" role="status" style={{ marginTop: '0.75rem' }}>
             Could not refresh just now, so this screen may be out of date ({freshnessLabel(Date.now(), snap.fetchedAt).toLowerCase()}). Relay will try again{poll.nextInMs ? ` in ${Math.round(poll.nextInMs / 1000)} seconds` : ' when the tab is visible'}.{' '}
-            <button type="button" className="rowbtn" onClick={() => void fullReload()}>Refresh now</button>
+            <button type="button" className="rowbtn" onClick={() => void fullReload()}>{tr("Refresh now")}</button>
           </div>
         ) : null}
         {snap.truncated.length ? <div className="notice warn" role="status" style={{ marginTop: '0.75rem' }}>Relay loaded only part of {snap.truncated.join(', ')}. What is missing is unknown, not absent.</div> : null}
 
-        <h1 className="sr-only">Relay workspace {snap.workspace.name}</h1>
+        <h1 className="sr-only">{tr("Relay workspace")} {snap.workspace.name}</h1>
         <div className="app">
-          <nav className="sidenav" aria-label="Sections">
+          <nav className="sidenav" aria-label={tr("Sections")}>
             {SECTIONS.map((s) => (
               <button key={s.id} type="button" {...(section === s.id ? { 'aria-current': 'page' as const } : {})} onClick={() => go(s.id)}>
-                <span>{s.label}</span>
+                <span>{tr(s.label)}</span>
                 {s.id === 'impact' && a.counts.affected ? <span className="count">{a.counts.affected}</span> : null}
                 {s.id === 'workboard' && activeTasks.length > 0 ? <span className="count">{activeTasks.length}</span> : null}
               </button>

@@ -1,5 +1,6 @@
 'use client';
 
+import { useText } from '../../preferences/Preferences.tsx';
 import { useMemo, useState } from 'react';
 import { buildAlternatives, effort, formatMinutes, recommend, whoCanHelp } from '../../../domain/recovery.ts';
 import type { Alternative, Constraints, StrategyId } from '../../../domain/types.ts';
@@ -15,6 +16,7 @@ const REVERSIBILITY: Record<Alternative['reversibility'], string> = {
 };
 
 export function RecoverySection({ c }: { c: Ctx }) {
+  const tr = useText();
   const { snap, analysis, model } = c;
   const lead = canLead(snap.me.role);
   const canPropose = snap.me.role !== 'viewer';
@@ -48,14 +50,14 @@ export function RecoverySection({ c }: { c: Ctx }) {
   const label = (id: string | null) => (id ? model.resources.find((r) => r.id === id)?.label ?? 'a resource you cannot see' : 'None');
 
   if (releases.length === 0) {
-    return <div className="stack"><h2 id="section-heading" tabIndex={-1}>Recovery</h2><p className="notice" role="status">A recovery plan belongs to a release. Create a release first, on the Releases screen.</p><button type="button" className="btn" onClick={() => c.go('releases')}>Open releases</button></div>;
+    return <div className="stack"><h2 id="section-heading" tabIndex={-1}>{tr("Recovery")}</h2><p className="notice" role="status">A recovery plan belongs to a release. Create a release first, on the Releases screen.</p><button type="button" className="btn" onClick={() => c.go('releases')}>{tr("Open releases")}</button></div>;
   }
 
   return (
     <div className="stack">
-      <h2 id="section-heading" tabIndex={-1}>Recovery</h2>
+      <h2 id="section-heading" tabIndex={-1}>{tr("Recovery")}</h2>
       <div className="row">
-        <label htmlFor="rec-release" className="small">Release</label>
+        <label htmlFor="rec-release" className="small">{tr("Release")}</label>
         <select id="rec-release" value={rel?.id ?? ''} onChange={(e) => { setReleaseId(e.target.value); setChosen(null); }}>
           {releases.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
         </select>
@@ -69,9 +71,9 @@ export function RecoverySection({ c }: { c: Ctx }) {
           {plan?.status === 'approved' ? (
             <section className="card stack" aria-labelledby="plan-h" data-testid="approved-plan">
               <h3 id="plan-h" style={{ margin: 0 }}>Approved plan: {approvedAlt?.title ?? plan.strategy_id}</h3>
-              <p style={{ margin: 0 }}>Approved by {memberName(snap, plan.approved_by)}. {rm && !rm.restricted ? `${rm.tasks.filter((t) => t.status === 'done').length} of ${rm.tasks.filter((t) => t.status !== 'cancelled').length} tasks done.` : ''}</p>
+              <p style={{ margin: 0 }}>{tr("Approved by")} {memberName(snap, plan.approved_by)}. {rm && !rm.restricted ? `${rm.tasks.filter((t) => t.status === 'done').length} of ${rm.tasks.filter((t) => t.status !== 'cancelled').length} tasks done.` : ''}</p>
               {rm && !rm.restricted && rm.planStale ? <p className="notice warn" role="status"><StatePill state="stale" /> The impact changed after approval. Approve a new plan to replace this one.</p> : null}
-              <div className="btn-row"><button type="button" className="btn btn-primary" onClick={() => c.go('workboard')}>Open the workboard</button></div>
+              <div className="btn-row"><button type="button" className="btn btn-primary" onClick={() => c.go('workboard')}>{tr("Open the workboard")}</button></div>
             </section>
           ) : null}
 
@@ -80,10 +82,10 @@ export function RecoverySection({ c }: { c: Ctx }) {
           ) : (
             <>
               <section className="card stack" aria-labelledby="cons-h">
-                <h3 id="cons-h" style={{ margin: 0 }}>What must stay true</h3>
-                <label className="check"><input type="checkbox" checked={constraints.keepMigration} onChange={(e) => setConstraints({ ...constraints, keepMigration: e.target.checked })} /> <span>Keep the migration that already ran</span></label>
-                <label className="check"><input type="checkbox" checked={constraints.keepContract} onChange={(e) => setConstraints({ ...constraints, keepContract: e.target.checked })} /> <span>Keep the public contract unchanged</span></label>
-                <Field label="Most person-minutes I can spend" hint="(leave empty for no limit)">
+                <h3 id="cons-h" style={{ margin: 0 }}>{tr("What must stay true")}</h3>
+                <label className="check"><input type="checkbox" checked={constraints.keepMigration} onChange={(e) => setConstraints({ ...constraints, keepMigration: e.target.checked })} /> <span>{tr("Keep the migration that already ran")}</span></label>
+                <label className="check"><input type="checkbox" checked={constraints.keepContract} onChange={(e) => setConstraints({ ...constraints, keepContract: e.target.checked })} /> <span>{tr("Keep the public contract unchanged")}</span></label>
+                <Field label={tr("Most person-minutes I can spend")} hint={tr("(leave empty for no limit)")}>
                   <input type="number" min={0} max={100000} inputMode="numeric" value={maxText} style={{ width: '8rem' }} onChange={(e) => {
                     setMaxText(e.target.value);
                     const n = e.target.value.trim() === '' ? null : Number(e.target.value);
@@ -94,7 +96,7 @@ export function RecoverySection({ c }: { c: Ctx }) {
               </section>
 
               <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0 }}>
-                <legend className="sr-only">Recovery strategies</legend>
+                <legend className="sr-only">{tr("Recovery strategies")}</legend>
                 {alternatives.map((a) => {
                   const out = rec.excluded.find((x) => x.id === a.id);
                   const e = effort(a.tasks);
@@ -103,7 +105,7 @@ export function RecoverySection({ c }: { c: Ctx }) {
                       <div className="row">
                         <input type="radio" name="strategy" checked={effective === a.id} disabled={!!out} onChange={() => setChosen(a.id)} />
                         <b>{a.title}</b>
-                        {rec.recommended === a.id ? <span className="tag">Recommended</span> : null}
+                        {rec.recommended === a.id ? <span className="tag">{tr("Recommended")}</span> : null}
                         {out ? <span className="tag">Not allowed: {out.because}</span> : null}
                         <span className="muted small">{formatMinutes(e)}</span>
                       </div>
@@ -118,8 +120,8 @@ export function RecoverySection({ c }: { c: Ctx }) {
               {selected ? (
                 <section className="card stack" aria-labelledby="sel-h">
                   <h3 id="sel-h" style={{ margin: 0 }}>{selected.title}</h3>
-                  {selected.prerequisites.length ? <><b className="small">Must be true first</b><ul className="tight" style={{ margin: 0 }}>{selected.prerequisites.map((p) => <li key={p}>{p}</li>)}</ul></> : null}
-                  {selected.assumptions.length ? <><b className="small">Assumed, not checked</b><ul className="tight" style={{ margin: 0 }}>{selected.assumptions.map((p) => <li key={p}>{p}</li>)}</ul></> : null}
+                  {selected.prerequisites.length ? <><b className="small">{tr("Must be true first")}</b><ul className="tight" style={{ margin: 0 }}>{selected.prerequisites.map((p) => <li key={p}>{p}</li>)}</ul></> : null}
+                  {selected.assumptions.length ? <><b className="small">{tr("Assumed, not checked")}</b><ul className="tight" style={{ margin: 0 }}>{selected.assumptions.map((p) => <li key={p}>{p}</li>)}</ul></> : null}
                   <b className="small">Tasks ({selected.tasks.length})</b>
                   <ol className="tight" style={{ margin: 0 }}>
                     {selected.tasks.map((t) => {
@@ -129,13 +131,13 @@ export function RecoverySection({ c }: { c: Ctx }) {
                       return (
                         <li key={t.key}>
                           {t.title} <span className="muted small">on {label(t.resourceId)}; {t.ownerId ? `owner ${memberName(snap, t.ownerId)}` : 'no owner yet'}.</span>
-                          {h && h.helpers.length ? <span className="muted small"> Could help: {h.helpers.slice(0, 2).map((x) => memberName(snap, x.personId)).join(', ')}.</span> : null}
+                          {h && h.helpers.length ? <span className="muted small"> {tr("Could help:")} {h.helpers.slice(0, 2).map((x) => memberName(snap, x.personId)).join(', ')}.</span> : null}
                           {lead && (!plan || plan.status !== 'approved' || plan.strategy_id !== selected.id) ? (
                             <span> <label className="sr-only" htmlFor={id}>Estimate in minutes: {t.title}</label>
                               <input id={id} type="number" min={0} max={10000} step={1} inputMode="numeric" placeholder="Unknown" style={{ width: '6.5rem' }}
                                 value={est[key] ?? ''} onChange={(e) => { const n = e.target.value.trim() === '' ? null : Number(e.target.value); setEst({ ...est, [key]: n !== null && Number.isFinite(n) && n >= 0 ? Math.floor(n) : null }); }} />
                             </span>
-                          ) : t.minutes !== null ? <span className="muted small"> {t.minutes} min</span> : <span className="muted small"> estimate unknown</span>}
+                          ) : t.minutes !== null ? <span className="muted small"> {t.minutes} min</span> : <span className="muted small"> {tr("estimate unknown")}</span>}
                         </li>
                       );
                     })}
@@ -144,9 +146,9 @@ export function RecoverySection({ c }: { c: Ctx }) {
 
                   <div className="btn-row">
                     {canPropose && rel ? (
-                      <button type="button" className="btn btn-primary" disabled={c.busy} onClick={() => void c.act('Plan proposed. A lead can approve it.', c.api.createPlan(snap.workspace.id, rel.id, selected.id, analysis.key, snap.meId))}>Propose this plan</button>
+                      <button type="button" className="btn btn-primary" disabled={c.busy} onClick={() => void c.act('Plan proposed. A lead can approve it.', c.api.createPlan(snap.workspace.id, rel.id, selected.id, analysis.key, snap.meId))}>{tr("Propose this plan")}</button>
                     ) : null}
-                    {!canPropose ? <span className="muted small">Viewers can read plans but not propose them.</span> : null}
+                    {!canPropose ? <span className="muted small">{tr("Viewers can read plans but not propose them.")}</span> : null}
                   </div>
                 </section>
               ) : null}
@@ -156,14 +158,14 @@ export function RecoverySection({ c }: { c: Ctx }) {
           {proposal && rel ? (
             <section className="card stack" aria-labelledby="prop-h" data-testid="proposed-plan">
               <h3 id="prop-h" style={{ margin: 0 }}>Proposed: {proposedAlt?.title ?? proposal.strategy_id}</h3>
-              <p style={{ margin: 0 }}>Proposed by {memberName(snap, proposal.created_by)}. It becomes work only when a lead approves it.</p>
+              <p style={{ margin: 0 }}>{tr("Proposed by")} {memberName(snap, proposal.created_by)}. It becomes work only when a lead approves it.</p>
               {proposal.analysis_key !== analysis.key ? <p className="notice warn" role="status"><StatePill state="stale" /> The impact changed since this was proposed, so it cannot be approved as written. Propose it again.</p> : null}
               {lead && proposedAlt && proposal.analysis_key === analysis.key ? (
                 <div className="btn-row">
-                  <button type="button" className="btn btn-accent" disabled={c.busy || !analysis.complete || proposedAlt.tasks.length > 100} onClick={() => void c.act((n: number) => `Plan approved with ${n} tasks.`, c.api.approvePlan(proposal.id, proposal.version, analysis.key, proposedAlt.tasks.map((t) => ({ key: t.key, title: t.title, owner: t.ownerId, resource_id: t.resourceId, minutes: t.minutes, after: t.after }))))}>Approve this plan</button>
+                  <button type="button" className="btn btn-accent" disabled={c.busy || !analysis.complete || proposedAlt.tasks.length > 100} onClick={() => void c.act((n: number) => `Plan approved with ${n} tasks.`, c.api.approvePlan(proposal.id, proposal.version, analysis.key, proposedAlt.tasks.map((t) => ({ key: t.key, title: t.title, owner: t.ownerId, resource_id: t.resourceId, minutes: t.minutes, after: t.after }))))}>{tr("Approve this plan")}</button>
                 </div>
               ) : null}
-              {!lead ? <p className="muted small" style={{ margin: 0 }}>Waiting for a lead to approve.</p> : null}
+              {!lead ? <p className="muted small" style={{ margin: 0 }}>{tr("Waiting for a lead to approve.")}</p> : null}
             </section>
           ) : null}
         </>

@@ -6,7 +6,7 @@ The private development branch is `relay/takeover`. A green GitHub Actions check
 
 1. Use the authorized Relay account and confirm the Amplify Basic plan and remaining backend allowance. Check the AWS account and region locally. Keep CLI sign-in links, session codes and identity output private. Stop on an unexpected account or paid plan.
 2. Use the existing Relay project mapping. Keep test, preview and production data separate. Never point `RELAY_TEST_DATABASE_URL` at any hosted workspace. Keep `RELAY_E2E_FAKE_BACKEND` unset.
-3. Inspect the migration history before applying the pending migrations. Check for releases with multiple approved plans in an existing database. The new unique index rejects conflicting rows. Preserve the history and resolve any conflict deliberately. A clean database passed all 14 migrations on PostgreSQL 16.
+3. Inspect the migration history before applying the pending migrations. Check for releases with multiple approved plans in an existing database. The new unique index rejects conflicting rows. Preserve the history and resolve any conflict deliberately. A clean database passed all 15 migrations on PostgreSQL 16.
 4. With the Gen 3 CLI authenticated in the intended project, run `aws amplifygen3 deploy` from the repository root for a preview. Verify the target before continuing. Do not pass the production flag. See the [AWS Amplify deployment guide](https://docs.aws.amazon.com/amplify/latest/userguide/deploy-with-ai-agents.html).
 
 ## Configuration and verification
@@ -15,7 +15,27 @@ Amplify supplies `AMPLIFY_BACKEND_URL` and `AMPLIFY_BACKEND_PUBLISHABLE_KEY`. Th
 
 Generate the read-only settings for the actual origin using `node scripts/github-manifest.ts https://YOUR-PREVIEW-HOST`. The default permits installation only on the app owner’s account. For a deployment serving other accounts, use `node scripts/github-manifest.ts --public https://YOUR-HOST` and confirm **Any account** on GitHub. This prints a manifest without registering the app or publishing source code. Test the production configuration with a second authorized GitHub account.
 
-Set the [GitHub App](github-app.manifest.json) URLs to the preview origin, including `/api/github/callback` and `/api/github/webhook`. Use only a dedicated approved test repository and the read-only permissions in the manifest. Keep the app ID, slug, client ID, client secret, PEM key, webhook secret and independent state secret in the server environment using [.env.example](../.env.example). Leave the optional scheduler off. The connection manager must explicitly choose a repository. Installation alone is insufficient.
+Set the [GitHub App](github-app.manifest.json) URLs to the preview origin, including both callbacks below and the webhook at `/api/github/webhook`. Use only a dedicated approved test repository and the read-only permissions in the manifest. Keep the app ID, slug, client ID, client secret, PEM key, webhook secret and independent state secret in the server environment using [.env.example](../.env.example). Leave the optional scheduler off. The connection manager must explicitly choose a repository. Installation alone is insufficient.
+
+## Sign-in and repository access
+
+Use separate registrations per environment. In this table, `BACKEND` is the Amplify backend origin and `SITE` is the Next.js origin. Register the full URLs with the correct scheme and port. Configure a trusted origin for a separately hosted site. Never use a wildcard.
+
+| Registration | Redirects | Purpose |
+| --- | --- | --- |
+| GitHub OAuth App | `BACKEND/auth/callback/github` | Sign-in through Amplify |
+| Read-only GitHub App | `SITE/api/github/callback` first, then `SITE/api/providers/github` | App installation and the signed-in user's selection |
+| Confidential GitLab.com application | `BACKEND/auth/callback/gitlab` and `SITE/api/providers/gitlab` | Sign-in with `openid`, `email` and `profile`. The picker separately requests `read_api`. |
+
+1. Export the registered **public** IDs as `GITHUB_LOGIN_CLIENT_ID` and `GITLAB_CLIENT_ID`. Run `npm run auth:configure` at the project root. Review the resulting `amplify.jsonc` before deployment. The command keeps password sign-in, enables account linking and writes references to secrets. It leaves an omitted provider unchanged. Do not add unverified addresses to the trusted provider list.
+2. Set `GITHUB_LOGIN_CLIENT_SECRET` and `GITLAB_CLIENT_SECRET` in the local backend's ignored `.secrets/client_secrets.env` and restart `aws amplifygen3 local run`. For hosted preview, store each with `aws amplifygen3 var set NAME --secret --scope BACKEND --env preview` using secure standard input. Replace NAME with the variable name. Local secrets do not deploy.
+3. The Next.js server also needs `GITLAB_CLIENT_ID`, `GITLAB_CLIENT_SECRET`, the GitHub App configuration above and a random `RELAY_STATE_SECRET` of at least 32 characters. Use server-only environment storage. Keep GitHub login and App credentials separate. Redeploy after configuration changes.
+4. Check `/api/providers` for two true flags and verify both sign-in buttons are available. Flags only confirm configuration. Sign in with each provider in a clean browser, finish the tutorial and authorize the repository picker. Verify both a new workspace and an existing one. Test cancellation, revoked permission and the expiry path. Verify member scope with a second account. For a user with an existing password, sign in first and use **Settings → Sign-in methods**.
+5. Verify the selected repository and default branch against the provider. For GitLab check path changes, missing permissions and limited pipeline coverage. For GitHub verify private installation scope and a signed delivery. An installation without a workspace selection must never connect a repository.
+
+Picker access is encrypted in a provider-specific HttpOnly cookie, bound to the signed-in user and origin for at most one hour. Sign-out clears local grants. Private repository access also requires a current workspace entitlement. Use the provider's authorized applications page to revoke consent permanently.
+
+## Preview checks
 
 - Run `npm run release:check -- https://YOUR-PREVIEW-HOST` with Chromium installed. This read-only check covers the home page, sign-up controls at two widths, cache policy, retired route and configuration flags. A missing integration fails the check. Credential validity and signed delivery require the separate checks below.
 - Create an account from an invite. Finish or skip the tutorial, join, open Settings and replay the tutorial. Check sign-in from a clean browser and confirm the invitation was used only once. Verify a password reset via the intended mail provider.

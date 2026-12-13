@@ -8,6 +8,7 @@
   "author": "Tazio Petersen",
   "scripts": {
     "local": "sh scripts/local.sh",
+    "auth:configure": "node scripts/configure-auth.mjs",
     "release:check": "node scripts/check-release.mjs",
     "dev": "next dev",
     "build": "next build",

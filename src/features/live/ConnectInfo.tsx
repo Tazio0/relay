@@ -24,12 +24,14 @@ export function ConnectInfo() {
       <header className="site-header"><Wordmark /><nav aria-label="Main"><a className="btn btn-small btn-quiet" href="/sign-in">Sign in</a></nav></header>
       <main id="main" tabIndex={-1} className="stack">
         <h1>Connect a repository</h1>
-        <p className="muted">Relay reads your repository through a read-only GitHub App that you install on the repositories you choose. It never writes to a repository and never asks for a personal access token.</p>
+        <p className="muted">Relay uses the GitHub App or GitLab read-only API access. Signing in identifies you. You choose which repository to connect to a workspace. Relay never writes to your code.</p>
 
-        {health === null ? <p role="status" className="muted">Checking what this deployment supports…</p> : null}
+        <section><h2>GitLab</h2><p>Choose a project from your GitLab.com memberships. Relay reads its default branch, compares changed paths and shows limited issue, merge request and pipeline summaries. Reauthorize when your read session expires. GitLab pipelines cannot approve GitHub workflow gates.</p></section>
+      <h2>GitHub</h2>
+      {health === null ? <p role="status" className="muted">Checking what this deployment supports…</p> : null}
         {health === 'unknown' ? <Notice tone="warn" role="status">Could not check this deployment. Connecting is not set up or not available right now. You can still check a manifest locally.</Notice> : null}
         {h && !h.backend ? <Notice tone="warn" role="status">Connecting is not set up in this deployment: it has no accounts backend yet. You can still check a manifest locally.</Notice> : null}
-        {h && h.backend && !h.github ? <Notice tone="warn" role="status">Accounts are available, but the GitHub App is not configured here, so repositories cannot be connected yet. You can still sign in, create a workspace and add resources from a manifest.</Notice> : null}
+        {h && h.backend && !h.github ? <Notice tone="warn" role="status">The GitHub App is not configured here. You can still sign in, create a workspace and add resources from a manifest.</Notice> : null}
         {h && h.backend && h.github ? (
           <Notice tone="ok" role="status">GitHub integration is configured. Sign in, open a workspace, and choose Repositories.{h.scheduledSync ? '' : ' Scheduled catch-up is not configured, so repositories sync on demand and when events arrive.'}</Notice>
         ) : null}

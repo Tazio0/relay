@@ -13,7 +13,7 @@ import { createRunnerStore, createWebhookStore } from './stores.ts';
 /** The one place that reads the environment and builds real dependencies. Route files stay thin. */
 const nativeFetch: FetchLike = (url, init) => fetch(url, init as RequestInit) as unknown as ReturnType<FetchLike>;
 
-async function sessionOf(req: Request): Promise<{ userId: string } | null> {
+export async function sessionOf(req: Request): Promise<{ userId: string } | null> {
   const be = backendConfig();
   if (!be.configured) return null;
   try {

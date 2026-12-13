@@ -55,7 +55,7 @@ const COLS = {
   member: 'user_id,role,display_name,scope_all,can_connect_repos,version',
   joinLink: 'id,role,created_at,expires_at,max_uses,use_count,revoked_at',
   installation: 'id,account_login,status',
-  repo: 'id,provider_repo_id,full_name,visibility,default_branch,status,content_inspection,last_sync_at,installation_id,version',
+  repo: 'id,provider,provider_repo_id,full_name,visibility,default_branch,status,content_inspection,last_sync_at,installation_id,version',
   source: 'repository_id,kind,state,last_success_at,scope_note,omissions,next_action,updated_at',
   resource: 'id,repository_id,stable_key,kind,label,paths,owner_user_id,archived_at',
   dependency: 'id,from_resource,to_resource,kind,confidence,status,evidence,version',

@@ -160,6 +160,12 @@ const cookieOf = (res: Response) => /relay_github_intent=([^;]+)/.exec(res.heade
 const callbackReq = (cookie: string, q: string) => new Request(`${ORIGIN}/api/github/callback?${q}`, { headers: cookie ? { cookie: `${INTENT_COOKIE}=${cookie}` } : {} });
 
 describe('connection routes', () => {
+  it('never connects directly from an unsolicited installation callback', async () => {
+    const w = connectWorld();
+    const result = await callbackRoute(callbackReq('', 'installation_id=7&setup_action=install&code=unused'),w.deps);
+    assert.equal(result.headers.get('location'), ORIGIN+'/app?pick=github');
+    assert.equal(w.f.calls.length,0);
+  });
   it('says exactly what is missing when the GitHub App is not configured', async () => {
     const w = connectWorld();
     const res = await startRoute(startReq({ workspaceId: WS, repository: 'a/b' }), { ...w.deps, github: null, githubStatus: { missing: ['GITHUB_APP_ID'], invalid: [] } });

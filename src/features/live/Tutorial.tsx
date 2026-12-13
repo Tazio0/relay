@@ -1,5 +1,6 @@
 'use client';
 
+import { useText } from '../preferences/Preferences.tsx';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { LiveApi } from '../../live/api.ts';
 import { Notice, Wordmark } from '../ui/primitives.tsx';
@@ -18,9 +19,9 @@ const chapters = [
   {
     title: 'Connect the work you want to follow',
     label: 'Repositories',
-    body: 'Open Repositories in your workspace. Owners and authorised leads can choose which GitHub repositories Relay reads.',
+    body: 'Open Repositories in your workspace. Owners and authorised leads can connect repositories.',
     steps: [
-      'Enter the repository URL, choose Continue on GitHub and grant the app access to the selected repository.',
+      'Choose GitHub or GitLab, allow read access and select a repository. Pick an existing workspace or create one.',
       'Run Sync now. Open Sources to check what Relay could read and which permissions are missing.',
       'To describe dependencies yourself, use Add resources from a manifest. Choose the repository whose file paths it describes.',
     ],
@@ -60,6 +61,7 @@ const chapters = [
 type Outcome = 'completed' | 'skipped';
 
 export function Tutorial({ onExit, replay = false }: { onExit: (outcome: Outcome) => Promise<boolean>; replay?: boolean }) {
+  const tr = useText();
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -75,32 +77,32 @@ export function Tutorial({ onExit, replay = false }: { onExit: (outcome: Outcome
   }
   return (
     <div className="shell">
-      <header className="site-header"><Wordmark /><span className="muted small">Getting started</span></header>
+      <header className="site-header"><Wordmark /><span className="muted small">{tr("Getting started")}</span></header>
       <main id="main" tabIndex={-1} className="walkthrough">
         <div className="row between">
-          <span className="eyebrow">{replay ? 'Relay tutorial' : 'Welcome to Relay'}</span>
-          <button type="button" className="btn btn-small btn-quiet" disabled={busy} onClick={() => void leave('skipped')}>{replay ? 'Close tutorial' : 'Skip tutorial'}</button>
+          <span className="eyebrow">{replay ? tr('Relay tutorial') : tr('Welcome to Relay')}</span>
+          <button type="button" className="btn btn-small btn-quiet" disabled={busy} onClick={() => void leave('skipped')}>{replay ? tr('Close tutorial') : tr('Skip tutorial')}</button>
         </div>
-        <ol className="chapters" aria-label="Tutorial progress">
+        <ol className="chapters" aria-label={tr("Tutorial progress")}>
           {chapters.map((ch, i) => (
-            <li key={ch.label} aria-current={step === i ? 'step' : undefined} className={i <= step ? 'visited' : ''}>
-              <button type="button" disabled={busy} onClick={() => setStep(i)} aria-label={`Step ${i + 1}, ${ch.label}`}>
-                <span className="mono">0{i + 1}</span><span>{ch.label}</span>
+            <li key={tr(ch.label)} aria-current={step === i ? 'step' : undefined} className={i <= step ? 'visited' : ''}>
+              <button type="button" disabled={busy} onClick={() => setStep(i)} aria-label={`${tr("Step")} ${i + 1}, ${tr(ch.label)}`}>
+                <span className="mono">0{i + 1}</span><span>{tr(ch.label)}</span>
               </button>
             </li>
           ))}
         </ol>
         <section aria-labelledby="tutorial-heading">
-          <p className="muted small">Step {step + 1} of {chapters.length}</p>
-          <h1 ref={heading} tabIndex={-1} id="tutorial-heading">{chapter.title}</h1>
-          <p className="intro">{chapter.body}</p>
-          <ol className="instructions">{chapter.steps.map(line => <li key={line}>{line}</li>)}</ol>
+          <p className="muted small">{tr("Step")} {step + 1} {tr("of")} {chapters.length}</p>
+          <h1 ref={heading} tabIndex={-1} id="tutorial-heading">{tr(chapter.title)}</h1>
+          <p className="intro">{tr(chapter.body)}</p>
+          <ol className="instructions">{chapter.steps.map(line => <li key={line}>{tr(line)}</li>)}</ol>
         </section>
-        {failed ? <Notice tone="err" role="alert">We couldn’t save your choice. Check your connection and try again.</Notice> : null}
+        {failed ? <Notice tone="err" role="alert">{tr("We couldn’t save your choice. Check your connection and try again.")}</Notice> : null}
         <div className="row between">
-          {step > 0 ? <button className="btn btn-quiet" type="button" disabled={busy} onClick={() => setStep(step - 1)}>Back</button> : <span className="small muted">Replay anytime in Settings.</span>}
+          {step > 0 ? <button className="btn btn-quiet" type="button" disabled={busy} onClick={() => setStep(step - 1)}>{tr("Back")}</button> : <span className="small muted">{tr("Replay anytime in Settings.")}</span>}
           <button className="btn btn-accent" type="button" disabled={busy} onClick={() => last ? void leave('completed') : setStep(step + 1)}>
-            {last ? (replay ? 'Back to Settings' : 'Finish tutorial') : 'Next'}
+            {last ? (replay ? 'Back to Settings' : 'Finish tutorial') : tr('Next')}
           </button>
         </div>
       </main>
@@ -109,6 +111,7 @@ export function Tutorial({ onExit, replay = false }: { onExit: (outcome: Outcome
 }
 
 export function FirstVisit({ api, userId, children }: { api: LiveApi; userId: string; children: ReactNode }) {
+  const tr = useText();
   const [state, setState] = useState<'checking' | 'new' | 'ready' | 'error'>('checking');
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -127,13 +130,13 @@ export function FirstVisit({ api, userId, children }: { api: LiveApi; userId: st
   }} />;
   return (
     <main className="shell walkthrough" id="main" tabIndex={-1}>
-      {state === 'checking' ? <p role="status">Opening Relay…</p> : (
+      {state === 'checking' ? <p role="status">{tr("Opening Relay…")}</p> : (
         <div className="stack">
-          <h1>We couldn’t load your preferences</h1>
-          <p role="alert">Try again or continue and open the tutorial from Settings.</p>
+          <h1>{tr("We couldn’t load your preferences")}</h1>
+          <p role="alert">{tr("Try again or continue and open the tutorial from Settings.")}</p>
           <div className="btn-row">
-            <button className="btn btn-primary" onClick={() => { setState('checking'); setAttempt(a => a + 1); }}>Retry</button>
-            <button className="btn" onClick={() => setState('ready')}>Continue</button>
+            <button className="btn btn-primary" onClick={() => { setState('checking'); setAttempt(a => a + 1); }}>{tr("Retry")}</button>
+            <button className="btn" onClick={() => setState('ready')}>{tr("Continue")}</button>
           </div>
         </div>
       )}

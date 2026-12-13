@@ -1,5 +1,6 @@
 'use client';
 
+import { useText } from '../preferences/Preferences.tsx';
 import { createClient } from '@aws-amplifygen3/backend-client-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createLiveApi, type DataClient, type LiveApi } from '../../live/api.ts';
@@ -11,7 +12,10 @@ import { FirstVisit } from './Tutorial.tsx';
 type AuthResult = { data?: unknown; error: { message?: string; status?: number } | null };
 /** The few auth calls Relay makes. The Amplify auth client satisfies this shape. */
 export interface AuthPort {
-  signIn: { email(p: { email: string; password: string }): Promise<AuthResult> };
+  listAccounts(): Promise<{data: {accounts: {providerId: string}[]} | null}>;
+  linkAccount(p: {provider: string; callbackURL: string}): Promise<{data?: {url:string|null} | null;error:unknown}>;
+  getMethods?(): Promise<{data: {social: {id:string}[]; oauth: {id:string}[]} | null}>;
+  signIn: { social(p: {provider:string;callbackURL:string}): Promise<{data?:{url:string|null};error:unknown}>; email(p: { email: string; password: string }): Promise<AuthResult> };
   signUp: { email(p: { email: string; password: string; name?: string }): Promise<AuthResult> };
   signOut(): Promise<{ error: { message?: string } | null }>;
   getSession(): Promise<{ data: { session: { user?: { id?: string; email?: string | null } } | null }; error: { message?: string } | null }>;
@@ -74,44 +78,52 @@ export function BackendProvider({ children }: { children: ReactNode }) {
 }
 
 function NotConfigured() {
+  const tr = useText();
   return (
     <div className="shell">
       <header className="site-header"><Wordmark /></header>
       <main id="main" tabIndex={-1} className="walkthrough">
-        <h1>Sign-in is unavailable</h1>
-        <Notice tone="warn" role="status">This deployment is missing its account connection. Contact the person who manages Relay.</Notice>
-        <div className="btn-row"><a className="btn" href="/">Home</a><a className="btn btn-quiet" href="/import">Check a manifest locally</a></div>
+        <h1>{tr("Sign-in is unavailable")}</h1>
+        <Notice tone="warn" role="status">{tr("This deployment is missing its account connection. Contact the person who manages Relay.")}</Notice>
+        <div className="btn-row"><a className="btn" href="/">{tr("Home")}</a><a className="btn btn-quiet" href="/import">{tr("Check a manifest locally")}</a></div>
       </main>
     </div>
   );
 }
 
+export async function endSession(auth: AuthPort) {
+  await fetch('/api/providers', { method: 'DELETE' }).catch(() => undefined);
+  return auth.signOut();
+}
+
 export function SignOut() {
+  const tr = useText();
   const { auth } = useBackend();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   async function leave() {
     setBusy(true);
     try {
-      if (!(await auth.signOut()).error) { window.location.replace('/sign-in'); return; }
+      if (!(await endSession(auth)).error) { window.location.replace('/sign-in'); return; }
     } catch { /* Keep the account visible until sign-out is confirmed. */ }
     setBusy(false);
     setError(true);
   }
   return <>
-    <button type="button" className="btn btn-small btn-quiet" disabled={busy} onClick={() => void leave()}>Sign out</button>
-    {error ? <span role="alert">Sign-out failed. Please retry.</span> : null}
+    <button type="button" className="btn btn-small btn-quiet" disabled={busy} onClick={() => void leave()}>{tr("Sign out")}</button>
+    {error ? <span role="alert">{tr("Sign-out failed. Please retry.")}</span> : null}
   </>;
 }
 
 /** Renders `children(user)` for a signed-in person, otherwise sends them to sign in. */
 export function RequireSession({ children, next }: { children: (user: { id: string; email: string }) => ReactNode; next: string }) {
+  const tr = useText();
   const { session, api } = useBackend();
   useEffect(() => {
     if (session.status === 'signed-out') window.location.replace(`/sign-in?next=${encodeURIComponent(next)}`);
   }, [session.status, next]);
   if (session.status === 'signed-in') return <FirstVisit api={api} key={session.user.id} userId={session.user.id}>{children(session.user)}</FirstVisit>;
   return (
-    <div className="shell"><main id="main" tabIndex={-1}><p role="status" className="muted">{session.status === 'loading' ? 'Checking your session…' : 'Taking you to sign in…'}</p></main></div>
+    <div className="shell"><main id="main" tabIndex={-1}><p role="status" className="muted">{session.status === 'loading' ? tr('Checking your session…') : tr('Taking you to sign in…')}</p></main></div>
   );
 }

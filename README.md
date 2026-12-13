@@ -8,12 +8,18 @@ A solo AWS Amplify Your Ideas project by Tazio Petersen in the workplace-efficie
 
 ## First sign-in
 
-1. Create an account or sign in with your email and password. If a teammate sent a join link, open that link first.
+1. Continue with GitHub or GitLab when the host has enabled them, or sign in with email. If you already use email, you can add a provider under **Settings → Sign-in methods**. If a teammate sent a join link, open that link first.
 2. Follow the five short chapters, or skip them. Relay remembers either choice with your account. Open **Settings → Replay tutorial** from the workspace list or an individual workspace to see them again.
 3. Join the workspace you were invited to or create one. A new workspace starts empty. Owners can invite teammates and set their access in **Members**.
-4. Open **Repositories**. Choose an authorized GitHub repository, then run **Sync now** and open **Sources** to review what Relay could read. You can also import a reviewed `.relay.json` file under **Add resources from a manifest**. Check the [manifest format](schemas/relay.manifest.v1.schema.json) or validate a file locally at `/import`. Choose a repository for automatic path matching or use shared workspace resources.
+4. After a provider sign-in the repository picker opens automatically. Allow read access, choose a repository, then select an existing workspace or create one. You can also open **Repositories** in a workspace at any time. Run **Sync now** and open **Sources** to review what Relay could read. You can also import a reviewed `.relay.json` file under **Add resources from a manifest**. Check the [manifest format](schemas/relay.manifest.v1.schema.json) or validate a file locally at `/import`. Choose a repository for automatic path matching or use shared workspace resources.
 5. In **Impact**, review a detected change or record one yourself. Trace its paths in **Dependency graph**. Review proposed work in **Recovery**, then track tasks and comments in **Workboard**.
 6. In **Releases**, select the repository, branch, revision and required checks. Inspect missing evidence and stale results before sign-off. A different branch or revision invalidates the previous human decision.
+
+## Appearance and language
+
+Use the half-circle button before signing in or open **Settings → Appearance**. Midnight is navy, Graphite is charcoal and OLED uses a black canvas. Light and System are also available. Choose one of six accents, compact spacing and reduced motion. These preferences stay in this browser and apply across workspaces.
+
+The sign-in pages, tutorial, settings, picker and core workspace controls support English, Afrikaans and Spanish. Some advanced descriptions and errors remain in English. Relay leaves user content and repository names as written.
 
 ## Run locally
 
@@ -27,6 +33,10 @@ npm run local
 On Windows use `aws amplifygen3 local run` directly. Open the frontend address printed by the CLI. If migrations are pending, apply them to the local backend with `aws amplifygen3 local migration apply`. The local Amplify service supplies authentication, PostgreSQL and the Data API. Keep generated local configuration out of Git. The Linux launcher isolates npm from the AWS CLI's bundled shared libraries.
 
 Running `npm run dev` separately starts only the web server. For sign-in, it needs the backend URL and publishable key in [.env.example](.env.example). Missing configuration is reported on screen. No example account or populated workspace is supplied.
+
+## Connect GitLab.com
+
+The [provider setup guide](docs/preview.md#sign-in-and-repository-access) covers both providers. GitLab uses a separate read-only grant. The picker lists active projects you belong to, including projects in subgroups. Relay reads the default branch and compares revisions on refresh. It reports limited summaries of open issues, merge requests and recent pipelines. Use **Sync now** with a current grant. Automatic catch-up on entry can also use the current grant. GitLab has no background worker or webhook ingestion. Use manual release gates for GitLab. A pipeline summary cannot approve a release.
 
 ## Connect GitHub
 
@@ -47,6 +57,6 @@ Verification runs lint, type checks, automated tests, a production build and bro
 
 ## Release status
 
-The official local Amplify backend has been exercised with two accounts. Hosted Amplify permissions, the GitHub App installation, signed provider delivery and rollback remain open. A passing CI run alone does not establish release readiness. Run `npm run release:check -- https://your-host` against the target origin, then complete the [authenticated preview checks](docs/preview.md).
+The official local Amplify backend has been exercised with two accounts. Hosted Amplify permissions, live GitHub and GitLab sign-in, real repository access, signed GitHub delivery and rollback remain open. A passing CI run alone does not establish release readiness. Run `npm run release:check -- https://your-host` against the target origin, then complete the [authenticated preview checks](docs/preview.md).
 
 The [submission checklist](submission/checklist.md) tracks the separate competition requirements. Run `npm run submission:check` to identify missing links and outstanding reviews.

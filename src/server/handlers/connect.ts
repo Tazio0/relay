@@ -73,6 +73,9 @@ export async function callbackRoute(req: Request, d: ConnectDeps): Promise<Respo
   const peek = readIntent(d.github.stateSecret, intentToken, d.now());
   const workspace = peek.ok ? peek.intent.workspaceId : null;
   const query = new URL(req.url).searchParams;
+  // An installation started on GitHub has no signed workspace intent. Discard all
+  // callback data and return to the picker, which checks access independently.
+  if (me && !intentToken && !query.has('state') && query.get('setup_action') === 'install' && query.has('installation_id')) return see(d, '/app?pick=github');
   const gh = d.github;
   const deps = {
     stateSecret: gh.stateSecret, clientId: gh.clientId, clientSecret: gh.clientSecret, redirectUri: `${d.origin}${CALLBACK_PATH}`, fetch: d.fetch, now: d.now,

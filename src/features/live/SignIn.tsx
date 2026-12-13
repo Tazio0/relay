@@ -1,14 +1,17 @@
 'use client';
 
+import { QuickPreferences, useText } from '../preferences/Preferences.tsx';
 import { useEffect, useState, type FormEvent } from 'react';
 import { safeNext } from '../../live/nav.ts';
 import { Notice, Wordmark } from '../ui/primitives.tsx';
-import { BackendProvider, useBackend } from './backend.tsx';
+import { SocialLogin } from './SocialLogin.tsx';
+import { BackendProvider, endSession, useBackend } from './backend.tsx';
 
 type Mode = 'sign-in' | 'sign-up' | 'forgot' | 'reset';
 const TITLE: Record<Mode, string> = { 'sign-in': 'Sign in', 'sign-up': 'Create an account', forgot: 'Reset your password', reset: 'Choose a new password' };
 
 function Form() {
+  const tr = useText();
   const { auth, session, refreshSession } = useBackend();
   const [mode, setMode] = useState<Mode>('sign-in');
   const [email, setEmail] = useState('');
@@ -20,6 +23,7 @@ function Form() {
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
+    if (q.get('consent') === 'failed') setMsg({ tone: 'err', text: 'Sign in again to grant repository access.' });
     setNext(safeNext(q.get('next')));
     if (q.get('mode') === 'sign-up') setMode('sign-up');
     const t = q.get('token');
@@ -74,15 +78,15 @@ function Form() {
     }
   }
 
-  if (session.status === 'loading') return <p role="status">Checking your session…</p>;
+  if (session.status === 'loading') return <p role="status">{tr("Checking your session…")}</p>;
   if (session.status === 'signed-in' && mode !== 'reset') {
     return (
       <div className="stack">
-        <h1>You are signed in</h1>
-        <p>Signed in as <b>{session.user.email || 'your account'}</b>.</p>
+        <h1>{tr("You are signed in")}</h1>
+        <p>{tr("Signed in as")} <b>{session.user.email || 'your account'}</b>.</p>
         <div className="btn-row">
-          <a className="btn btn-accent" href={next}>Continue</a>
-          <button type="button" className="btn btn-quiet" onClick={async () => { await auth.signOut(); await refreshSession(); }}>Sign out</button>
+          <a className="btn btn-accent" href={next}>{tr("Continue")}</a>
+          <button type="button" className="btn btn-quiet" onClick={async () => { await endSession(auth); await refreshSession(); }}>{tr("Sign out")}</button>
         </div>
       </div>
     );
@@ -90,40 +94,42 @@ function Form() {
 
   return (
     <form className="stack card" onSubmit={submit} style={{ maxWidth: '28rem' }} aria-labelledby="auth-title">
-      <h1 id="auth-title" style={{ fontSize: '1.5rem', margin: 0 }}>{TITLE[mode]}</h1>
+      <h1 id="auth-title" style={{ fontSize: '1.5rem', margin: 0 }}>{tr(TITLE[mode])}</h1>
+      {mode === 'sign-in' || mode === 'sign-up' ? <SocialLogin next={next} disabled={busy} /> : null}
       {mode !== 'reset' ? (
-        <label>Email address<br />
+        <label>{tr("Email address")}<br />
           <input type="email" inputMode="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} style={{ width: '100%' }} />
         </label>
       ) : null}
       {mode !== 'forgot' ? (
-        <label>{mode === 'reset' ? 'New password' : 'Password'}<br />
+        <label>{mode === 'reset' ? tr('New password') : tr('Password')}<br />
           <input type="password" autoComplete={mode === 'sign-in' ? 'current-password' : 'new-password'} required value={password} onChange={(e) => setPassword(e.target.value)} style={{ width: '100%' }} />
         </label>
       ) : null}
-      {mode === 'sign-up' ? <p className="muted small" style={{ margin: 0 }}>Use at least 12 characters.</p> : null}
+      {mode === 'sign-up' ? <p className="muted small" style={{ margin: 0 }}>{tr("Use at least 12 characters.")}</p> : null}
       {msg ? <Notice tone={msg.tone === 'err' ? 'err' : 'ok'} role={msg.tone === 'err' ? 'alert' : 'status'}>{msg.text}</Notice> : null}
       <div className="btn-row">
         <button type="submit" className="btn btn-accent" disabled={busy || (mode !== 'reset' && !email.trim()) || (mode !== 'forgot' && !password)}>
-          {busy ? 'Working…' : mode === 'sign-in' ? 'Sign in' : mode === 'sign-up' ? 'Create account' : mode === 'forgot' ? 'Send reset link' : 'Change password'}
+          {busy ? tr('Working…') : mode === 'sign-in' ? tr('Sign in') : mode === 'sign-up' ? tr('Create account') : mode === 'forgot' ? tr('Send reset link') : tr('Change password')}
         </button>
       </div>
       <div className="row small" style={{ gap: '1rem', flexWrap: 'wrap' }}>
         {mode === 'sign-in' ? (<>
-          <button type="button" className="rowbtn" onClick={() => { setMode('sign-up'); setMsg(null); }}>Create an account</button>
-          <button type="button" className="rowbtn" onClick={() => { setMode('forgot'); setMsg(null); }}>Forgot your password?</button>
-        </>) : <button type="button" className="rowbtn" onClick={() => { setMode('sign-in'); setMsg(null); }}>Back to sign in</button>}
+          <button type="button" className="rowbtn" onClick={() => { setMode('sign-up'); setMsg(null); }}>{tr("Create an account")}</button>
+          <button type="button" className="rowbtn" onClick={() => { setMode('forgot'); setMsg(null); }}>{tr("Forgot your password?")}</button>
+        </>) : <button type="button" className="rowbtn" onClick={() => { setMode('sign-in'); setMsg(null); }}>{tr("Back to sign in")}</button>}
       </div>
     </form>
   );
 }
 
 export function SignInScreen() {
+  const tr = useText();
   return (
     <BackendProvider>
       <div className="shell">
-        <header className="site-header"><Wordmark /><nav aria-label="Main"><a className="btn btn-small btn-quiet" href="/connect">GitHub access</a></nav></header>
-        <main id="main" tabIndex={-1} className="stack"><Form /></main>
+        <header className="site-header"><Wordmark /><nav aria-label={tr("Main")}><QuickPreferences /><a className="btn btn-small btn-quiet" href="/connect">{tr("GitHub access")}</a></nav></header>
+        <main id="main" tabIndex={-1} className="auth-wrap"><Form /></main>
       </div>
     </BackendProvider>
   );

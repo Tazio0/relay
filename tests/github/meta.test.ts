@@ -16,8 +16,8 @@ describe('GitHub App settings template', () => {
     assert.deepEqual(Object.keys(m.default_permissions).sort(), Object.keys(PERMISSIONS).sort());
     for (const p of Object.values(PERMISSIONS)) assert.ok(p.why.length > 20, 'each permission says why it is needed');
   });
-  it('uses the exact callback and webhook paths, a single callback (GitHub uses the first), and a private app', () => {
-    assert.deepEqual(m.callback_urls, [`https://your-app.example${CALLBACK_PATH}`]);
+  it('uses the exact callback and webhook paths, the install callback first, and a private app', () => {
+    assert.deepEqual(m.callback_urls, [`https://your-app.example${CALLBACK_PATH}`, 'https://your-app.example/api/providers/github']);
     assert.equal(m.hook_attributes.url, `https://your-app.example${WEBHOOK_PATH}`);
     assert.equal(m.hook_attributes.active, true);
     assert.equal(m.request_oauth_on_install, true);

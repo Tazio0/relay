@@ -33,7 +33,10 @@ export function createClient(url: string, _publishableKey: string, _options?: un
   };
 
   const auth = {
-    signIn: { email: (p: { email: string; password: string }) => credential('/auth/sign-in/email', p) },
+    listAccounts: () => post('/auth/list-accounts', {}),
+    linkAccount: (p: { provider: string; callbackURL: string }) => post('/auth/link-social',p),
+    getMethods: () => post('/auth/methods', {}),
+    signIn: { social: (p: {provider: string; callbackURL: string}) => post('/auth/sign-in/social',p), email: (p: { email: string; password: string }) => credential('/auth/sign-in/email', p) },
     signUp: { email: (p: { email: string; password: string; name?: string }) => credential('/auth/sign-up/email', p) },
     async signOut() { await post('/auth/sign-out', {}).catch(() => undefined); write(null); return { error: null }; },
     async getSession() {

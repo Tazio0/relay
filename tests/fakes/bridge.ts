@@ -92,6 +92,7 @@ const server = createServer(async (req, res) => {
     if (req.method === 'GET' && path === '/health') return send(res, 200, { ok: true, bridge: 'emulated' });
     const body = req.method === 'POST' ? await readBody(req) : {};
 
+    if (path === '/auth/methods') return send(res, 200, {data: {social: [], oauth: []}, error: null});
     if (path === '/auth/sign-up/email') {
       const email = String(body.email ?? '').trim().toLowerCase();
       const password = String(body.password ?? '');

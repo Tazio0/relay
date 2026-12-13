@@ -1,6 +1,12 @@
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
+import { PreferencesProvider, Text } from '../features/preferences/Preferences.tsx';
 import './globals.css';
+
+// Set only known cosmetic attributes before the first paint, including on a cold load.
+const init = `try{const p=JSON.parse(localStorage.getItem('relay.appearance.v1')||'{}'),d=document.documentElement;
+for(const k of ['theme','accent','compact','reduce'])if(typeof p[k]==='string'||typeof p[k]==='boolean')d.dataset[k]=p[k];
+if(['en','af','es'].includes(p.lang))d.lang=p.lang}catch{}`;
 
 export const metadata: Metadata = {
   title: { default: 'relay. What changed after we marked it done?', template: '%s | relay.' },
@@ -14,14 +20,17 @@ export const metadata: Metadata = {
   },
 };
 
-export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#f7f6f2' };
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#0b1220' };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head><script dangerouslySetInnerHTML={{ __html: init }} /></head>
       <body>
-        <a className="skip-link" href="#main">Skip to the content</a>
+        <PreferencesProvider>
+        <a className="skip-link" href="#main"><Text>Skip to the content</Text></a>
         {children}
+        </PreferencesProvider>
       </body>
     </html>
   );

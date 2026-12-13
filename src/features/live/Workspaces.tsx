@@ -1,6 +1,8 @@
 'use client';
 
+import { QuickPreferences, useText } from '../preferences/Preferences.tsx';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { RepoPicker } from './RepoPicker.tsx';
 import { safeNext, tokenFromHash } from '../../live/nav.ts';
 import type { Role } from '../../live/types.ts';
 import { Notice, Wordmark } from '../ui/primitives.tsx';
@@ -10,11 +12,12 @@ type Space = { id: string; name: string; role: Role; displayName: string };
 const PENDING_JOIN = 'relay.pendingJoin';
 
 function Header({ email }: { email?: string }) {
+  const tr = useText();
   return (
     <header className="site-header">
       <Wordmark />
-      <nav aria-label="Main" className="row">
-        <a className="btn btn-small btn-quiet" href="/app/settings">Settings</a>
+      <nav aria-label={tr("Main")} className="row"><QuickPreferences />
+        <a className="btn btn-small btn-quiet" href="/app/settings">{tr("Settings")}</a>
         {email ? <span className="muted small">{email}</span> : null}
         <SignOut />
       </nav>
@@ -23,6 +26,7 @@ function Header({ email }: { email?: string }) {
 }
 
 function List({ user }: { user: { id: string; email: string } }) {
+  const tr = useText();
   const { api } = useBackend();
   const [spaces, setSpaces] = useState<Space[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -59,16 +63,17 @@ function List({ user }: { user: { id: string; email: string } }) {
 
   return (
     <>
-      <h1>Your workspaces</h1>
-      {error ? <Notice tone="err" role="alert">{error} <button type="button" className="rowbtn" onClick={() => void load()}>Try again</button></Notice> : null}
-      {spaces === null && !error ? <p role="status" className="muted">Loading…</p> : null}
-      {spaces && spaces.length === 0 ? <p className="muted">You are not in a workspace yet. Create one, or join with a link from the person who owns it.</p> : null}
+      <h1>{tr("Your workspaces")}</h1>
+      {spaces && <RepoPicker spaces={spaces} />}
+      {error ? <Notice tone="err" role="alert">{error} <button type="button" className="rowbtn" onClick={() => void load()}>{tr("Try again")}</button></Notice> : null}
+      {spaces === null && !error ? <p role="status" className="muted">{tr("Loading…")}</p> : null}
+      {spaces && spaces.length === 0 ? <p className="muted">{tr("You are not in a workspace yet. Create one, or join with a link from the person who owns it.")}</p> : null}
       {spaces && spaces.length > 0 ? (
         <ul className="stack" style={{ listStyle: 'none', padding: 0 }}>
           {spaces.map((s) => (
             <li key={s.id} className="card card-tight row between">
-              <span><a href={`/app/${s.id}`}><b>{s.name}</b></a> <span className="muted small">you are {s.displayName}, {s.role}</span></span>
-              <a className="btn btn-small" href={`/app/${s.id}`}>Open</a>
+              <span><a href={`/app/${s.id}`}><b>{s.name}</b></a> <span className="muted small">{tr("you are")} {s.displayName}, {s.role}</span></span>
+              <a className="btn btn-small" href={`/app/${s.id}`}>{tr("Open")}</a>
             </li>
           ))}
         </ul>
@@ -76,18 +81,18 @@ function List({ user }: { user: { id: string; email: string } }) {
       {msg ? <Notice tone="err" role="alert">{msg}</Notice> : null}
       <div className="grid grid-2">
         <form className="card stack" onSubmit={create} aria-labelledby="create-h">
-          <h2 id="create-h" style={{ fontSize: '1.1rem', margin: 0 }}>Create a workspace</h2>
-          <label>Workspace name<br /><input type="text" required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} style={{ width: '100%' }} /></label>
-          <label>What should your team call you?<br /><input type="text" required maxLength={60} value={you} onChange={(e) => setYou(e.target.value)} style={{ width: '100%' }} /></label>
-          <button type="submit" className="btn btn-accent" disabled={busy || !name.trim() || !you.trim()}>Create workspace</button>
-          <p className="muted small" style={{ margin: 0 }}>You become its owner. Nothing is connected until you choose to.</p>
+          <h2 id="create-h" style={{ fontSize: '1.1rem', margin: 0 }}>{tr("Create a workspace")}</h2>
+          <label>{tr("Workspace name")}<br /><input type="text" required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} style={{ width: '100%' }} /></label>
+          <label>{tr("What should your team call you?")}<br /><input type="text" required maxLength={60} value={you} onChange={(e) => setYou(e.target.value)} style={{ width: '100%' }} /></label>
+          <button type="submit" className="btn btn-accent" disabled={busy || !name.trim() || !you.trim()}>{tr("Create workspace")}</button>
+          <p className="muted small" style={{ margin: 0 }}>{tr("You become its owner. Nothing is connected until you choose to.")}</p>
         </form>
         <form id="join" className="card stack" onSubmit={join} aria-labelledby="join-h">
-          <h2 id="join-h" style={{ fontSize: '1.1rem', margin: 0 }}>Join with a link</h2>
-          <label>Join link<br /><input type="text" required value={link} onChange={(e) => setLink(e.target.value)} style={{ width: '100%' }} autoComplete="off" /></label>
-          <label>What should your team call you?<br /><input type="text" required maxLength={60} value={you} onChange={(e) => setYou(e.target.value)} style={{ width: '100%' }} /></label>
-          <button type="submit" className="btn" disabled={busy || !link.trim() || !you.trim()}>Join workspace</button>
-          <p className="muted small" style={{ margin: 0 }}>Links expire and can be revoked. Relay never emails them: the owner sends you the link.</p>
+          <h2 id="join-h" style={{ fontSize: '1.1rem', margin: 0 }}>{tr("Join with a link")}</h2>
+          <label>{tr("Join link")}<br /><input type="text" required value={link} onChange={(e) => setLink(e.target.value)} style={{ width: '100%' }} autoComplete="off" /></label>
+          <label>{tr("What should your team call you?")}<br /><input type="text" required maxLength={60} value={you} onChange={(e) => setYou(e.target.value)} style={{ width: '100%' }} /></label>
+          <button type="submit" className="btn" disabled={busy || !link.trim() || !you.trim()}>{tr("Join workspace")}</button>
+          <p className="muted small" style={{ margin: 0 }}>{tr("Links expire and can be revoked. Relay never emails them: the owner sends you the link.")}</p>
         </form>
       </div>
     </>
@@ -123,6 +128,7 @@ function stashJoinToken(): string | null {
 }
 
 function Join({ user, token }: { user: { id: string; email: string }; token: string | null }) {
+  const tr = useText();
   const { api } = useBackend();
   const [you, setYou] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
@@ -139,14 +145,14 @@ function Join({ user, token }: { user: { id: string; email: string }; token: str
   }
   return (
     <>
-      <h1>Join a workspace</h1>
-      <p className="muted">Signed in as {user.email || 'your account'}.</p>
-      {token === null ? <Notice tone="warn" role="status">Paste the link your workspace owner sent you on the <a href="/app#join">workspaces page</a>.</Notice> : null}
+      <h1>{tr("Join a workspace")}</h1>
+      <p className="muted">{tr("Signed in as")} {user.email || 'your account'}.</p>
+      {token === null ? <Notice tone="warn" role="status">{tr("Paste the link your workspace owner sent you on the")} <a href="/app#join">{tr("workspaces page")}</a>.</Notice> : null}
       {token ? (
         <form className="card stack" onSubmit={redeem} style={{ maxWidth: '28rem' }}>
-          <label>What should your team call you?<br /><input type="text" required maxLength={60} value={you} onChange={(e) => setYou(e.target.value)} style={{ width: '100%' }} /></label>
+          <label>{tr("What should your team call you?")}<br /><input type="text" required maxLength={60} value={you} onChange={(e) => setYou(e.target.value)} style={{ width: '100%' }} /></label>
           {msg ? <Notice tone="err" role="alert">{msg}</Notice> : null}
-          <button type="submit" className="btn btn-accent" disabled={busy || !you.trim()}>Join workspace</button>
+          <button type="submit" className="btn btn-accent" disabled={busy || !you.trim()}>{tr("Join workspace")}</button>
         </form>
       ) : null}
     </>

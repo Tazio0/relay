@@ -1,5 +1,6 @@
 'use client';
 
+import { useText } from '../../preferences/Preferences.tsx';
 import { useMemo, useState, type FormEvent } from 'react';
 import { releaseHandoff } from '../../../domain/handoff.ts';
 import { buildAlternatives } from '../../../domain/recovery.ts';
@@ -12,6 +13,7 @@ const KIND_LABEL = { check: 'Automated check from the repository', manual: 'Manu
 const SHA = /^[0-9a-f]{40,64}$/;
 
 export function ReleasesSection({ c }: { c: Ctx }) {
+  const tr = useText();
   const { snap, analysis } = c;
   const lead = canLead(snap.me.role);
   const owner = snap.me.role === 'owner';
@@ -28,12 +30,12 @@ export function ReleasesSection({ c }: { c: Ctx }) {
 
   return (
     <div className="stack">
-      <h2 id="section-heading" tabIndex={-1}>Releases</h2>
+      <h2 id="section-heading" tabIndex={-1}>{tr("Releases")}</h2>
       {snap.releases.length === 0 ? (
         <p className="notice" role="status">No release yet. A release names the revision you intend to ship and the checks that must be current for it.</p>
       ) : (
         <div className="row">
-          <label htmlFor="rel-pick" className="small">Release</label>
+          <label htmlFor="rel-pick" className="small">{tr("Release")}</label>
           <select id="rel-pick" value={rel?.id ?? ''} onChange={(e) => setReleaseId(e.target.value)}>
             {snap.releases.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
           </select>
@@ -42,8 +44,8 @@ export function ReleasesSection({ c }: { c: Ctx }) {
 
       {lead ? (
         <form className="row" style={{ alignItems: 'end', flexWrap: 'wrap' }} onSubmit={create}>
-          <Field label="New release" hint="a name your team uses"><input type="text" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} /></Field>
-          <button type="submit" className="btn" disabled={c.busy || !name.trim()}>Create release</button>
+          <Field label={tr("New release")} hint={tr("a name your team uses")}><input type="text" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} /></Field>
+          <button type="submit" className="btn" disabled={c.busy || !name.trim()}>{tr("Create release")}</button>
         </form>
       ) : null}
 
@@ -65,6 +67,7 @@ type Body = {
 };
 
 function ReleaseBody({ c, rm, owner, lead, copied, setCopied }: Body) {
+  const tr = useText();
   const { snap, analysis } = c;
   const r = rm.readiness;
   const rel = rm.release;
@@ -99,14 +102,14 @@ function ReleaseBody({ c, rm, owner, lead, copied, setCopied }: Body) {
         </div>
         <div className="row" style={{ margin: '0.6rem 0' }}>
           <span data-testid="readiness-pill"><StatePill state={r.status} /></span>
-          <Progress done={r.counts.gatesCurrent} total={r.counts.gatesTotal} label="Required checks current" />
-          <span className="small muted" data-testid="gate-progress">{r.counts.gatesCurrent} of {r.counts.gatesTotal} required checks current</span>
+          <Progress done={r.counts.gatesCurrent} total={r.counts.gatesTotal} label={tr("Required checks current")} />
+          <span className="small muted" data-testid="gate-progress">{r.counts.gatesCurrent} {tr("of")} {r.counts.gatesTotal} {tr("required checks current")}</span>
         </div>
         <p data-testid="readiness-headline"><b>{r.headline}.</b></p>
         {r.status === 'ready' ? <p className="muted">Every required check is current for this exact revision. A different revision would need its own evidence.</p> : null}
         {reasonsBlocking.length ? (
-          <ul className="plain" aria-label="What is open">
-            {reasonsBlocking.map((x) => <li key={x.code}><StatePill state={x.severity === 'blocker' ? 'blocked' : 'pending'} label={x.severity === 'blocker' ? 'Blocks' : 'Open'} /> {x.text}</li>)}
+          <ul className="plain" aria-label={tr("What is open")}>
+            {reasonsBlocking.map((x) => <li key={x.code}><StatePill state={x.severity === 'blocker' ? 'blocked' : 'pending'} label={x.severity === 'blocker' ? 'Blocks' : tr('Open')} /> {x.text}</li>)}
           </ul>
         ) : null}
         {reasonsInfo.length ? <ul className="plain small muted">{reasonsInfo.map((x) => <li key={x.code}>{x.text}</li>)}</ul> : null}
@@ -118,8 +121,8 @@ function ReleaseBody({ c, rm, owner, lead, copied, setCopied }: Body) {
       <Candidate c={c} rm={rm} lead={lead} />
 
       <section aria-labelledby="gates-heading">
-        <h3 id="gates-heading">Required checks</h3>
-        {rm.policy === null ? <p className="notice" role="status">This release has no required checks yet. {owner ? 'Add one below.' : 'The workspace owner defines them.'}</p> : (
+        <h3 id="gates-heading">{tr("Required checks")}</h3>
+        {rm.policy === null ? <p className="notice" role="status">{tr("This release has no required checks yet.")} {owner ? 'Add one below.' : 'The workspace owner defines them.'}</p> : (
           <>
             <p className="muted">Each check counts only for the exact revision, and the latest attempt decides. A green run on an older revision does not count.</p>
             <div className="stack">
@@ -168,12 +171,12 @@ function ReleaseBody({ c, rm, owner, lead, copied, setCopied }: Body) {
 
       {snap.findings.some((f) => f.release_id === rel.id) ? (
         <section aria-labelledby="adv-heading">
-          <h3 id="adv-heading">Findings</h3>
+          <h3 id="adv-heading">{tr("Findings")}</h3>
           {snap.findings.filter((f) => f.release_id === rel.id).map((f) => (
             <article key={f.id} className="card" data-finding={f.key}>
-              <div className="row between"><b>{f.title}</b><StatePill state={f.reviewed_by ? 'reviewed' : 'open'} /></div>
+              <div className="row between"><b>{f.title}</b><StatePill state={f.reviewed_by ? 'reviewed' : tr('open')} /></div>
               <p className="muted" style={{ margin: '0.3rem 0' }}>{f.gating ? 'Blocks the release until a lead reviews it.' : 'Advisory: visible until reviewed, never a gate.'}</p>
-              {f.reviewed_by ? <p className="small" style={{ margin: 0 }}>Reviewed by {memberName(snap, f.reviewed_by)}.</p> : lead ? <button type="button" className="btn btn-small" disabled={c.busy} aria-label={`Mark reviewed: ${f.title}`} onClick={() => void c.act('Marked reviewed.', c.api.reviewFinding(f.id, snap.meId))}>Mark reviewed</button> : <p className="muted small" style={{ margin: 0 }}>A lead reviews findings.</p>}
+              {f.reviewed_by ? <p className="small" style={{ margin: 0 }}>{tr("Reviewed by")} {memberName(snap, f.reviewed_by)}.</p> : lead ? <button type="button" className="btn btn-small" disabled={c.busy} aria-label={`Mark reviewed: ${f.title}`} onClick={() => void c.act('Marked reviewed.', c.api.reviewFinding(f.id, snap.meId))}>{tr("Mark reviewed")}</button> : <p className="muted small" style={{ margin: 0 }}>A lead reviews findings.</p>}
             </article>
           ))}
         </section>
@@ -181,13 +184,13 @@ function ReleaseBody({ c, rm, owner, lead, copied, setCopied }: Body) {
 
       {handoff ? (
         <section className="card" aria-labelledby="handoff-heading">
-          <h3 id="handoff-heading" style={{ marginTop: 0 }}>Release handoff</h3>
+          <h3 id="handoff-heading" style={{ marginTop: 0 }}>{tr("Release handoff")}</h3>
           <p className="muted">Plain text you can paste into a ticket or a message. It names the exact revision and says what is not proven.</p>
           {/* The text scrolls, so keyboard users need to be able to focus it. */}
           {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
-          <pre className="handoff" data-testid="handoff" tabIndex={0} aria-label="Release handoff text">{handoff}</pre>
+          <pre className="handoff" data-testid="handoff" tabIndex={0} aria-label={tr("Release handoff text")}>{handoff}</pre>
           <div className="btn-row">
-            <button type="button" className="btn btn-primary" onClick={async () => setCopied((await copyText(handoff)) ? 'Copied the release handoff.' : 'Copying was blocked by the browser. Select the text above and copy it yourself.')}>Copy release handoff</button>
+            <button type="button" className="btn btn-primary" onClick={async () => setCopied((await copyText(handoff)) ? 'Copied the release handoff.' : 'Copying was blocked by the browser. Select the text above and copy it yourself.')}>{tr("Copy release handoff")}</button>
             <span role="status" className="small">{copied}</span>
           </div>
         </section>
@@ -198,7 +201,7 @@ function ReleaseBody({ c, rm, owner, lead, copied, setCopied }: Body) {
         <TableWrap label="All recorded evidence for this release (scrolls sideways)">
           <table>
             <caption className="sr-only">All recorded evidence for this release</caption>
-            <thead><tr><th scope="col">Check</th><th scope="col">Run</th><th scope="col">Revision</th><th scope="col">Result</th><th scope="col">Counts here?</th></tr></thead>
+            <thead><tr><th scope="col">{tr("Check")}</th><th scope="col">{tr("Run")}</th><th scope="col">{tr("Revision")}</th><th scope="col">{tr("Result")}</th><th scope="col">{tr("Counts here?")}</th></tr></thead>
             <tbody>
               {[...snap.records.filter((x) => x.release_id === rel.id)].sort((a, b) => (a.started_at < b.started_at ? 1 : -1)).map((e) => {
                 const gate = snap.gates.find((g) => g.id === e.gate_id);
@@ -209,7 +212,7 @@ function ReleaseBody({ c, rm, owner, lead, copied, setCopied }: Body) {
               {snap.signoffs.filter((x) => x.release_id === rel.id).map((e) => {
                 const gate = snap.gates.find((g) => g.id === e.gate_id);
                 const decisive = r.gates.some((x) => x.evidenceId === e.id && x.state === 'current');
-                return <tr key={e.id}><td>{gate?.name ?? 'a sign-off'}</td><td className="mono small">sign-off</td><td className="mono">{short(e.revision)}</td><td>{e.decision === 'approve' ? 'approved' : 'declined'} by {memberName(snap, e.user_id)}</td><td>{decisive ? 'Yes: it decides the gate' : 'No: a later sign-off, another revision, or changed evidence'}</td></tr>;
+                return <tr key={e.id}><td>{gate?.name ?? 'a sign-off'}</td><td className="mono small">{tr("sign-off")}</td><td className="mono">{short(e.revision)}</td><td>{e.decision === 'approve' ? 'approved' : 'declined'} {tr("by")} {memberName(snap, e.user_id)}</td><td>{decisive ? 'Yes: it decides the gate' : 'No: a later sign-off, another revision, or changed evidence'}</td></tr>;
               })}
             </tbody>
           </table>
@@ -220,6 +223,7 @@ function ReleaseBody({ c, rm, owner, lead, copied, setCopied }: Body) {
 }
 
 function Candidate({ c, rm, lead }: { c: Ctx; rm: Extract<ReturnType<typeof releaseModel>, { restricted: false }>; lead: boolean }) {
+  const tr = useText();
   const { snap } = c;
   const rel = rm.release;
   const tuples = snap.releaseRepos.filter((x) => x.release_id === rel.id);
@@ -242,31 +246,32 @@ function Candidate({ c, rm, lead }: { c: Ctx; rm: Extract<ReturnType<typeof rele
 
   return (
     <section className="card stack" aria-labelledby="cand-h">
-      <h3 id="cand-h" style={{ margin: 0 }}>Candidate revision</h3>
+      <h3 id="cand-h" style={{ margin: 0 }}>{tr("Candidate revision")}</h3>
       {tuples.length === 0 ? <p className="muted" style={{ margin: 0 }}>No revision is chosen. Without one, no check can be current, so the release stays unconfigured.</p> : (
-        <ul className="tight" style={{ margin: 0 }}>{tuples.map((t) => <li key={t.repository_id}><span className="mono">{repoName(snap, t.repository_id) ?? 'a repository you cannot see'}@{t.ref}</span> {t.head_sha ? <span className="mono">{short(t.head_sha)}</span> : <span className="muted">no commit chosen</span>}</li>)}</ul>
+        <ul className="tight" style={{ margin: 0 }}>{tuples.map((t) => <li key={t.repository_id}><span className="mono">{repoName(snap, t.repository_id) ?? 'a repository you cannot see'}@{t.ref}</span> {t.head_sha ? <span className="mono">{short(t.head_sha)}</span> : <span className="muted">{tr("no commit chosen")}</span>}</li>)}</ul>
       )}
       {lead ? (
-        repos.length === 0 ? <p className="muted small" style={{ margin: 0 }}>Connect a repository first (Repositories screen).</p> : (
+        repos.length === 0 ? <p className="muted small" style={{ margin: 0 }}>{tr("Connect a repository first (Repositories screen).")}</p> : (
           <form className="stack" onSubmit={save}>
             <div className="row" style={{ alignItems: 'end', flexWrap: 'wrap' }}>
-              <Field label="Repository"><select value={repo?.id ?? ''} onChange={(e) => { setRepoId(e.target.value); setRef(''); setSha(''); }}>{repos.map((r) => <option key={r.id} value={r.id}>{r.full_name}</option>)}</select></Field>
-              <Field label="Branch or tag"><input type="text" value={ref} placeholder={repo?.default_branch ?? 'main'} onChange={(e) => setRef(e.target.value)} /></Field>
-              <Field label="Commit id" hint="the exact revision you intend to ship"><input type="text" className="mono" value={sha} onChange={(e) => setSha(e.target.value)} spellCheck={false} autoComplete="off" style={{ minWidth: '20rem' }} /></Field>
+              <Field label={tr("Repository")}><select value={repo?.id ?? ''} onChange={(e) => { setRepoId(e.target.value); setRef(''); setSha(''); }}>{repos.map((r) => <option key={r.id} value={r.id}>{r.full_name}</option>)}</select></Field>
+              <Field label={tr("Branch or tag")}><input type="text" value={ref} placeholder={repo?.default_branch ?? 'main'} onChange={(e) => setRef(e.target.value)} /></Field>
+              <Field label={tr("Commit id")} hint={tr("the exact revision you intend to ship")}><input type="text" className="mono" value={sha} onChange={(e) => setSha(e.target.value)} spellCheck={false} autoComplete="off" style={{ minWidth: '20rem' }} /></Field>
             </div>
             <div className="btn-row">
-              <button type="submit" className="btn btn-primary" disabled={c.busy || !sha.trim()}>Save candidate</button>
+              <button type="submit" className="btn btn-primary" disabled={c.busy || !sha.trim()}>{tr("Save candidate")}</button>
               {latest ? <button type="button" className="btn btn-quiet" onClick={() => setSha(latest)}>Use the latest push Relay saw ({short(latest)})</button> : null}
             </div>
             {problem ? <p className="small" role="alert" style={{ color: 'var(--red)', margin: 0 }}>{problem}</p> : null}
           </form>
         )
-      ) : <p className="muted small" style={{ margin: 0 }}>Leads and owners choose the candidate.</p>}
+      ) : <p className="muted small" style={{ margin: 0 }}>{tr("Leads and owners choose the candidate.")}</p>}
     </section>
   );
 }
 
 function ManualControls({ c, rm, gateId, gateName, enabled, basedOn }: { c: Ctx; rm: Extract<ReturnType<typeof releaseModel>, { restricted: false }>; gateId: string; gateName: string; enabled: boolean; basedOn: string[] }) {
+  const tr = useText();
   const { snap } = c;
   const rel = rm.release;
   const candidate = rm.candidate!;
@@ -289,21 +294,21 @@ function ManualControls({ c, rm, gateId, gateName, enabled, basedOn }: { c: Ctx;
   return (
     <div className="stack" style={{ marginTop: '0.5rem' }}>
       {candidate.revisions.length > 1 ? (
-        <Field label="Revision this applies to"><select value={pick} onChange={(e) => setPick(Number(e.target.value))}>{candidate.revisions.map((x, i) => <option key={i} value={i}>{x.repo}@{x.ref} {short(x.revision)}</option>)}</select></Field>
+        <Field label={tr("Revision this applies to")}><select value={pick} onChange={(e) => setPick(Number(e.target.value))}>{candidate.revisions.map((x, i) => <option key={i} value={i}>{x.repo}@{x.ref} {short(x.revision)}</option>)}</select></Field>
       ) : null}
       <div className="btn-row">
-        <button type="button" className="btn btn-small btn-primary" disabled={c.busy || !enabled} aria-describedby={enabled ? undefined : `${gateId}-why`} onClick={() => void c.act('Signed off.', c.api.signOff(snap.workspace.id, { candidateVersion: rel.candidate_version ?? undefined, releaseId: rel.id, gateId, revision: tuple.revision, policyVersion: rel.policy_version, decision: 'approve', basedOn }, snap.meId))}>Sign off as {memberName(snap, snap.meId)}</button>
-        <button type="button" className="btn btn-small btn-quiet" disabled={c.busy || !enabled} onClick={() => void c.act('Declined.', c.api.signOff(snap.workspace.id, { candidateVersion: rel.candidate_version ?? undefined, releaseId: rel.id, gateId, revision: tuple.revision, policyVersion: rel.policy_version, decision: 'decline', basedOn }, snap.meId))}>Decline</button>
+        <button type="button" className="btn btn-small btn-primary" disabled={c.busy || !enabled} aria-describedby={enabled ? undefined : `${gateId}-why`} onClick={() => void c.act('Signed off.', c.api.signOff(snap.workspace.id, { candidateVersion: rel.candidate_version ?? undefined, releaseId: rel.id, gateId, revision: tuple.revision, policyVersion: rel.policy_version, decision: 'approve', basedOn }, snap.meId))}>{tr("Sign off as")} {memberName(snap, snap.meId)}</button>
+        <button type="button" className="btn btn-small btn-quiet" disabled={c.busy || !enabled} onClick={() => void c.act('Declined.', c.api.signOff(snap.workspace.id, { candidateVersion: rel.candidate_version ?? undefined, releaseId: rel.id, gateId, revision: tuple.revision, policyVersion: rel.policy_version, decision: 'decline', basedOn }, snap.meId))}>{tr("Decline")}</button>
         {!enabled ? <span id={`${gateId}-why`} className="small muted">Available once the checks it depends on pass on this revision.</span> : null}
       </div>
       <details>
         <summary>Record a manual result for {gateName}</summary>
         <form className="stack" onSubmit={record}>
           <div className="row" style={{ alignItems: 'end', flexWrap: 'wrap' }}>
-            <Field label="Result"><select value={outcome} onChange={(e) => setOutcome(e.target.value as 'success' | 'failure')}><option value="success">Passed</option><option value="failure">Failed</option></select></Field>
-            <Field label="Reference" hint="ticket or run id"><input type="text" maxLength={100} value={ref} onChange={(e) => setRef(e.target.value)} /></Field>
-            <Field label="Link" hint="(optional, https)"><input type="url" value={url} onChange={(e) => setUrl(e.target.value)} /></Field>
-            <button type="submit" className="btn btn-small" disabled={c.busy}>Record result</button>
+            <Field label={tr("Result")}><select value={outcome} onChange={(e) => setOutcome(e.target.value as 'success' | 'failure')}><option value="success">{tr("Passed")}</option><option value="failure">{tr("Failed")}</option></select></Field>
+            <Field label={tr("Reference")} hint={tr("ticket or run id")}><input type="text" maxLength={100} value={ref} onChange={(e) => setRef(e.target.value)} /></Field>
+            <Field label={tr("Link")} hint={tr("(optional, https)")}><input type="url" value={url} onChange={(e) => setUrl(e.target.value)} /></Field>
+            <button type="submit" className="btn btn-small" disabled={c.busy}>{tr("Record result")}</button>
           </div>
           {problem ? <p className="small" role="alert" style={{ color: 'var(--red)', margin: 0 }}>{problem}</p> : null}
         </form>
@@ -313,15 +318,16 @@ function ManualControls({ c, rm, gateId, gateName, enabled, basedOn }: { c: Ctx;
 }
 
 function AddGate({ c, rm }: { c: Ctx; rm: Extract<ReturnType<typeof releaseModel>, { restricted: false }> }) {
+  const tr = useText();
   const { snap } = c;
   const rel = rm.release;
   const existing = snap.gates.filter((g) => g.release_id === rel.id && g.policy_version === rel.policy_version);
   const [key, setKey] = useState('');
   const [name, setName] = useState('');
-  const [kind, setKind] = useState<'check' | 'manual'>('check');
+  const [kind, setKind] = useState<'check' | 'manual'>(snap.repositories.some(r => r.provider === 'gitlab') && !snap.repositories.some(r => r.status === 'active' && r.provider !== 'gitlab') ? 'manual' : 'check');
   const [check, setCheck] = useState('');
   const [workflowId, setWorkflowId] = useState('');
-  const [workflowRepo, setWorkflowRepo] = useState(snap.repositories.find((r) => r.status === 'active')?.id ?? '');
+  const [workflowRepo, setWorkflowRepo] = useState(snap.repositories.find((r) => r.status === 'active' && r.provider !== 'gitlab')?.id ?? '');
   const [after, setAfter] = useState<string[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -337,27 +343,27 @@ function AddGate({ c, rm }: { c: Ctx; rm: Extract<ReturnType<typeof releaseModel
 
   return (
     <details className="card">
-      <summary><b>Add a required check</b></summary>
+      <summary><b>{tr("Add a required check")}</b></summary>
       <form className="stack" onSubmit={add}>
         <p className="muted" style={{ margin: 0 }}>Only the workspace owner defines what must be proven. Existing checks cannot be edited here: a new policy version is a separate step.</p>
         <div className="row" style={{ alignItems: 'end', flexWrap: 'wrap' }}>
-          <Field label="Short name" hint="lowercase, digits, hyphens"><input type="text" className="mono" maxLength={40} value={key} onChange={(e) => setKey(e.target.value.toLowerCase())} /></Field>
-          <Field label="Display name"><input type="text" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} /></Field>
-          <Field label="Kind"><select value={kind} onChange={(e) => setKind(e.target.value as 'check' | 'manual')}><option value="check">Automated check from the repository</option><option value="manual">Manual sign-off</option></select></Field>
+          <Field label={tr("Short name")} hint={tr("lowercase, digits, hyphens")}><input type="text" className="mono" maxLength={40} value={key} onChange={(e) => setKey(e.target.value.toLowerCase())} /></Field>
+          <Field label={tr("Display name")}><input type="text" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} /></Field>
+          <Field label={tr("Kind")}><select value={kind} onChange={(e) => setKind(e.target.value as 'check' | 'manual')}><option value="check">{tr("Automated check from the repository")}</option><option value="manual">{tr("Manual sign-off")}</option></select></Field>
           {kind === 'check' ? <>
-            <Field label="Check name in the repository" hint="name shown in Actions"><input type="text" className="mono" value={check} onChange={(e) => setCheck(e.target.value)} /></Field>
-            <Field label="Workflow repository"><select value={workflowRepo} onChange={(e) => setWorkflowRepo(e.target.value)}><option value="">Select repository</option>{snap.repositories.filter((r) => r.status === 'active').map((r) => <option key={r.id} value={r.id}>{r.full_name}</option>)}</select></Field>
-            <Field label="GitHub workflow ID" hint="numeric ID from GitHub Actions API"><input type="text" inputMode="numeric" className="mono" value={workflowId} onChange={(e) => setWorkflowId(e.target.value)} /></Field>
+            <Field label={tr("Check name in the repository")} hint={tr("name shown in Actions")}><input type="text" className="mono" value={check} onChange={(e) => setCheck(e.target.value)} /></Field>
+            <Field label={tr("Workflow repository")}><select value={workflowRepo} onChange={(e) => setWorkflowRepo(e.target.value)}><option value="">{tr("Select repository")}</option>{snap.repositories.filter((r) => r.status === 'active' && r.provider !== 'gitlab').map((r) => <option key={r.id} value={r.id}>{r.full_name}</option>)}</select></Field>
+            <Field label={tr("GitHub workflow ID")} hint="numeric ID from GitHub Actions API"><input type="text" inputMode="numeric" className="mono" value={workflowId} onChange={(e) => setWorkflowId(e.target.value)} /></Field>
           </> : null}
         </div>
         {existing.length ? (
-          <Field label="Must pass first" hint="(hold Ctrl or Cmd to pick several)">
+          <Field label={tr("Must pass first")} hint={tr("(hold Ctrl or Cmd to pick several)")}>
             <select multiple size={Math.min(5, Math.max(2, existing.length))} value={after} onChange={(e) => setAfter([...e.target.selectedOptions].map((o) => o.value))}>
               {existing.map((g) => <option key={g.id} value={g.key}>{g.name}</option>)}
             </select>
           </Field>
         ) : null}
-        <div className="btn-row"><button type="submit" className="btn btn-accent" disabled={c.busy}>Add required check</button></div>
+        <div className="btn-row"><button type="submit" className="btn btn-accent" disabled={c.busy}>{tr("Add required check")}</button></div>
         {problem ? <p className="small" role="alert" style={{ color: 'var(--red)', margin: 0 }}>{problem}</p> : null}
       </form>
     </details>
@@ -365,17 +371,18 @@ function AddGate({ c, rm }: { c: Ctx; rm: Extract<ReturnType<typeof releaseModel
 }
 
 function ChangeCoverage({ c, rm, lead }: { c: Ctx; rm: Body['rm']; lead: boolean }) {
+  const tr = useText();
   const [reasons, setReasons] = useState<Record<string,string>>({});
   const reviews = (c.snap.changeReviews ?? []).filter(r => r.release_id === rm.release.id);
   if (!rm.unreviewedChanges.length && !reviews.length) return null;
   return <section className="card stack" aria-labelledby="coverage-h">
-    <h3 id="coverage-h">Recorded change coverage</h3>
+    <h3 id="coverage-h">{tr("Recorded change coverage")}</h3>
     <p className="muted">A current recovery plan or a lead&apos;s review covers a change. A review does not waive fresh verification evidence.</p>
     {rm.unreviewedChanges.map(change => <article key={change.id} className="stack">
       <b>{change.summary ?? change.kind}</b>
-      {lead ? <><label htmlFor={`review-${change.id}`}>Reason no recovery action is needed</label>
+      {lead ? <><label htmlFor={`review-${change.id}`}>{tr("Reason no recovery action is needed")}</label>
         <input id={`review-${change.id}`} maxLength={500} value={reasons[change.id] ?? ''} onChange={e => setReasons(old => ({...old,[change.id]: e.target.value}))} />
-        <button className="btn btn-small" type="button" disabled={c.busy || !reasons[change.id]?.trim()} onClick={() => void c.act('Change review recorded.',c.api.reviewReleaseChange(c.snap.workspace.id,rm.release.id,change.id,reasons[change.id] ?? ''))}>No recovery action needed</button></> : <p className="muted">A lead must review this change.</p>}
+        <button className="btn btn-small" type="button" disabled={c.busy || !reasons[change.id]?.trim()} onClick={() => void c.act('Change review recorded.',c.api.reviewReleaseChange(c.snap.workspace.id,rm.release.id,change.id,reasons[change.id] ?? ''))}>{tr("No recovery action needed")}</button></> : <p className="muted">{tr("A lead must review this change.")}</p>}
     </article>)}
     {reviews.length ? <details><summary>Recorded reviews ({reviews.length})</summary><ul>{reviews.map(review => <li key={review.id}>{c.snap.changes.find(x => x.id === review.change_id)?.summary ?? 'Recorded change'}: {review.reason} — {memberName(c.snap, review.reviewed_by)}</li>)}</ul></details> : null}
   </section>;
