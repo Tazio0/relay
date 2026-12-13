@@ -1,30 +1,20 @@
-# Verification on 13 December 2026
+# Release checks
 
-[Application revision ca73b0d](https://github.com/Tazio0/relay/commit/ca73b0d72a3ee6ebd46a1cd61e6614e62d7be4d0) · [GitHub Actions run](https://github.com/Tazio0/relay/actions/runs/49124346235) · [Earlier local Amplify evidence](laptop-verification.md)
+The candidate is on the private `relay/takeover` branch. No hosted environment has been signed off.
 
-The following results were measured locally using Node 24, PostgreSQL 16 and Chromium. GitHub Actions records its own result at the link above.
+## Verified locally
 
-| Check | Observed result |
+| Check | Result |
 | --- | --- |
-| Lint and TypeScript | Passed |
-| Node tests | 404 passed, 0 failed, 0 skipped |
-| Database | All 13 migrations applied to disposable PostgreSQL with emulated auth roles |
-| Next.js production build | Passed |
-| Public journeys | 141 passed at mobile, tablet and desktop sizes, including automated accessibility checks |
-| Signed-in browser build | Passed with the test-only auth and transport bridge |
-| Workspace journeys | 10 passed, including concurrent edits, comment retention, access removal, project linking, plan replacement and switching branches at one SHA |
-| Amplify packaging | Clean install and pinned adapter build produced a deployment manifest, static assets and compute output |
-| Local package smoke test | Standalone Next server with separately packaged static assets available locally passed the mobile pages and desktop demo. Running the server alone omitted the scripts. Hosted routing and middleware remain unverified. |
-| Recording | Silent browser capture from the local production sample, 1536 × 864, 163.84 seconds. Final voice and playback remain pending. |
+| Official Amplify Gen 3 local runtime | All 14 migrations applied. The local Data API and authentication service accepted browser requests. |
+| Two separate accounts | Registration, first-login tutorial, empty workspace, creation, replay from Settings, manifest import, manual change and an invitation accepted by the second account all passed. |
+| Fresh browser | The returning account signed in without seeing the initial tutorial again. |
+| Automated verification | Lint, TypeScript, 407 Node tests, production build, 81 public browser tests and 13 signed-in browser tests passed. |
+| Access control | PostgreSQL tests cover account-specific tutorial decisions, restricted data, stale edits and revocation. Signed-in CI browser tests use isolated test transport and authentication. |
+| GitHub integration | Automated checks cover signed test events, duplicate delivery, read permissions and revision matching. The local runtime has no GitHub App credentials. |
 
-## What the tests demonstrate
+The local browser checks used separate accounts solely for verification. No account, organization, workspace, invitation or result ships with the application. Test fixtures live outside the runtime source tree. The normal build rejects the emulated backend flag.
 
-The [integration test](../../tests/db/integration.test.ts) sends signed fixture payloads through the webhook handler and database. A mapped push reaches the graph. A matching workflow and authorized review restore readiness. A later failure blocks it. The same suite checks a stale request after a branch change and a hidden upstream repository. The [browser story](../../e2e-live/story.spec.ts) uses real PostgreSQL and the production workspace screens with simulated authentication and transport.
+## Still required
 
-The [GitHub reader tests](../../tests/github/sync.test.ts) use recorded shapes and synthetic responses for branch heads, pull requests, checks, issues, milestones, releases, project filtering and limited sources. No real repository was installed into Relay in this run. Reading the Relay source and checking GitHub Actions through the development account do not exercise the app's own credentials.
-
-## What remains
-
-The real SDK check reports missing preview settings and exits before sign-in. No cloud identity, authenticated Amplify Data API call, public URL, real GitHub App installation, provider delivery, live cost or production rollback is established by these tests. See the [preview checklist](../preview.md). The [original laptop run](laptop-verification.md) only covered the first nine migrations on the official local backend.
-
-![Selected migration path in the Parcelroom sample](parcelroom.webp)
+Follow the [preview guide](../preview.md). Check hosted sign-in, email reset, the Data API under different roles, external installation, a genuine signed webhook, workflow evidence for a pinned revision, repository access revocation and rollback. Check the public origin from a new browser after promotion. Keep account identifiers, keys, invite links and provider payloads out of evidence.

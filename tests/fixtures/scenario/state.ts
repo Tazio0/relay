@@ -2,12 +2,12 @@
 // Time comes from ctx.now(); ids come from state.seq. Nothing here touches the DOM, a
 // network or storage, so every rule is testable and a reset is just initialState().
 
-import { analyze, netRoots } from '../domain/analysis.ts';
-import type { FindingReview } from '../domain/findings.ts';
-import { deriveFindings } from '../domain/findings.ts';
-import { foldDecisions } from '../domain/graph.ts';
-import { compareAttempts, evaluateGates } from '../domain/readiness.ts';
-import { buildAlternatives, findTaskCycle, recommend } from '../domain/recovery.ts';
+import { analyze, netRoots } from '../../../src/domain/analysis.ts';
+import type { FindingReview } from '../../../src/domain/findings.ts';
+import { deriveFindings } from '../../../src/domain/findings.ts';
+import { foldDecisions } from '../../../src/domain/graph.ts';
+import { compareAttempts, evaluateGates } from '../../../src/domain/readiness.ts';
+import { buildAlternatives, findTaskCycle, recommend } from '../../../src/domain/recovery.ts';
 import type {
   Alternative,
   Candidate,
@@ -19,14 +19,15 @@ import type {
   Plan,
   StrategyId,
   Task,
-} from '../domain/types.ts';
-import { compareText, epoch, fingerprint } from '../domain/util.ts';
+} from '../../../src/domain/types.ts';
+import { compareText, epoch, fingerprint } from '../../../src/domain/util.ts';
 import {
   ACTING_PERSON,
   BASELINE_CANDIDATE,
   BASELINE_EVIDENCE,
   BOARD,
   DEPENDENCIES,
+  ESTIMATES,
   FACTS,
   FIX_FOR_STRATEGY,
   PEOPLE,
@@ -124,8 +125,7 @@ export function currentAlternatives(state: DemoState): Alternative[] {
     resources: RESOURCES,
     gates: POLICY.gates,
     facts: FACTS,
-    useSampleEstimates: true,
-    estimateOverrides: state.estimates,
+    estimateOverrides: { ...ESTIMATES, ...state.estimates },
   });
 }
 

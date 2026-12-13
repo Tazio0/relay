@@ -1,3 +1,5 @@
+> Historical results. See [current checks](release-checks.md) for the current revision.
+
 # Laptop verification — 12 December 2026 (UTC)
 
 The original repository remained private; Claude's twelve commits were applied onto the existing main history in a separate worktree. Dependency installation succeeded with the locked dependencies. No deployment or public release was made.
@@ -25,4 +27,4 @@ The already-installed official AWS Amplify agent skill was read and used to star
 - AWS cloud authorization, preview deployment and verified URL.
 - Final contest requirements, cost verification, recording and publication approval.
 
-The public demo and emulated backend are not a substitute for these checks.
+The emulated backend cannot validate hosted services.

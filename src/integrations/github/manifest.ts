@@ -5,16 +5,20 @@ import { CALLBACK_PATH, EVENTS, PERMISSIONS, WEBHOOK_PATH } from './constants.ts
  * (a test keeps them identical) and can be used as a checklist or posted to GitHub's "register from
  * manifest" page. It lists names and read levels only: no secret is ever part of it.
  */
-export function buildAppManifest(baseUrl: string, name = 'Relay release readiness'): Record<string, unknown> {
+export function buildAppManifest(baseUrl: string, name = 'Relay release readiness', external = false): Record<string, unknown> {
   const u = new URL(baseUrl);
   const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1';
   if (u.protocol !== 'https:' && !(local && u.protocol === 'http:')) throw new Error('The app URL must be https (http only for localhost)');
+  if (u.username || u.password || u.pathname !== '/' || u.search || u.hash) throw new Error('Use the site origin without a path or credentials');
+  if (external && (local || u.hostname === '[::1]' || u.hostname.endsWith('.example') || u.hostname.endsWith('.localhost'))) {
+    throw new Error('Provide the hosted HTTPS origin for an externally installable app');
+  }
   const origin = u.origin;
   return {
     name,
     url: origin,
     description: 'Read-only. Relay compares what changed after work was marked done with the evidence recorded for a release. It never writes to a repository.',
-    public: false,
+    public: external,
     hook_attributes: { url: `${origin}${WEBHOOK_PATH}`, active: true },
     callback_urls: [`${origin}${CALLBACK_PATH}`],
     request_oauth_on_install: true,

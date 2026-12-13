@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clearProgress, initialUi, loadProgress, memoryStorage, saveProgress, STORAGE_KEY } from '../src/demo/storage.ts';
-import { applyAction, initialState } from '../src/demo/state.ts';
+import { clearProgress, initialUi, loadProgress, memoryStorage, saveProgress, STORAGE_KEY } from './fixtures/scenario/storage.ts';
+import { applyAction, initialState } from './fixtures/scenario/state.ts';
 
 const ctx = { now: () => '2026-12-12T10:00:00Z' };
 const progressed = () => applyAction(initialState(), { type: 'apply-event', event: 'migration' }, ctx).state;

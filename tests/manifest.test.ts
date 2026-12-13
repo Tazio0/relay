@@ -10,8 +10,8 @@ import { evaluateReadiness } from '../src/domain/readiness.ts';
 import type { Change } from '../src/domain/types.ts';
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
-const parcelroom = read('examples/parcelroom.relay.json');
-const webApp = read('examples/web-app.relay.json');
+const parcelroom = read('tests/fixtures/manifests/parcelroom.relay.json');
+const webApp = read('tests/fixtures/manifests/web-app.relay.json');
 const schema = JSON.parse(read('schemas/relay.manifest.v1.schema.json'));
 
 function mutate(fn: (m: Record<string, unknown>) => void): string {

@@ -36,6 +36,10 @@ const csp = [
 // output folder so it can never overwrite or be mistaken for the normal build.
 const fakeBackend = process.env.RELAY_E2E_FAKE_BACKEND === '1';
 
+if (fakeBackend && process.env.RELAY_DIST_DIR !== '.next-live') {
+  throw new Error('The test backend may only be used in the isolated browser test build.');
+}
+
 const config: NextConfig = {
   distDir: process.env.RELAY_DIST_DIR || '.next',
   reactStrictMode: true,

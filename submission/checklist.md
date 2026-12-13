@@ -4,11 +4,11 @@ Solo entry by Tazio Petersen. Category **#workplace-efficiency**. [Official over
 
 ## Verified locally
 
-- [x] One project category, MIT licence, author credit and [README](../README.md) with reproducible sample instructions.
+- [x] One project category, MIT licence, author credit and [README](../README.md) with local startup instructions.
 - [x] [Local evidence](../docs/evidence/release-checks.md) covers release decisions, collaboration, restricted inputs, signed test payloads and browser journeys.
-- [x] [Agent Toolkit use](../docs/evidence/laptop-verification.md) during the earlier local backend run is documented. That run applied the original nine migrations.
+- [x] [Agent Toolkit use](../docs/evidence/laptop-verification.md) during the earlier local backend run is documented. The latest local runtime accepted all fourteen migrations.
 - [x] [Article](article.md) exceeds 500 body words. [Cost estimate](costs.md) includes assumptions and a pricing link.
-- [x] [Recording script](demo-script.md), silent rehearsal and [video description](video-description.md) prepared. The description starts with the competition hashtag.
+- [x] Two-account onboarding, persisted tutorial choice, a workspace invitation and Settings replay checked on the local Amplify backend.
 
 ## Blocked on account access
 
@@ -20,7 +20,7 @@ Solo entry by Tazio Petersen. Category **#workplace-efficiency**. [Official over
 ## Awaiting Tazio's approval or action
 
 - [ ] Confirm eligibility, originality, solo status, a single entry, use of AI assistance and rights to every asset.
-- [ ] Approve production hosting. Verify the public app, sample and sign-in from an anonymous browser. Keep it available throughout judging.
+- [ ] Approve production hosting. Verify the public app, account creation and sign-in from an anonymous browser. Keep it available throughout judging.
 - [ ] Approve release of the reviewed source. Verify the published default branch contains the app, README and MIT licence and is reachable without authentication.
 - [ ] Record the spoken competition disclosure and narration. Check that the final edit runs under three minutes. Publish with the required first hashtag and verify signed-out playback.
 - [ ] Review personal reflections and provider claims. Put the verified app, repository and video URLs into the project and article, and the app and repository URLs into the description. Remove the draft marker after review.

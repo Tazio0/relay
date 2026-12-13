@@ -1,10 +1,10 @@
 // Parcelroom: the fictional sample project behind /demo. Everything here is invented and is
 // always shown as "Sample workspace". Nothing in this file talks to a network.
 
-import type { Candidate, Change, DomainDependency, DomainResource, Evidence, Policy } from '../domain/types.ts';
-import type { Facts, Person } from '../domain/recovery.ts';
-import { edgeId } from '../domain/graph.ts';
-import { shortId } from '../domain/util.ts';
+import type { Candidate, Change, DomainDependency, DomainResource, Evidence, Policy } from '../../../src/domain/types.ts';
+import type { Facts, Person } from '../../../src/domain/recovery.ts';
+import { edgeId } from '../../../src/domain/graph.ts';
+import { shortId } from '../../../src/domain/util.ts';
 
 export const SAMPLE_LABEL = 'Sample workspace';
 export const PROJECT_NAME = 'Parcelroom';
@@ -297,3 +297,25 @@ export const FIX_FOR_STRATEGY: Readonly<Record<string, SampleEventId>> = {
 /** Sample owners for the stages of the guided path. Shown only in the guide. */
 export const GUIDE_STEPS = ['Before', 'Change', 'Trace', 'Decide', 'Act', 'Prove', 'After'] as const;
 export type GuideStep = (typeof GUIDE_STEPS)[number];
+
+export const ESTIMATES = {
+  'revert:confirm-safe': 5,
+  'revert:revert': 5,
+  'revert:rerun': 5,
+  'mapping:map': 25,
+  'mapping:regression': 15,
+  'mapping:docs-note': 5,
+  'contract:contract': 40,
+  'contract:consumer': 45,
+  'contract:tests': 40,
+  'contract:docs': 25,
+  'contract:rollout': 30,
+  'compat:compat': 30,
+  'compat:tests': 20,
+  'consumers:consumer': 40,
+  'consumers:tests': 30,
+  'consumers:docs': 20,
+  'review:review': 10,
+  'investigate:inspect': 15,
+  'investigate:recheck': 15,
+};

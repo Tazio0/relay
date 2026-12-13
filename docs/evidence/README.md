@@ -1,6 +1,6 @@
 # Evidence index
 
-- [Current release checks](release-checks.md) cover the signed fixture, real PostgreSQL, browser journeys, capture and deployment packaging.
+- [Current release checks](release-checks.md) cover the signed fixture, real PostgreSQL, first sign-in, browser journeys and deployment packaging.
 - [Original takeover record](takeover-2026-12-12.md): limited dependency-free verification before laptop access.
 - [Laptop verification](laptop-verification.md): full local and GitHub Actions results, official local Amplify startup and remaining limitations.
 - [Large graph profile](large-graph-profile.md): deterministic graph-engine benchmark.

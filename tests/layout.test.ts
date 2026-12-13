@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { boundedSelection, layoutGraph } from '../src/features/graph/layout.ts';
-import { DEPENDENCIES, RESOURCES } from '../src/demo/parcelroom.ts';
+import { DEPENDENCIES, RESOURCES } from './fixtures/scenario/parcelroom.ts';
 
 const nodes = RESOURCES.map((r) => ({ id: r.id }));
 const edges = DEPENDENCIES.map((d) => ({ id: d.id, from: d.prerequisite, to: d.dependent }));

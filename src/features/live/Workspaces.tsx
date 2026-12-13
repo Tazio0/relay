@@ -4,20 +4,19 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { safeNext, tokenFromHash } from '../../live/nav.ts';
 import type { Role } from '../../live/types.ts';
 import { Notice, Wordmark } from '../ui/primitives.tsx';
-import { BackendProvider, RequireSession, useBackend } from './backend.tsx';
+import { BackendProvider, RequireSession, SignOut, useBackend } from './backend.tsx';
 
 type Space = { id: string; name: string; role: Role; displayName: string };
 const PENDING_JOIN = 'relay.pendingJoin';
 
 function Header({ email }: { email?: string }) {
-  const { auth, refreshSession } = useBackend();
   return (
     <header className="site-header">
       <Wordmark />
       <nav aria-label="Main" className="row">
-        <a className="btn btn-small btn-quiet" href="/demo">Demo</a>
+        <a className="btn btn-small btn-quiet" href="/app/settings">Settings</a>
         {email ? <span className="muted small">{email}</span> : null}
-        <button type="button" className="btn btn-small btn-quiet" onClick={async () => { await auth.signOut(); await refreshSession(); window.location.assign('/sign-in'); }}>Sign out</button>
+        <SignOut />
       </nav>
     </header>
   );
@@ -83,7 +82,7 @@ function List({ user }: { user: { id: string; email: string } }) {
           <button type="submit" className="btn btn-accent" disabled={busy || !name.trim() || !you.trim()}>Create workspace</button>
           <p className="muted small" style={{ margin: 0 }}>You become its owner. Nothing is connected until you choose to.</p>
         </form>
-        <form className="card stack" onSubmit={join} aria-labelledby="join-h">
+        <form id="join" className="card stack" onSubmit={join} aria-labelledby="join-h">
           <h2 id="join-h" style={{ fontSize: '1.1rem', margin: 0 }}>Join with a link</h2>
           <label>Join link<br /><input type="text" required value={link} onChange={(e) => setLink(e.target.value)} style={{ width: '100%' }} autoComplete="off" /></label>
           <label>What should your team call you?<br /><input type="text" required maxLength={60} value={you} onChange={(e) => setYou(e.target.value)} style={{ width: '100%' }} /></label>
@@ -142,7 +141,7 @@ function Join({ user, token }: { user: { id: string; email: string }; token: str
     <>
       <h1>Join a workspace</h1>
       <p className="muted">Signed in as {user.email || 'your account'}.</p>
-      {token === null ? <Notice tone="warn" role="status">This page needs a join link. Ask the workspace owner for one, or paste it on the <a href="/app">workspaces page</a>.</Notice> : null}
+      {token === null ? <Notice tone="warn" role="status">Paste the link your workspace owner sent you on the <a href="/app#join">workspaces page</a>.</Notice> : null}
       {token ? (
         <form className="card stack" onSubmit={redeem} style={{ maxWidth: '28rem' }}>
           <label>What should your team call you?<br /><input type="text" required maxLength={60} value={you} onChange={(e) => setYou(e.target.value)} style={{ width: '100%' }} /></label>
@@ -155,7 +154,8 @@ function Join({ user, token }: { user: { id: string; email: string }; token: str
 }
 
 export function JoinScreen() {
-  const [token] = useState(stashJoinToken);
+  const [token, setToken] = useState<string | null>(null);
+  useEffect(() => { setToken(stashJoinToken()); }, []);
   return (
     <BackendProvider>
       <RequireSession next={safeNext('/join')}>{(user) => (

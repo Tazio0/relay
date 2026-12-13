@@ -75,7 +75,7 @@ test('migration objects: renames, adds and drops are found; short and noisy name
 });
 
 test('relations lift to resource edges that are inferred, never confirmed, and never self-edges', () => {
-  const m = parseManifest(readFileSync(new URL('../examples/parcelroom.relay.json', import.meta.url), 'utf8'));
+  const m = parseManifest(readFileSync(new URL('../tests/fixtures/manifests/parcelroom.relay.json', import.meta.url), 'utf8'));
   assert.ok(m.ok);
   if (!m.ok) return;
   const files = [

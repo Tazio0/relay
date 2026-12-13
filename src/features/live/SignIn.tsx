@@ -21,6 +21,7 @@ function Form() {
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     setNext(safeNext(q.get('next')));
+    if (q.get('mode') === 'sign-up') setMode('sign-up');
     const t = q.get('token');
     if (t) {
       setToken(t);
@@ -32,18 +33,32 @@ function Form() {
 
   async function submit(ev: FormEvent) {
     ev.preventDefault();
+    if (busy) return;
+    if ((mode === 'sign-up' || mode === 'reset') && password.length < 12) {
+      setMsg({ tone: 'err', text: 'Choose a password with at least 12 characters.' });
+      return;
+    }
     setBusy(true);
     setMsg(null);
     try {
       if (mode === 'sign-in' || mode === 'sign-up') {
         const r = mode === 'sign-in' ? await auth.signIn.email({ email: email.trim(), password }) : await auth.signUp.email({ email: email.trim(), password });
         if (r.error) return failure(r.error);
-        await refreshSession();
-        window.location.assign(next);
+        const active = await auth.getSession();
+        if (active.error) return failure(active.error);
+        if (!active.data.session?.user?.id) {
+          setPassword('');
+          setMode('sign-in');
+          setMsg(mode === 'sign-up'
+            ? { tone: 'ok', text: 'Check your email for a verification link, then sign in.' }
+            : { tone: 'err', text: 'Your session could not be saved. Allow cookies and try again.' });
+          return;
+        }
+        window.location.replace(next);
       } else if (mode === 'forgot') {
         const r = await auth.requestPasswordReset({ email: email.trim(), redirectTo: `${window.location.origin}/sign-in` });
         if (r.error) return failure(r.error);
-        setMsg({ tone: 'ok', text: 'If an account exists for that address, a reset link is on its way. Whether it arrives depends on the backend\'s email being set up.' });
+        setMsg({ tone: 'ok', text: 'If an account exists for that address, a reset link is on its way.' });
       } else {
         const r = await auth.resetPassword({ token: token ?? '', newPassword: password });
         if (r.error) return failure(r.error);
@@ -59,7 +74,8 @@ function Form() {
     }
   }
 
-  if (session.status === 'signed-in') {
+  if (session.status === 'loading') return <p role="status">Checking your session…</p>;
+  if (session.status === 'signed-in' && mode !== 'reset') {
     return (
       <div className="stack">
         <h1>You are signed in</h1>
@@ -73,11 +89,11 @@ function Form() {
   }
 
   return (
-    <form className="stack card" onSubmit={submit} style={{ maxWidth: '28rem' }} aria-labelledby="auth-title" noValidate>
+    <form className="stack card" onSubmit={submit} style={{ maxWidth: '28rem' }} aria-labelledby="auth-title">
       <h1 id="auth-title" style={{ fontSize: '1.5rem', margin: 0 }}>{TITLE[mode]}</h1>
       {mode !== 'reset' ? (
         <label>Email address<br />
-          <input type="text" inputMode="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} style={{ width: '100%' }} />
+          <input type="email" inputMode="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} style={{ width: '100%' }} />
         </label>
       ) : null}
       {mode !== 'forgot' ? (
@@ -85,7 +101,7 @@ function Form() {
           <input type="password" autoComplete={mode === 'sign-in' ? 'current-password' : 'new-password'} required value={password} onChange={(e) => setPassword(e.target.value)} style={{ width: '100%' }} />
         </label>
       ) : null}
-      {mode === 'sign-up' ? <p className="muted small" style={{ margin: 0 }}>Use at least 12 characters. The backend enforces the rule and says if a password does not meet it.</p> : null}
+      {mode === 'sign-up' ? <p className="muted small" style={{ margin: 0 }}>Use at least 12 characters.</p> : null}
       {msg ? <Notice tone={msg.tone === 'err' ? 'err' : 'ok'} role={msg.tone === 'err' ? 'alert' : 'status'}>{msg.text}</Notice> : null}
       <div className="btn-row">
         <button type="submit" className="btn btn-accent" disabled={busy || (mode !== 'reset' && !email.trim()) || (mode !== 'forgot' && !password)}>
@@ -106,7 +122,7 @@ export function SignInScreen() {
   return (
     <BackendProvider>
       <div className="shell">
-        <header className="site-header"><Wordmark /><nav aria-label="Main"><a className="btn btn-small btn-quiet" href="/demo">Try the demo</a></nav></header>
+        <header className="site-header"><Wordmark /><nav aria-label="Main"><a className="btn btn-small btn-quiet" href="/connect">GitHub access</a></nav></header>
         <main id="main" tabIndex={-1} className="stack"><Form /></main>
       </div>
     </BackendProvider>

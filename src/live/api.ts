@@ -109,6 +109,13 @@ export function createLiveApi(db: DataClient) {
   }
 
   return {
+    async tutorialSeen(meId: string): Promise<Res<boolean>> {
+      const r = await run(db.from('tutorial_progress').select('outcome').eq('user_id', meId).limit(1));
+      return r.ok ? ok((r.data ?? []).length > 0) : r;
+    },
+    async finishTutorial(outcome: 'completed' | 'skipped'): Promise<Res<null>> {
+      return run(db.rpc('finish_tutorial', { p_outcome: outcome }) as Out<null>);
+    },
     // ------------------------------------------------------------------ workspaces
     async listWorkspaces(meId: string): Promise<Res<{ id: string; name: string; role: Role; displayName: string }[]>> {
       const mine = await run(db.from('memberships').select('workspace_id,role,display_name').eq('user_id', meId) as Out<MembershipRow[]>);

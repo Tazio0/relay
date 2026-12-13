@@ -77,7 +77,7 @@ function ReleaseBody({ c, rm, owner, lead, copied, setCopied }: Body) {
 
   const handoff = useMemo(() => {
     if (!rm.candidate) return null;
-    const alternatives = buildAlternatives({ analysis, changes: c.model.changes, resources: c.model.resources, gates: [], useSampleEstimates: false });
+    const alternatives = buildAlternatives({ analysis, changes: c.model.changes, resources: c.model.resources, gates: [] });
     const p = rm.plan && rm.plan.status === 'approved' ? rm.plan : null;
     const plan: Plan | null = p ? { id: p.id, version: p.version, analysisKey: p.analysis_key, strategyId: p.strategy_id as StrategyId, title: alternatives.find((a) => a.id === p.strategy_id)?.title ?? p.strategy_id, assumptions: [], status: 'approved', approvedBy: p.approved_by ?? '', approvedAt: p.approved_at ?? '', history: [] } : null;
     const tasks: Task[] = rm.tasks.map((t) => ({ id: t.id, planId: t.plan_id, key: t.key, title: t.title, resourceId: t.resource_id, ownerId: t.owner_user_id, minutes: t.minutes, after: t.after_keys, status: t.status, helpRequested: t.help_requested, comments: [], version: t.version, ...(t.completed_at ? { doneAt: t.completed_at } : {}) }));

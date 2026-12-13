@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { analyzeImpact } from '../src/engine/impact.ts';
-import { resources, dependencies } from '../src/engine/example.ts';
+import { resources, dependencies } from './fixtures/impact.ts';
 test('propagates downstream and excludes unrelated resources', () => {
  const r = analyzeImpact(resources, dependencies, ['schema']);
  assert.deepEqual(r.affected.map(x=>x.id), ['api','docs','release','tests','ui']);

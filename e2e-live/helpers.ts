@@ -1,5 +1,5 @@
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
-import { goTo as demoGoTo, nav as demoNav } from '../e2e/helpers.ts';
+import { goTo as gotoSection, nav as sectionNavigation } from '../e2e/helpers.ts';
 
 export { graphNode, pageScrollsSideways } from '../e2e/helpers.ts';
 
@@ -24,6 +24,7 @@ export async function signUp(page: Page, email: string): Promise<void> {
   await page.getByLabel('Email address').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Create account' }).click();
+  await page.getByRole('button', { name: 'Skip tutorial' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Your workspaces' })).toBeVisible();
 }
 
@@ -46,15 +47,15 @@ export async function createWorkspace(page: Page, name: string, you: string): Pr
   return /\/app\/([0-9a-f-]{36})/.exec(page.url())![1]!;
 }
 
-export const section = (page: Page, name: string) => demoNav(page, name);
-export const open = (page: Page, name: string) => demoGoTo(page, name);
+export const section = (page: Page, name: string) => sectionNavigation(page, name);
+export const open = (page: Page, name: string) => gotoSection(page, name);
 
 /** The last message announced to screen readers. */
 export const announced = (page: Page) => page.getByTestId('announce');
 
 export async function importManifest(page: Page, manifest: unknown): Promise<void> {
   await open(page, 'Repositories');
-  await page.getByText('Add resources from a manifest').click();
+  await page.getByText('Add resources from a manifest', { exact: true }).click();
   await page.getByLabel('Manifest (JSON)').fill(JSON.stringify(manifest));
   await page.getByRole('button', { name: 'Check it' }).click();
   await page.getByRole('button', { name: /^Add \d+ resources and \d+ links$/ }).click();

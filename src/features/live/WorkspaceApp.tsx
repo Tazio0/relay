@@ -6,7 +6,7 @@ import { createPoller, freshnessLabel, type PollerState } from '../../live/refre
 import type { Res } from '../../live/errors.ts';
 import type { Snapshot } from '../../live/types.ts';
 import { Notice, Wordmark } from '../ui/primitives.tsx';
-import { BackendProvider, RequireSession, useBackend } from './backend.tsx';
+import { BackendProvider, RequireSession, SignOut, useBackend } from './backend.tsx';
 import { SECTIONS, type Ctx, type Section } from './common.tsx';
 import { GraphSection, ImpactSection } from './sections/GraphImpact.tsx';
 import { MembersSection } from './sections/Members.tsx';
@@ -31,7 +31,7 @@ export function WorkspaceApp({ workspaceId }: { workspaceId: string }) {
 type Message = { text: string; tone: 'ok' | 'warn' | 'err' };
 
 function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string; email: string } }) {
-  const { api, auth, refreshSession } = useBackend();
+  const { api, refreshSession } = useBackend();
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [removed, setRemoved] = useState(false);
@@ -258,8 +258,9 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
           <span className="metric" data-testid="freshness">{freshnessLabel(Date.now(), snap.fetchedAt)}</span>
           <span style={{ marginLeft: 'auto' }} className="row">
             <button type="button" className="btn btn-small btn-quiet" disabled={busy} onClick={() => void fullReload()}>Refresh</button>
+            <a className="btn btn-small btn-quiet" href={`/app/settings?workspace=${workspaceId}`}>Settings</a>
             <a className="btn btn-small btn-quiet" href="/app">All workspaces</a>
-            <button type="button" className="btn btn-small btn-quiet" onClick={async () => { await auth.signOut(); await refreshSession(); window.location.assign('/sign-in'); }}>Sign out</button>
+            <SignOut />
           </span>
         </div>
       </header>

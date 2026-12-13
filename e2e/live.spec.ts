@@ -10,12 +10,12 @@ const WS = '8f14e45f-ceea-4c7a-9a5b-2b1c1c2d3e4f';
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
 test.describe('signed-in screens without a backend', () => {
-  for (const path of ['/app', '/join', `/app/${WS}`, '/sign-in']) {
-    test(`${path} says accounts are not set up, offers the demo, and shows no sample data`, async ({ page }) => {
+  for (const path of ['/app', '/app/settings', '/join', `/app/${WS}`, '/sign-in']) {
+    test(`${path} explains a deployment outage without substituting example data`, async ({ page }) => {
       await page.goto(path);
-      await expect(page.getByRole('heading', { level: 1 })).toHaveText(/not set up/i);
-      await expect(page.getByRole('main')).toContainText(/does not show sample data in place of your own/i);
-      await expect(page.getByRole('main').getByRole('link', { name: /demo/i }).first()).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(/sign-in is unavailable/i);
+      await expect(page.getByRole('main')).toContainText(/missing its account connection/i);
+      await expect(page.getByRole('main').getByRole('link', { name: /demo/i })).toHaveCount(0);
       await expect(page.locator('body')).not.toContainText(/parcelroom/i);
     });
 

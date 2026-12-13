@@ -1,5 +1,5 @@
 // Pure functions that turn database rows into the domain model, so the same impact, recovery and
-// readiness rules run on live data as on the demo. Nothing here reads a clock or the network.
+// readiness rules run on every snapshot. Nothing here reads a clock or the network.
 
 import { analyze, type Analysis } from '../domain/analysis.ts';
 import { RESOURCE_KINDS } from '../domain/manifest.ts';

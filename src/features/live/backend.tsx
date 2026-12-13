@@ -1,10 +1,12 @@
 'use client';
 
 import { createClient } from '@aws-amplifygen3/backend-client-js';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createLiveApi, type DataClient, type LiveApi } from '../../live/api.ts';
 import { liveConfig } from '../../live/config.ts';
 import { Notice, Wordmark } from '../ui/primitives.tsx';
+
+import { FirstVisit } from './Tutorial.tsx';
 
 type AuthResult = { data?: unknown; error: { message?: string; status?: number } | null };
 /** The few auth calls Relay makes. The Amplify auth client satisfies this shape. */
@@ -43,52 +45,72 @@ export function BackendProvider({ children }: { children: ReactNode }) {
   }, [config]);
   const [session, setSession] = useState<SessionState>({ status: 'loading' });
 
+  const generation = useRef(0);
   const refreshSession = useCallback(async () => {
+    const current = ++generation.current;
     if (!built?.auth) return;
     try {
       const { data } = await built.auth.getSession();
+      if (generation.current !== current) return;
       const u = data.session?.user;
       setSession(u?.id ? { status: 'signed-in', user: { id: u.id, email: u.email ?? '' } } : { status: 'signed-out' });
     } catch {
-      setSession({ status: 'signed-out' });
+      if (generation.current === current) setSession({ status: 'signed-out' });
     }
   }, [built]);
 
   useEffect(() => {
     void refreshSession();
     const onFocus = () => void refreshSession();
+    const onShow = (event: PageTransitionEvent) => { if (event.persisted) { setSession({ status: 'loading' }); void refreshSession(); } };
     window.addEventListener('focus', onFocus);
-    return () => window.removeEventListener('focus', onFocus);
+    window.addEventListener('pageshow', onShow);
+    return () => { window.removeEventListener('focus', onFocus); window.removeEventListener('pageshow', onShow); };
   }, [refreshSession]);
 
-  if (!config.configured) return <NotConfigured missing={config.missing} />;
-  if (!built || !built.auth || !built.api) return <NotConfigured missing={[]} problem={built?.error ?? 'The backend address is not valid.'} />;
+  if (!config.configured) return <NotConfigured />;
+  if (!built || !built.auth || !built.api) return <NotConfigured />;
   return <Ctx.Provider value={{ api: built.api, auth: built.auth, session, refreshSession }}>{children}</Ctx.Provider>;
 }
 
-export function NotConfigured({ missing, problem }: { missing: string[]; problem?: string }) {
+function NotConfigured() {
   return (
     <div className="shell">
-      <header className="site-header"><Wordmark /><nav aria-label="Main"><a className="btn btn-small btn-quiet" href="/demo">Try the demo</a></nav></header>
-      <main id="main" tabIndex={-1} className="stack">
-        <h1>Accounts are not set up in this deployment</h1>
-        <Notice tone="warn" role="status">
-          This deployment has no Amplify backend connected{problem ? `: ${problem}` : missing.length ? `, so ${missing.join(' and ')} ${missing.length === 1 ? 'is' : 'are'} not set` : ''}. Relay does not show sample data in place of your own, so signing in and workspaces are unavailable here. The demo needs no account.
-        </Notice>
-        <p className="muted">Whoever deploys this app: create the Amplify app with a backend, then set the two variables named in <span className="mono">.env.example</span>. The steps are in the README.</p>
-        <div className="btn-row"><a className="btn btn-accent" href="/demo">Try the demo</a><a className="btn btn-quiet" href="/import">Try a manifest</a></div>
+      <header className="site-header"><Wordmark /></header>
+      <main id="main" tabIndex={-1} className="walkthrough">
+        <h1>Sign-in is unavailable</h1>
+        <Notice tone="warn" role="status">This deployment is missing its account connection. Contact the person who manages Relay.</Notice>
+        <div className="btn-row"><a className="btn" href="/">Home</a><a className="btn btn-quiet" href="/import">Check a manifest locally</a></div>
       </main>
     </div>
   );
 }
 
+export function SignOut() {
+  const { auth } = useBackend();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  async function leave() {
+    setBusy(true);
+    try {
+      if (!(await auth.signOut()).error) { window.location.replace('/sign-in'); return; }
+    } catch { /* Keep the account visible until sign-out is confirmed. */ }
+    setBusy(false);
+    setError(true);
+  }
+  return <>
+    <button type="button" className="btn btn-small btn-quiet" disabled={busy} onClick={() => void leave()}>Sign out</button>
+    {error ? <span role="alert">Sign-out failed. Please retry.</span> : null}
+  </>;
+}
+
 /** Renders `children(user)` for a signed-in person, otherwise sends them to sign in. */
 export function RequireSession({ children, next }: { children: (user: { id: string; email: string }) => ReactNode; next: string }) {
-  const { session } = useBackend();
+  const { session, api } = useBackend();
   useEffect(() => {
     if (session.status === 'signed-out') window.location.replace(`/sign-in?next=${encodeURIComponent(next)}`);
   }, [session.status, next]);
-  if (session.status === 'signed-in') return <>{children(session.user)}</>;
+  if (session.status === 'signed-in') return <FirstVisit api={api} key={session.user.id} userId={session.user.id}>{children(session.user)}</FirstVisit>;
   return (
     <div className="shell"><main id="main" tabIndex={-1}><p role="status" className="muted">{session.status === 'loading' ? 'Checking your session…' : 'Taking you to sign in…'}</p></main></div>
   );

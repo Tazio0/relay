@@ -124,7 +124,7 @@ function roleOf(resource: DomainResource, changedIds: ReadonlySet<string>): Role
   }
 }
 
-type TaskTemplate = { key: string; role: Role; title: string; after?: string[]; defaultMinutes: number };
+type TaskTemplate = { key: string; role: Role; title: string; after?: string[] };
 
 type StrategyTemplate = Omit<Alternative, 'tasks' | 'scope' | 'gatesNeedingProof'> & { tasks: TaskTemplate[] };
 
@@ -150,9 +150,9 @@ const SCHEMA_STRATEGIES: StrategyTemplate[] = [
     keepsContract: true,
     reversibility: 'unknown',
     tasks: [
-      { key: 'confirm-safe', role: 'changed', title: 'Confirm the revert is safe for data already written ({label})', defaultMinutes: 5 },
-      { key: 'revert', role: 'changed', title: 'Revert the change to {label}', after: ['confirm-safe'], defaultMinutes: 5 },
-      { key: 'rerun', role: 'test', title: 'Trigger {label} on the reverted revision', after: ['revert'], defaultMinutes: 5 },
+      { key: 'confirm-safe', role: 'changed', title: 'Confirm the revert is safe for data already written ({label})' },
+      { key: 'revert', role: 'changed', title: 'Revert the change to {label}', after: ['confirm-safe'] },
+      { key: 'rerun', role: 'test', title: 'Trigger {label} on the reverted revision', after: ['revert'] },
     ],
   },
   {
@@ -166,9 +166,9 @@ const SCHEMA_STRATEGIES: StrategyTemplate[] = [
     keepsContract: true,
     reversibility: 'not-applicable',
     tasks: [
-      { key: 'map', role: 'api', title: 'Map the new field back to the public contract in {label}', defaultMinutes: 25 },
-      { key: 'regression', role: 'test', title: 'Add a regression case to {label} for the public field', after: ['map'], defaultMinutes: 15 },
-      { key: 'docs-note', role: 'docs', title: 'Note the internal rename in {label} (no contract change)', after: ['map'], defaultMinutes: 5 },
+      { key: 'map', role: 'api', title: 'Map the new field back to the public contract in {label}' },
+      { key: 'regression', role: 'test', title: 'Add a regression case to {label} for the public field', after: ['map'] },
+      { key: 'docs-note', role: 'docs', title: 'Note the internal rename in {label} (no contract change)', after: ['map'] },
     ],
   },
   {
@@ -182,11 +182,11 @@ const SCHEMA_STRATEGIES: StrategyTemplate[] = [
     keepsContract: false,
     reversibility: 'not-applicable',
     tasks: [
-      { key: 'contract', role: 'api', title: 'Change the public contract in {label}', defaultMinutes: 40 },
-      { key: 'consumer', role: 'consumer', title: 'Update {label} to the new contract', after: ['contract'], defaultMinutes: 45 },
-      { key: 'tests', role: 'test', title: 'Update {label} to the new contract', after: ['contract'], defaultMinutes: 40 },
-      { key: 'docs', role: 'docs', title: 'Update {label} and the changelog', after: ['contract'], defaultMinutes: 25 },
-      { key: 'rollout', role: 'release', title: 'Coordinate the rollout in {label}', after: ['consumer', 'tests', 'docs'], defaultMinutes: 30 },
+      { key: 'contract', role: 'api', title: 'Change the public contract in {label}' },
+      { key: 'consumer', role: 'consumer', title: 'Update {label} to the new contract', after: ['contract'] },
+      { key: 'tests', role: 'test', title: 'Update {label} to the new contract', after: ['contract'] },
+      { key: 'docs', role: 'docs', title: 'Update {label} and the changelog', after: ['contract'] },
+      { key: 'rollout', role: 'release', title: 'Coordinate the rollout in {label}', after: ['consumer', 'tests', 'docs'] },
     ],
   },
 ];
@@ -203,8 +203,8 @@ const API_STRATEGIES: StrategyTemplate[] = [
     keepsContract: true,
     reversibility: 'not-applicable',
     tasks: [
-      { key: 'compat', role: 'changed', title: 'Add a compatibility path in {label}', defaultMinutes: 30 },
-      { key: 'tests', role: 'test', title: 'Cover both behaviours in {label}', after: ['compat'], defaultMinutes: 20 },
+      { key: 'compat', role: 'changed', title: 'Add a compatibility path in {label}' },
+      { key: 'tests', role: 'test', title: 'Cover both behaviours in {label}', after: ['compat'] },
     ],
   },
   {
@@ -218,9 +218,9 @@ const API_STRATEGIES: StrategyTemplate[] = [
     keepsContract: false,
     reversibility: 'not-applicable',
     tasks: [
-      { key: 'consumer', role: 'consumer', title: 'Update {label} to the new behaviour', defaultMinutes: 40 },
-      { key: 'tests', role: 'test', title: 'Update {label}', after: ['consumer'], defaultMinutes: 30 },
-      { key: 'docs', role: 'docs', title: 'Update {label}', after: ['consumer'], defaultMinutes: 20 },
+      { key: 'consumer', role: 'consumer', title: 'Update {label} to the new behaviour' },
+      { key: 'tests', role: 'test', title: 'Update {label}', after: ['consumer'] },
+      { key: 'docs', role: 'docs', title: 'Update {label}', after: ['consumer'] },
     ],
   },
 ];
@@ -236,7 +236,7 @@ const DOCS_STRATEGIES: StrategyTemplate[] = [
     keepsMigration: true,
     keepsContract: true,
     reversibility: 'not-applicable',
-    tasks: [{ key: 'review', role: 'docs', title: 'Review {label}', defaultMinutes: 10 }],
+    tasks: [{ key: 'review', role: 'docs', title: 'Review {label}' }],
   },
 ];
 
@@ -252,8 +252,8 @@ const GENERIC_STRATEGIES: StrategyTemplate[] = [
     keepsContract: true,
     reversibility: 'not-applicable',
     tasks: [
-      { key: 'inspect', role: 'changed', title: 'Inspect what changed in {label}', defaultMinutes: 15 },
-      { key: 'recheck', role: 'test', title: 'Recheck {label}', after: ['inspect'], defaultMinutes: 15 },
+      { key: 'inspect', role: 'changed', title: 'Inspect what changed in {label}' },
+      { key: 'recheck', role: 'test', title: 'Recheck {label}', after: ['inspect'] },
     ],
   },
 ];
@@ -264,8 +264,6 @@ export type BuildInput = {
   resources: readonly DomainResource[];
   gates: readonly Gate[];
   facts?: Facts;
-  /** Use built-in sample estimates. When false (real data), every estimate stays unknown. */
-  useSampleEstimates?: boolean;
   /** Edits to estimates: `${strategyId}:${taskKey}` or `${strategyId}:${taskKey}:${resourceId}` → minutes. */
   estimateOverrides?: Readonly<Record<string, number | null>>;
 };
@@ -303,7 +301,7 @@ export function buildAlternatives(input: BuildInput): Alternative[] {
       for (const subject of subjects) {
         const key = subjects.length > 1 ? `${t.key}:${subject.id}` : t.key;
         const override = input.estimateOverrides?.[`${template.id}:${key}`] ?? input.estimateOverrides?.[`${template.id}:${t.key}`];
-        const minutes = override !== undefined ? override : input.useSampleEstimates ? t.defaultMinutes : null;
+        const minutes = override ?? null;
         tasks.push({
           key,
           title: fill(t.title.replace('{label}', subject.label), facts),

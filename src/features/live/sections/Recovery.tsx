@@ -33,7 +33,7 @@ export function RecoverySection({ c }: { c: Ctx }) {
     () => buildAlternatives({
       analysis, changes: model.changes, resources: model.resources,
       gates: rm && !rm.restricted && rm.policy ? rm.policy.gates : [],
-      useSampleEstimates: false, estimateOverrides: est,
+      estimateOverrides: est,
     }),
     [analysis, model, rm, est],
   );

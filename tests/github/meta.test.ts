@@ -25,6 +25,14 @@ describe('GitHub App settings template', () => {
     assert.deepEqual(m.default_events, [...EVENTS]);
     assert.ok(MAX_PAYLOAD_BYTES <= 25 * 1024 * 1024, 'we never accept more than the provider would send');
   });
+  it('supports installation on other accounts without changing read permissions', () => {
+    const external = buildAppManifest('https://relay.example.org', undefined, true);
+    assert.equal(external.public, true);
+    assert.deepEqual(external.default_permissions, m.default_permissions);
+    for (const url of ['http://localhost:3000', 'https://your-app.example', 'https://host/path', 'https://me@host']) {
+      assert.throws(() => buildAppManifest(url, undefined, true));
+    }
+  });
   it('requires https, except for localhost', () => {
     assert.throws(() => buildAppManifest('http://relay.example'));
     assert.throws(() => buildAppManifest('ftp://relay.example'));

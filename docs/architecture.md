@@ -1,27 +1,30 @@
 # Architecture
 
-Relay is a Next.js App Router application. The public demo operates on a local sample state machine; the signed-in workspace uses the Amplify-compatible data layer. The two modes share domain rules, not data.
+Relay uses Next.js App Router, AWS Amplify authentication, PostgreSQL and the Data API. The browser can check a manifest locally. Shared workspace data requires an authenticated session. The first sign-in opens a tutorial whose completion or dismissal is stored per account under row-level security. Opening it again from Settings leaves that decision intact.
 
-```text
-GitHub App → authenticated webhook / bounded sync → normalized facts → PostgreSQL
-                                                                   ↓
-Browser → Amplify authentication → Data API → scoped workspace snapshot
-                                               ↓
-                         impact graph → recovery → release readiness
+```mermaid
+flowchart TD
+  G[Read-only GitHub App] --> H[Signed webhook or authorized sync]
+  H --> P[(PostgreSQL)]
+  B[Browser] --> A[Amplify authentication]
+  A --> D[Data API]
+  D --> P
+  D --> W[Scoped workspace]
+  W --> I[Impact and recovery]
+  I --> R[Release checks]
 ```
 
 ## Boundaries
 
 - `src/engine`: deterministic graph traversal, independent of the UI, database and network.
 - `src/domain`: impact, manifest, readiness, recovery and handoff rules.
-- `src/demo`: fictional Parcelroom scenario, reducer and local storage.
 - `src/integrations/github`: read-only provider adapters, event normalization and synchronization; verified against fixtures, not a live provider.
 - `src/server`: trusted provider handlers and database calls. `serviceDb.ts` defines the small injectable database contract; `dataApi.ts` constructs the AWS-backed client.
 - `src/live`: user-level data access, snapshot derivation and polling.
 - `src/features`, `src/app`: the workspace screens and Next.js routes.
 - `migrations`: PostgreSQL tables, row policies and narrow functions. Local emulation is not proof of the deployed Data API's authorization behavior.
 
-The browser must not import trusted server or provider integration code. The public demo never silently supplies data to a signed-in workspace. A read-only GitHub App is intended to ingest data only from authorized repositories. Provider entitlement and workspace scope both matter when private repository data is visible.
+The browser must not import trusted server or provider integration code. A read-only GitHub App is intended to ingest data only from authorized repositories. Provider entitlement and workspace scope both matter when private repository data is visible.
 
 ## Readiness and change scope
 
@@ -37,7 +40,7 @@ Interactive synchronization is limited to the authenticated user's authorized re
 
 See `.env.example` for configuration names. The backend URL and publishable key are browser-safe configuration; GitHub App credentials, state-signing and sync secrets are server-only. Keep real values out of Git. The emulated backend build is test-only; never set `RELAY_E2E_FAKE_BACKEND` in a deployment.
 
-Production and preview deployment, real Amplify authentication and Data API tests, live GitHub testing, and rollback procedures have not yet been verified. The repository must remain private pending release review and approval.
+The official local Amplify runtime has passed account, workspace and invitation checks. Hosted authentication, deployed authorization, live GitHub delivery and rollback still require verification. The repository must remain private pending release review and approval.
 
 ## Changes to the shared workspace
 

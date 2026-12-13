@@ -5,7 +5,7 @@ import type { Analysis } from '../../../domain/analysis.ts';
 import { whoCanHelp } from '../../../domain/recovery.ts';
 import { analyzeLive, memberName, people } from '../../../live/derive.ts';
 import type { ChangeRow } from '../../../live/types.ts';
-import { buildGraphData, pathFor } from '../../demo/graphData.ts';
+import { buildGraphData, pathFor } from '../../graph/graphData.ts';
 import { boundedSelection } from '../../graph/layout.ts';
 import { GraphView } from '../../graph/GraphView.tsx';
 import { StatePill, TableWrap } from '../../ui/primitives.tsx';

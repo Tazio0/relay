@@ -121,7 +121,7 @@ describe('live data access (real schema, emulated auth)', { skip }, () => {
     });
 
     it('imports a manifest as leads and owners only, and the domain model rebuilds from the rows', async () => {
-      const parsed = parseManifest(readFileSync(new URL('../../examples/parcelroom.relay.json', import.meta.url), 'utf8'));
+      const parsed = parseManifest(readFileSync(new URL('../../tests/fixtures/manifests/parcelroom.relay.json', import.meta.url), 'utf8'));
       assert.ok(parsed.ok);
       await refused(bob.importManifest(ids.ws, parsed.manifest), /role/i);
       const imported = await okOf(alice.importManifest(ids.ws, parsed.manifest));
@@ -198,7 +198,7 @@ describe('live data access (real schema, emulated auth)', { skip }, () => {
       ids.release = await okOf(alice.createRelease(ids.ws, 'v1.0', ALICE));
       const s = await snap(alice, ALICE);
       const { analysis, model } = analyzeLive(s, openChangeRows(s, new Date()));
-      const alts = buildAlternatives({ analysis, changes: model.changes, resources: model.resources, gates: [], useSampleEstimates: false });
+      const alts = buildAlternatives({ analysis, changes: model.changes, resources: model.resources, gates: [] });
       assert.ok(alts.length >= 2);
       assert.ok(alts.every((a) => a.tasks.every((t) => t.minutes === null)), 'with real data no estimate is invented');
       const rec = recommend(alts, { keepMigration: false, keepContract: false, maxMinutes: null });

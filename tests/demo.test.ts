@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyAction, initialState, candidateFor } from '../src/demo/state.ts';
-import type { Action, DemoState } from '../src/demo/state.ts';
-import { baselineModel, deriveModel, simulate } from '../src/demo/model.ts';
-import { BASELINE_REVISION, DEPENDENCIES, rev } from '../src/demo/parcelroom.ts';
+import { applyAction, initialState, candidateFor } from './fixtures/scenario/state.ts';
+import type { Action, DemoState } from './fixtures/scenario/state.ts';
+import { baselineModel, deriveModel, simulate } from './fixtures/scenario/model.ts';
+import { BASELINE_REVISION, DEPENDENCIES, rev } from './fixtures/scenario/parcelroom.ts';
 import { effort } from '../src/domain/recovery.ts';
 import { NO_DEPENDENT_TEXT } from '../src/domain/analysis.ts';
 

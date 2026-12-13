@@ -1,16 +1,16 @@
 // Everything the demo screens show is derived here from DemoState. The UI never recomputes
 // readiness, impact or recommendations itself.
 
-import { analyze, netRoots } from '../domain/analysis.ts';
-import type { Analysis } from '../domain/analysis.ts';
-import { deriveFindings } from '../domain/findings.ts';
-import { foldDecisions } from '../domain/graph.ts';
-import { releaseHandoff } from '../domain/handoff.ts';
-import { evaluateReadiness } from '../domain/readiness.ts';
-import { buildAlternatives, effort, recommend } from '../domain/recovery.ts';
-import type { Recommendation } from '../domain/recovery.ts';
-import type { Alternative, Candidate, DomainDependency, Finding, Readiness } from '../domain/types.ts';
-import { BASELINE_REVISION, BOARD, DEPENDENCIES, FACTS, PEOPLE, POLICY, PROJECT_NAME, RELEASE_NAME, RESOURCES, SAMPLE_LABEL } from './parcelroom.ts';
+import { analyze, netRoots } from '../../../src/domain/analysis.ts';
+import type { Analysis } from '../../../src/domain/analysis.ts';
+import { deriveFindings } from '../../../src/domain/findings.ts';
+import { foldDecisions } from '../../../src/domain/graph.ts';
+import { releaseHandoff } from '../../../src/domain/handoff.ts';
+import { evaluateReadiness } from '../../../src/domain/readiness.ts';
+import { buildAlternatives, effort, recommend } from '../../../src/domain/recovery.ts';
+import type { Recommendation } from '../../../src/domain/recovery.ts';
+import type { Alternative, Candidate, DomainDependency, Finding, Readiness } from '../../../src/domain/types.ts';
+import { BASELINE_REVISION, BOARD, DEPENDENCIES, ESTIMATES, FACTS, PEOPLE, POLICY, PROJECT_NAME, RELEASE_NAME, RESOURCES, SAMPLE_LABEL } from './parcelroom.ts';
 import { candidateFor, initialState } from './state.ts';
 import type { DemoState } from './state.ts';
 
@@ -62,8 +62,7 @@ export function deriveModel(state: DemoState, opts: { clock?: () => number } = {
     resources: RESOURCES,
     gates: POLICY.gates,
     facts: FACTS,
-    useSampleEstimates: true,
-    estimateOverrides: state.estimates,
+    estimateOverrides: { ...ESTIMATES, ...state.estimates },
   });
   const recommendation = recommend(alternatives, state.constraints);
 

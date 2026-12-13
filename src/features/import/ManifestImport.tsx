@@ -5,9 +5,7 @@ import { analyze } from '../../domain/analysis.ts';
 import { LIMITS, manifestToGraph, mapChangedPaths, parseManifest } from '../../domain/manifest.ts';
 import { StatePill, TableWrap } from '../ui/primitives.tsx';
 
-type Example = { id: string; label: string; text: string; paths: string };
-
-export function ManifestImport({ examples }: { examples: Example[] }) {
+export function ManifestImport() {
   const [text, setText] = useState('');
   const [paths, setPaths] = useState('');
   const [fileNote, setFileNote] = useState('');
@@ -26,7 +24,7 @@ export function ManifestImport({ examples }: { examples: Example[] }) {
         resources: g.resources,
         dependencies: g.dependencies,
         changes: mapping.roots.length
-          ? [{ id: 'imported', origin: 'manifest-import', summary: 'Changed paths you entered', type: 'unknown', resources: mapping.roots, unmapped: mapping.unmapped, head: 'imported', observedAt: '2026-01-01T00:00:00Z', coverage: 'complete' }]
+          ? [{ id: 'imported', origin: 'manifest-import', summary: 'Changed paths you entered', type: 'unknown', resources: mapping.roots, unmapped: mapping.unmapped, head: 'imported', observedAt: new Date().toISOString(), coverage: 'complete' }]
           : [],
       }),
     };
@@ -34,17 +32,12 @@ export function ManifestImport({ examples }: { examples: Example[] }) {
 
   return (
     <div className="stack" data-ready={ready ? 'true' : 'false'}>
-      <h1>Try a manifest</h1>
-      <p className="muted">A <code>.relay.json</code> manifest lists the resources in your project and the links between them. Paste one, or load an example, add the files that changed, and Relay shows what would need checking. Everything runs in this browser tab. Nothing is uploaded, nothing is executed, and no address in the file is ever fetched.</p>
+      <h1>Check a manifest</h1>
+      <p className="muted">A <code>.relay.json</code> manifest lists the resources in your project and the links between them. Paste your manifest or choose a file, then enter the paths that changed. Everything runs in this browser tab. Nothing is uploaded, nothing is executed, and no address in the file is ever fetched.</p>
 
       <section className="card" aria-labelledby="m-heading">
         <h2 id="m-heading">1. The manifest</h2>
         <div className="btn-row" style={{ marginBottom: '0.5rem' }}>
-          {examples.map((e) => (
-            <button key={e.id} type="button" className="btn btn-small btn-quiet" onClick={() => { setText(e.text); setPaths(e.paths); setChecked(true); setFileNote(''); }}>
-              Load example: {e.label}
-            </button>
-          ))}
           <label className="btn btn-small btn-quiet" style={{ cursor: 'pointer' }}>
             Choose a file
             <input
@@ -99,7 +92,7 @@ export function ManifestImport({ examples }: { examples: Example[] }) {
         <section className="card" aria-labelledby="p-heading">
           <h2 id="p-heading">3. What changed?</h2>
           <label htmlFor="changed-paths" className="small muted">Changed file paths, one per line (up to {LIMITS.changedPaths})</label>
-          <textarea id="changed-paths" value={paths} onChange={(e) => setPaths(e.target.value)} spellCheck={false} rows={5} placeholder="src/orders/serializer.ts" />
+          <textarea id="changed-paths" value={paths} onChange={(e) => setPaths(e.target.value)} spellCheck={false} rows={5} />
           {mapping && analysis ? (
             <div className="stack" style={{ marginTop: '0.75rem' }} aria-live="polite">
               <p role="status"><b>{analysis.analysis.summary}</b></p>

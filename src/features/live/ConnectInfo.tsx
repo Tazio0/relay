@@ -21,22 +21,22 @@ export function ConnectInfo() {
   const h = health && health !== 'unknown' ? health : null;
   return (
     <div className="shell">
-      <header className="site-header"><Wordmark /><nav aria-label="Main"><a className="btn btn-small btn-quiet" href="/demo">Try the demo</a></nav></header>
+      <header className="site-header"><Wordmark /><nav aria-label="Main"><a className="btn btn-small btn-quiet" href="/sign-in">Sign in</a></nav></header>
       <main id="main" tabIndex={-1} className="stack">
         <h1>Connect a repository</h1>
         <p className="muted">Relay reads your repository through a read-only GitHub App that you install on the repositories you choose. It never writes to a repository and never asks for a personal access token.</p>
 
         {health === null ? <p role="status" className="muted">Checking what this deployment supports…</p> : null}
-        {health === 'unknown' ? <Notice tone="warn" role="status">Could not check this deployment. Connecting is not set up or not available right now. The demo and the manifest import work without it.</Notice> : null}
-        {h && !h.backend ? <Notice tone="warn" role="status">Connecting is not set up in this deployment: it has no accounts backend yet. The demo and the manifest import work without it.</Notice> : null}
+        {health === 'unknown' ? <Notice tone="warn" role="status">Could not check this deployment. Connecting is not set up or not available right now. You can still check a manifest locally.</Notice> : null}
+        {h && !h.backend ? <Notice tone="warn" role="status">Connecting is not set up in this deployment: it has no accounts backend yet. You can still check a manifest locally.</Notice> : null}
         {h && h.backend && !h.github ? <Notice tone="warn" role="status">Accounts are available, but the GitHub App is not configured here, so repositories cannot be connected yet. You can still sign in, create a workspace and add resources from a manifest.</Notice> : null}
         {h && h.backend && h.github ? (
-          <Notice tone="ok" role="status">This deployment can connect repositories. Sign in, open a workspace, and choose Repositories.{h.scheduledSync ? '' : ' Scheduled catch-up is not configured, so repositories sync on demand and when events arrive.'}</Notice>
+          <Notice tone="ok" role="status">GitHub integration is configured. Sign in, open a workspace, and choose Repositories.{h.scheduledSync ? '' : ' Scheduled catch-up is not configured, so repositories sync on demand and when events arrive.'}</Notice>
         ) : null}
 
         <div className="btn-row">
-          {h?.backend ? <a className="btn btn-accent" href="/app">Open your workspaces</a> : <a className="btn btn-accent" href="/demo">Try the demo</a>}
-          <a className="btn btn-quiet" href="/import">Try a manifest</a>
+          {h?.backend ? <a className="btn btn-accent" href="/app">Open your workspaces</a> : null}
+          <a className="btn btn-quiet" href="/import">Check a manifest</a>
         </div>
 
         <section aria-labelledby="reads-h" className="stack">

@@ -21,7 +21,7 @@ export default tseslint.config(
   },
   {
     // Server-only code must never be imported by the browser bundle.
-    files: ['src/features/**/*.{ts,tsx}', 'src/demo/**/*.ts', 'src/domain/**/*.ts', 'src/engine/**/*.ts'],
+    files: ['src/features/**/*.{ts,tsx}', 'src/domain/**/*.ts', 'src/engine/**/*.ts'],
     rules: {
       'no-restricted-imports': ['error', { patterns: [{ group: ['**/server/**', '**/integrations/github/**'], message: 'Server-only code must not be imported here.' }] }],
     },

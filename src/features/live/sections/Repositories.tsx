@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
-import { parseManifest, type Manifest } from '../../../domain/manifest.ts';
+import { LIMITS, parseManifest, type Manifest } from '../../../domain/manifest.ts';
 import { COVERAGE_TABLE, STATE_WORDS } from '../../../domain/coverage.ts';
 import { parseRepositoryInput } from '../../../domain/repository.ts';
 import { effectiveSources } from '../../../live/derive.ts';
@@ -15,6 +15,8 @@ export function Repositories({ c }: { c: Ctx }) {
   const { snap } = c;
   const lead = snap.me.role === 'owner' || snap.me.role === 'lead';
   const [canConnect, setCanConnect] = useState<boolean | null>(null);
+  const [github, setGithub] = useState<'checking' | 'available' | 'missing' | 'failed'>('checking');
+  const [attempt, setAttempt] = useState(0);
   const [syncing, setSyncing] = useState<string | null>(null);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [repo, setRepo] = useState('');
@@ -28,6 +30,20 @@ export function Repositories({ c }: { c: Ctx }) {
     void c.api.canConnect(snap.workspace.id).then((r) => { if (live) setCanConnect(r.ok ? r.data : false); });
     return () => { live = false; };
   }, [c.api, snap.workspace.id, snap.me.role, snap.me.can_connect_repos]);
+
+  useEffect(() => {
+    let live = true;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    void fetch('/api/health', { cache: 'no-store', signal: controller.signal })
+      .then(async response => {
+        const status = response.ok ? await response.json() as { github?: boolean } : null;
+        if (live) setGithub(typeof status?.github === 'boolean' ? status.github ? 'available' : 'missing' : 'failed');
+      })
+      .catch(() => { if (live) setGithub('failed'); })
+      .finally(() => clearTimeout(timeout));
+    return () => { live = false; clearTimeout(timeout); controller.abort(); };
+  }, [attempt]);
 
   const code = c.query.get('error');
   const returned = c.query.get('connected') ? 'The repository is connected and its first read is queued. Press Sync now to run it.'
@@ -95,18 +111,28 @@ export function Repositories({ c }: { c: Ctx }) {
       {code ? <Notice tone="err" role="alert">{CONNECT_ERRORS[code] ?? 'The connection did not finish. Nothing was connected.'}</Notice> : null}
       {problem ? <Notice tone="err" role="alert">{problem}</Notice> : null}
 
-      <div className="card stack">
-        <h3 style={{ margin: 0 }}>Connect a repository</h3>
-        <p className="muted" style={{ margin: 0 }}>Relay reads your repository through a read-only GitHub App that you install on the repositories you choose. It never writes to a repository and never asks for a personal access token.</p>
-        {canConnect ? (
-          <form onSubmit={(e) => void start('connect', e)} className="row" style={{ alignItems: 'end', flexWrap: 'wrap' }}>
-            <Field label="Repository" hint="owner/name or a github.com address"><input type="text" value={repo} onChange={(e) => setRepo(e.target.value)} autoComplete="off" spellCheck={false} style={{ minWidth: '18rem' }} /></Field>
-            <button type="submit" className="btn btn-accent" disabled={!repo.trim()}>Continue on GitHub</button>
-          </form>
-        ) : <p className="muted small" style={{ margin: 0 }}>{canConnect === null ? 'Checking what you may do…' : 'Only an owner, or a lead the owner has allowed, can connect a repository.'}</p>}
-        <div className="btn-row"><button type="button" className="btn btn-small btn-quiet" onClick={() => void start('confirm')}>Confirm my own access on GitHub</button></div>
-        <p className="muted small" style={{ margin: 0 }}>Private details need two things: a role in this workspace that covers the repository, and GitHub confirming that you can see it. Confirming lasts an hour.</p>
-      </div>
+      {github === 'checking' ? <p role="status">Checking the GitHub connection…</p> : github === 'failed' ? (
+        <Notice tone="warn" role="status">Could not check the GitHub connection.{' '}
+          <button type="button" className="btn btn-small" onClick={() => { setGithub('checking'); setAttempt(n => n + 1); }}>Try again</button>
+        </Notice>
+      ) : github === 'missing' ? (
+        <Notice tone="warn" role="status">GitHub is not configured on this server. {lead
+          ? 'You can still import your own .relay.json file below.'
+          : 'Ask a workspace lead to import a manifest or contact the server administrator.'}</Notice>
+      ) : (
+        <div className="card stack">
+          <h3 style={{ margin: 0 }}>Connect a repository</h3>
+          <p className="muted" style={{ margin: 0 }}>Relay reads your repository through a read-only GitHub App that you install on the repositories you choose. It never writes to a repository and never asks for a personal access token.</p>
+          {canConnect ? (
+            <form onSubmit={(e) => void start('connect', e)} className="row" style={{ alignItems: 'end', flexWrap: 'wrap' }}>
+              <Field label="Repository" hint="owner/name or a github.com address"><input type="text" value={repo} onChange={(e) => setRepo(e.target.value)} autoComplete="off" spellCheck={false} style={{ minWidth: '18rem' }} /></Field>
+              <button type="submit" className="btn btn-accent" disabled={!repo.trim()}>Continue on GitHub</button>
+            </form>
+          ) : <p className="muted small" style={{ margin: 0 }}>{canConnect === null ? 'Checking what you may do…' : 'Only an owner, or a lead the owner has allowed, can connect a repository.'}</p>}
+          <div className="btn-row"><button type="button" className="btn btn-small btn-quiet" onClick={() => void start('confirm')}>Confirm my own access on GitHub</button></div>
+          <p className="muted small" style={{ margin: 0 }}>Private details need two things: a role in this workspace that covers the repository, and GitHub confirming that you can see it. Confirming lasts an hour.</p>
+        </div>
+      )}
 
       <div className="card stack">
         <h3 style={{ margin: 0 }}>Connected repositories</h3>
@@ -194,6 +220,20 @@ function ManifestImport({ c }: { c: Ctx }) {
   const targetMissing = target !== '' && !repos.some(r => r.id === target);
   const [parsed, setParsed] = useState<{ ok: true; manifest: Manifest; warnings: number } | { ok: false; errors: string[] } | null>(null);
 
+  const [reading, setReading] = useState(false);
+  async function readFile(file: File) {
+    setParsed(null);
+    setText('');
+    if (file.size > LIMITS.bytes) {
+      setParsed({ ok: false, errors: ['Choose a manifest of 256 KiB or less.'] });
+      return;
+    }
+    setReading(true);
+    try { setText(await file.text()); }
+    catch { setParsed({ ok: false, errors: ['Could not read this file. Choose it again or paste the JSON below.'] }); }
+    finally { setReading(false); }
+  }
+
   function check() {
     const r = parseManifest(text);
     setParsed(r.ok ? { ok: true, manifest: r.manifest, warnings: r.warnings.length } : { ok: false, errors: r.errors.slice(0, 6).map((e) => `Line ${e.line}: ${e.message}`) });
@@ -212,7 +252,14 @@ function ManifestImport({ c }: { c: Ctx }) {
         <p className="small muted" role="status">{targetMissing ? 'Repository access changed. Choose another target.' : target
           ? 'New GitHub changes in this repository will match the file paths in the manifest.'
           : 'Everyone in this workspace can see shared resources. Choose a repository to match its GitHub changes automatically.'}</p>
-        <Field label="Manifest (JSON)"><textarea value={text} onChange={(e) => { setText(e.target.value); setParsed(null); }} rows={8} spellCheck={false} /></Field>
+        <Field label="Choose a manifest file" hint="Up to 256 KiB. Review the JSON below before adding it.">
+          <input type="file" accept=".json,application/json" disabled={reading || c.busy} onChange={e => {
+            const file = e.currentTarget.files?.[0];
+            e.currentTarget.value = '';
+            if (file) void readFile(file);
+          }} />
+        </Field>
+        <Field label="Manifest (JSON)"><textarea disabled={reading || c.busy} value={text} onChange={(e) => { setText(e.target.value); setParsed(null); }} rows={8} spellCheck={false} /></Field>
         <div className="btn-row">
           <button type="button" className="btn btn-small" onClick={check} disabled={!text.trim()}>Check it</button>
           {parsed?.ok ? <button type="button" className="btn btn-small btn-accent" disabled={c.busy || targetMissing} onClick={async () => { await c.act((d: { resources: number; dependencies: number }) => `Added ${d.resources} resources and ${d.dependencies} links.`, c.api.importManifest(c.snap.workspace.id, parsed.manifest, target || null), () => { setText(''); setParsed(null); }); }}>Add {parsed.manifest.resources.length} resources and {parsed.manifest.dependencies.length} links</button> : null}

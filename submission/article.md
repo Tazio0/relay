@@ -6,19 +6,23 @@ A team closes its last ticket. The build is green. Someone stays online for anot
 
 I built Relay for that moment. It's my solo entry in the workplace efficiency category of AWS Amplify Your Ideas. I wanted a developer opening a project in the morning to be able to answer three questions quickly. What changed while I was away? Which finished work could that affect? What would convince us that this particular release is ready?
 
-## Try the change
+## Starting from an empty workspace
 
-The demo starts with Parcelroom, a fictional project with five completed tasks and three current checks. Press **Apply sample migration**. The field called `total_cents` becomes `amount_cents`. The task count stays at five out of five. The number of checks that apply to the new revision drops to zero.
+After signing in, you can create a workspace or follow a teammate’s invitation. The first login takes you through five short chapters. Finish them or skip them and the choice follows your account to your next browser. Settings lets you replay a chapter whenever you need it. That last part matters when you join as a viewer today and become responsible for a release later.
 
-That difference matters. Nobody has seen a test fail. If the team treats this as a failure, someone may spend time debugging a feature that works perfectly. If they trust yesterday's green result, they could ship a checkout screen that reads a field the API no longer returns. Relay shows which evidence is missing and where to look first.
+A workspace starts empty. The team chooses which repositories to share through a read-only GitHub App. The Sources view tells people what Relay could read, when it last succeeded and which permissions or data are missing. A team can also import its own dependency manifest. The file lists resources, the paths that identify them and the evidence for each relationship. You can inspect it locally in your browser before sharing it with anyone else.
 
-Open the dependency graph and select the release. An orange path runs from the database schema through the Orders API and its contract tests to the release. Select the API documentation and the line is dashed. That relationship was inferred and a teammate can challenge it. Select the brand assets and Relay explains why they're outside the path. A useful impact report needs to give people reasons to leave unrelated work alone, too.
+## Following a change
 
-## Pick a recovery plan
+Go back to the column rename. Which part of the application reads that column? What depends on that reader? If the team has recorded the relationship between its database, API and tests, Relay can follow the path and point someone to the contract they should verify first. Dashed links are suggestions. A teammate can review them before relying on them. People can also look at the evidence behind each step and decide whether that path matters for this release.
 
-Say the migration has already run and customers still depend on the existing API. Choose both constraints in Recovery. Relay recommends mapping the new column back to the existing public field in the backend. That keeps checkout working against the original contract while preserving the database change. The team can compare the alternatives, edit estimates and approve a plan.
+Nobody has seen a test fail just because a change happened. Treating every affected resource as broken would waste time. Treating an earlier green result as proof that a new revision works could hide a real problem. I wanted Relay to show exactly what was checked and where the evidence stops.
 
-Finishing every recovery task still leaves the release waiting for verification. Load the sample fix and inspect the old passing run. Its revision differs from the current one. Run the contract suite and checkout smoke check in the simulation, then sign off as Alice. Only then do all three checks count again.
+## Deciding what to do
+
+Recovery lets the team compare approaches and discuss their trade-offs. If customers depend on the public API, a team might keep that contract stable while it changes how the service reads the database. An estimate stays unknown until someone supplies one. A lead can approve a plan and the team can share tasks and comments in Workboard.
+
+Completing that plan still leaves the team with a separate decision. Which commit will they ship, and did the checks they agreed on actually pass against it?
 
 ## The case that surprised me
 
@@ -30,11 +34,11 @@ Relay now tracks a version of the complete release candidate in PostgreSQL. A br
 
 I used Next.js with the AWS Amplify Gen 3 model for authentication, PostgreSQL and the Data API. The AWS Amplify Agent Toolkit guidance helped me run the local backend and check migrations. One useful tip is to test permissions from two browser sessions. Leave an unfinished comment in one while a teammate updates the task in the other. Then revoke access and refresh. The draft should survive the first update and the private workspace should disappear after the second.
 
-The sample runs in the browser. For the shared workspace I tested the database with real PostgreSQL, simulated authentication and a signed GitHub test payload. The next validation step is an authenticated Amplify preview and delivery from a connected GitHub App. I would also try this with a team over several releases and count how often people reject inferred links. That would help me decide which suggestions justify interrupting someone.
+I tested account creation, invitations, workspace changes and returning from another browser against the local Amplify backend. I also used an isolated PostgreSQL test suite to check role boundaries and signed test payloads to exercise the GitHub handlers. The next step is to verify the hosted environment and a real GitHub App delivery. Over several releases I’d also measure which inferred links people reject. That would help me decide which suggestions justify interrupting someone.
 
 ## What it costs
 
-My estimate for a small pilot on [Amplify Basic](https://aws.amazon.com/amplify/pricing/) is USD 0 per month within the plan limits. Sixty awake hours at half a backend capacity unit would use thirty of the hundred BCU-hours available per backend. That's a planning estimate. I'd monitor actual usage closely because an exhausted allowance can interrupt the demo.
+My estimate for a small pilot on [Amplify Basic](https://aws.amazon.com/amplify/pricing/) is USD 0 per month within the plan limits. Sixty awake hours at half a backend capacity unit would use thirty of the hundred BCU-hours available per backend. That's a planning estimate. I'd monitor actual usage closely because an exhausted allowance can interrupt access to a workspace.
 
 I built Relay with coding assistance from Claude and ChatGPT.
 

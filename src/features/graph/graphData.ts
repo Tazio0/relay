@@ -1,8 +1,8 @@
 import type { Analysis } from '../../domain/analysis.ts';
 import type { DomainDependency, DomainResource } from '../../domain/types.ts';
-import type { GraphEdgeView, GraphNodeView } from '../graph/GraphSvg.tsx';
-import { layoutGraph } from '../graph/layout.ts';
-import type { Layout } from '../graph/layout.ts';
+import type { GraphEdgeView, GraphNodeView } from './GraphSvg.tsx';
+import { layoutGraph } from './layout.ts';
+import type { Layout } from './layout.ts';
 
 export type GraphData = { nodes: GraphNodeView[]; edges: GraphEdgeView[]; layout: Layout };
 
