@@ -1,27 +1,57 @@
-# Demo video — draft narration
+# Relay recording guide
 
-Record after a working public deployment exists; show the sample label and do not imply real provider validation from the sample. Confirm actual duration with the recorded file. Target: under three minutes.
+Target 2 minutes 40 seconds. The silent rehearsal runs about 2 minutes 44 seconds with the recording tail. Use the screen changes as cues. Only the blockquotes are spoken. Keep the sample badge visible throughout the walkthrough.
 
-I'm Tazio Petersen, and I built Relay for the AWS Amplify Your Ideas Competition.
+## 0:00–0:20 · The last green build
 
-Imagine your team has finished everything for a release. Your issue board is green, the tests passed, and the documentation is done. Then a database migration changes the API contract. What needs checking again? And how do you know when the release is actually ready?
+Start on the landing page. Choose **Try the demo** at six seconds. Hold on Parcelroom and the board and check counts.
 
-This is Relay. It helps teams answer those questions without confusing task completion with release readiness.
+> I'm Tazio Petersen, and I built Relay for the AWS Amplify Your Ideas Competition. Imagine it's late. Your team's signing off for the night. Every ticket is done, all three checks are green, and one person says they're making one last change.
 
-Here is Parcelroom, a clearly labelled sample workspace. The release starts ready. Now I'll apply a database migration.
+## 0:20–0:37 · The change
 
-Notice that the release is no longer ready. Relay traces the relationships from the migration through the API to the mobile app, tests and documentation. Each affected resource has an explanation. I can inspect the dependency path and distinguish confirmed relationships from inferred ones. Unrelated brand assets are left out.
+Choose **Apply sample migration**. Show the two revisions and the column rename.
 
-Next, Relay gives me a choice of recovery strategies. I'll approve a plan and work through the ordered tasks. This makes it clear what to do and what needs to happen first.
+> They rename a column in the orders database. The board still says five out of five. But look at the checks. All three passed on the previous commit. We haven't tested what we're about to ship.
 
-Now the tasks are complete. But the release still isn't ready. Completing the work does not prove that the new revision behaves correctly.
+## 0:37–1:06 · What needs review
 
-I'll apply the sample fix and record fresh verification evidence. A required check must match the candidate revision and the release policy. Once the prerequisite evidence is current, the lead can sign off.
+Choose **Trace the impact**. Select **Release v1.0**, **API documentation**, then **Brand assets**.
 
-Now the release is ready again, and Relay can explain why.
+> This is Parcelroom, a fictional project you can try without an account. Follow the orange line from the database through the Orders API and its contract tests to the release. The checkout screen uses that API too. The dashed line to the documentation means someone should confirm the connection. The brand assets have no path from this change, so we can leave them alone.
 
-The signed-in architecture uses AWS Amplify Gen 3 with authentication, PostgreSQL and a Data API. The same deterministic domain rules power the demo and the workspace. Relay's GitHub integration is designed to be read-only, and the application distinguishes missing evidence from actual failures.
+## 1:06–1:28 · Choose a fix
 
-Relay is not another task tracker. It connects changes, dependencies, recovery work and proof so that teams can make a better release decision.
+Open **Recovery**. Ensure both **Keep the migration** and **Keep the public contract** are selected. Show the recommended option.
 
-Completion doesn't mean consistency. That's Relay.
+> Say the database migration has already run, and we need to keep the public contract stable. Those two choices narrow our options. We can keep the new column and map it back to the field name checkout already expects. Here's the work that decision creates.
+
+## 1:28–1:49 · Finish the work
+
+Choose **Approve plan**, then **Mark done** on each task. Leave the status bar visible.
+
+> I approve the plan. The team can see the order of the tasks, who's responsible and where a teammate might help. I'll finish each task in this sample. We're back to a completed board, and Relay still wants proof.
+
+## 1:49–2:06 · The old green run
+
+Choose **Load sample fix**. Show the candidate revision and **Not counted** on the old run.
+
+> Loading the fix gives us a new revision. Here's the earlier success. Relay keeps that result so we can inspect it, but the commit is different. It can't tell us whether this fix works.
+
+## 2:06–2:25 · Prove it
+
+Choose **Record passing run** for the Orders contract suite and then the checkout smoke check. Choose **Sign off as Alice**.
+
+> I'll simulate the contract suite passing, then the checkout smoke check. Now Alice can sign off. In a connected workspace, Relay checks the GitHub workflow, branch and commit. The team still controls the release decision.
+
+## 2:25–2:40 · The handoff
+
+Show **Ready** and **3/3**. Point to **Copy release handoff** and end on the final revision.
+
+> I used AWS Amplify for the shared workspace design, with authentication, PostgreSQL and the Data API. Now the next person coming online can see what changed, what we checked and exactly which revision is ready.
+
+## Recording notes
+
+Start a clean browser profile or select **Reset** and then **Reset the sample**. Record the same sample if GitHub is unavailable. Never present the simulated results as live CI. Use original footage and voice. Verify the spoken disclosure, final runtime and public playback after editing. Keep private workspaces, credentials and notifications out of the frame.
+
+Run the app, then run `npm run demo:check -- --record ../relay-takes` in a second terminal. The script drives the real UI and writes a silent WebM outside the repository. Install Chromium and FFmpeg with `npx playwright install chromium ffmpeg` first. A verified preview origin can be supplied with `--url`.

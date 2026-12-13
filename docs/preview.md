@@ -1,0 +1,25 @@
+# Relay preview and rollback
+
+The private development branch is `relay/takeover`. A green GitHub Actions check runs local validation. It does not provision an environment. No AWS account, region, production origin or preview URL has been verified for this revision.
+
+## Before deployment
+
+1. Use the authorized Relay account and confirm the Amplify Basic plan and remaining backend allowance. Check the AWS account and region locally. Keep CLI sign-in links, session codes and identity output private. Stop on an unexpected account or paid plan.
+2. Use the existing Relay project mapping. Keep test, preview and production data separate. Never point `RELAY_TEST_DATABASE_URL` at any hosted workspace. Keep `RELAY_E2E_FAKE_BACKEND` unset.
+3. Inspect the migration history before applying the pending migrations. Check for releases with multiple approved plans in an existing database. The new unique index rejects conflicting rows. Preserve the history and resolve any conflict deliberately. A clean database passed all 13 migrations on PostgreSQL 16.
+4. With the Gen 3 CLI authenticated in the intended project, run `aws amplifygen3 deploy` from the repository root for a preview. Verify the target before continuing. Do not pass the production flag. See the [AWS Amplify deployment guide](https://docs.aws.amazon.com/amplify/latest/userguide/deploy-with-ai-agents.html).
+
+## Configuration and verification
+
+Amplify supplies `AMPLIFY_BACKEND_URL` and `AMPLIFY_BACKEND_PUBLISHABLE_KEY`. These are the only backend values inlined in browser code. Build again after changing either. The server uses its AWS credential provider for the service client. Check deployment role access in preview. Never embed server credentials in the browser or in Git.
+
+Set the [GitHub App](github-app.manifest.json) URLs to the preview origin, including `/api/github/callback` and `/api/github/webhook`. Use only a dedicated approved test repository and the read-only permissions in the manifest. Keep the app ID, slug, client ID, client secret, PEM key, webhook secret and independent state secret in the server environment using [.env.example](../.env.example). Leave the optional scheduler off. The connection manager must explicitly choose a repository. Installation alone is insufficient.
+
+- Run `npm run demo:check -- --url https://YOUR-PREVIEW-HOST` with the actual origin. The test opens mobile pages and takes a new desktop session from 3/3 to 0/3 and back to Ready. Check `/api/health` for configuration flags. These flags do not test credentials.
+- Create a dedicated preview user and a disposable workspace in the app. In a private, ignored environment file, set the two backend values, `RELAY_SMOKE_ORIGIN` to the backend origin, and `RELAY_SMOKE_EMAIL`, `RELAY_SMOKE_PASSWORD`, `RELAY_SMOKE_WORKSPACE` (workspace UUID) and `RELAY_SMOKE_ROLE`. Optionally supply `RELAY_SMOKE_HIDDEN_WORKSPACE` for an existing workspace that this account cannot read. Run `node --env-file=.env.preview-check scripts/check-backend.mjs`. Repeat with a differently scoped user. The script signs in, checks actual reads and signs out without editing the workspace.
+- Connect through **Repositories**. Check **Sync now**, compare source details with GitHub, then import a manifest scoped to this repository. Verify a genuine signed provider delivery and a workflow run from the test repository. Compare branch, commit, workflow ID, attempt, conclusion and times. Check for duplicates after redelivery. Confirm a stale or failed run cannot make a release ready. Do not manufacture a passing result or change a monitored repository to produce one.
+- Keep only redacted evidence of the deployment, sample, authentication, access boundary and provider status. Inspect actual usage before considering publication. A login wall, empty shell or missing assets fails the public check.
+
+## Recovery
+
+If a preview regresses, stop promotion and retain the previous successful deployment. Redeploy the last compatible revision to the same preview, then repeat the smoke checks. Database changes persist across frontend deployments. Use a reviewed forward migration for incompatible schemas and preserve a backup before any data repair. Do not drop the database or reverse access policies. Pause a failing connection without purging its stored history. Production promotion, publication of the source and contest submission require separate approval.

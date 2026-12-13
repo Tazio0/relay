@@ -1,25 +1,45 @@
-# Relay: Completion doesn't mean consistency
+# What changed after we marked it done?
 
-**Draft for Tazio Petersen to review and personalize before publication. Do not represent local verification as cloud deployment.**
+<!-- DRAFT: Tazio should confirm the personal reflections and replace the links before posting. -->
 
-A software team can finish every task on its board and still have work that needs checking again. A database column changes after a mobile feature was completed. An API contract test still shows a successful result, but it ran before the latest change. Documentation describes behavior that no longer exists. Each piece of work may look finished in isolation, while the release as a whole is no longer consistent.
+A team closes its last ticket. The build is green. Someone stays online for another twenty minutes and renames a database column. By morning the issue board still says everything is done. The passing test is still there too. The problem is that it tested a revision nobody plans to ship anymore.
 
-Relay is my solo workplace-efficiency project for the AWS Amplify Your Ideas competition. Instead of replacing issue trackers, it adds a way to understand what has changed since work was completed and what proof a team needs before it can trust a release again. The application is designed for developers and release leads who must make decisions across related work rather than simply count completed tickets.
+I built Relay for that moment. It's my solo entry in the workplace efficiency category of AWS Amplify Your Ideas. I wanted a developer opening a project in the morning to be able to answer three questions quickly. What changed while I was away? Which finished work could that affect? What would convince us that this particular release is ready?
 
-The first experience is a fictional software workspace called Parcelroom. A release begins with completed work and valid evidence. Applying a sample database migration changes that situation. Relay follows the recorded relationships between resources to explain why the API, mobile app, contract tests and documentation could need another look. Unrelated work remains separate, and the application explains why it is not on the affected list. This is a demonstration of the mechanism, not an assertion about the performance of a real team.
+## Try the change
 
-The impact engine is deterministic. Resources and relationships form a directed graph. A traversal begins with the resources associated with a recorded change and follows the dependencies outward. Every affected item has an explanation path. Confirmed relationships are distinguished from inferred ones; an inferred link is not presented as a verified defect. If the input is incomplete or the traversal reaches its limit, Relay reports that uncertainty rather than declaring there is no impact.
+The demo starts with Parcelroom, a fictional project with five completed tasks and three current checks. Press **Apply sample migration**. The field called `total_cents` becomes `amount_cents`. The task count stays at five out of five. The number of checks that apply to the new revision drops to zero.
 
-The next step is recovery. Relay can present different recovery strategies and turn a chosen strategy into ordered tasks for human approval. Completing a task is useful progress, but it does not automatically make the release ready. That distinction became especially important during testing: the release should only become ready when required evidence actually matches the candidate revision and policy. A recent relevant change can invalidate otherwise matching older proof.
+That difference matters. Nobody has seen a test fail. If the team treats this as a failure, someone may spend time debugging a feature that works perfectly. If they trust yesterday's green result, they could ship a checkout screen that reads a field the API no longer returns. Relay shows which evidence is missing and where to look first.
 
-The signed-in workspace is built with Next.js and the Amplify Gen 3 backend model. The backend uses PostgreSQL, authentication and a Data API. Database policies and narrowly scoped functions are intended to enforce workspace and repository permissions even when someone is not using the normal user interface. GitHub integration is designed around read-only app access, normalized change facts and workflow evidence. Required provider evidence must refer to the correct authorized repository, workflow identity, branch, commit and policy. Relay does not push changes to connected repositories or attempt to repair code by itself.
+Open the dependency graph and select the release. An orange path runs from the database schema through the Orders API and its contract tests to the release. Select the API documentation and the line is dashed. That relationship was inferred and a teammate can challenge it. Select the brand assets and Relay explains why they're outside the path. A useful impact report needs to give people reasons to leave unrelated work alone, too.
 
-One useful engineering lesson from the build was that a green interface is not enough evidence that the underlying system works. The test suite distinguishes the deterministic engine, database behavior, production browser builds, emulated signed-in journeys and real provider integration. An emulated browser journey can demonstrate the user experience but cannot prove that a deployed authentication service or actual GitHub delivery behaves the same way. That separation is important both for development and for an honest competition demonstration.
+## Pick a recovery plan
 
-The official AWS Amplify Agent Toolkit skill and its local backend documentation helped establish the platform's expected migration, authentication and Data API boundaries. During takeover verification, the official local backend accepted all nine schema migrations. That is useful progress but is not proof of an authenticated cloud deployment. The next step is to verify the actual hosted application and a real connected test repository before describing those integrations as working in production.
+Say the migration has already run and customers still depend on the existing API. Choose both constraints in Recovery. Relay recommends mapping the new column back to the existing public field in the backend. That keeps checkout working against the original contract while preserving the database change. The team can compare the alternatives, edit estimates and approve a plan.
 
-The planned cost is also deliberately modest. AWS currently advertises Amplify Basic at zero US dollars per month with limited compute, database storage and traffic allowances. An illustrative backend awake for sixty hours at half a BCU would consume thirty BCU-hours, within the published one-hundred BCU-hour allowance. This is a projection, not a bill or usage measurement. Relay does not depend on paid model inference, and the free-tier limits must be monitored because the service pauses exhausted resources.
+Finishing every recovery task still leaves the release waiting for verification. Load the sample fix and inspect the old passing run. Its revision differs from the current one. Run the contract suite and checkout smoke check in the simulation, then sign off as Alice. Only then do all three checks count again.
 
-If I were extending the project further, I would prioritize evidence from real collaborative use: whether the explanations help people identify work they might otherwise overlook, how often dependency inferences need correction, and whether leads can reach a more confident release decision without adding unnecessary process. The goal is not to replace engineering judgment. It is to make that judgment better informed and more accountable.
+## The case that surprised me
 
-Development was assisted by Claude and ChatGPT. Before publishing this article, I will add the verified live URL, repository link, measured costs if available, and a personally confirmed reflection on the build.
+At first glance a commit hash seems like a perfect identifier for a release. Then I tried changing the target branch while keeping exactly the same commit. A person who approved the first branch never reviewed that second decision. In a release spanning several repositories, a second repository could also move while the first commit stays exactly where it was.
+
+Relay now tracks a version of the complete release candidate in PostgreSQL. A branch or revision change advances that version. The database can reject an approval submitted from a tab that still shows the old one. A browser regression test switches branches at the same commit and confirms that the old sign-off stays stale even after a new workflow passes.
+
+## Building the shared workspace
+
+I used Next.js with the AWS Amplify Gen 3 model for authentication, PostgreSQL and the Data API. The AWS Amplify Agent Toolkit guidance helped me run the local backend and check migrations. One useful tip is to test permissions from two browser sessions. Leave an unfinished comment in one while a teammate updates the task in the other. Then revoke access and refresh. The draft should survive the first update and the private workspace should disappear after the second.
+
+The sample runs in the browser. For the shared workspace I tested the database with real PostgreSQL, simulated authentication and a signed GitHub test payload. The next validation step is an authenticated Amplify preview and delivery from a connected GitHub App. I would also try this with a team over several releases and count how often people reject inferred links. That would help me decide which suggestions justify interrupting someone.
+
+## What it costs
+
+My estimate for a small pilot on [Amplify Basic](https://aws.amazon.com/amplify/pricing/) is USD 0 per month within the plan limits. Sixty awake hours at half a backend capacity unit would use thirty of the hundred BCU-hours available per backend. That's a planning estimate. I'd monitor actual usage closely because an exhausted allowance can interrupt the demo.
+
+I built Relay with coding assistance from Claude and ChatGPT.
+
+<!-- END BODY -->
+
+#workplace-efficiency
+
+[Try Relay]({{APP_URL}}) · [Read the source]({{REPO_URL}}) · [Watch the demo]({{VIDEO_URL}})

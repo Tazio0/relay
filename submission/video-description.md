@@ -1,9 +1,12 @@
 #AWSAmplifyCompetition
 
-Relay — Completion doesn't mean consistency.
+Relay helps software teams find the work that needs checking again after a late change. Watch a column rename leave five tasks complete and zero checks current, then follow the team from the dependency graph to a verified release revision.
 
-A workplace-efficiency project by Tazio Petersen, built for AWS Amplify Your Ideas with AI coding assistance from Claude and ChatGPT. The Parcelroom walkthrough is a labelled sample.
+Parcelroom is a fictional sample. Its workflow runs and sign-off are simulated.
+
+Try Relay at {{APP_URL}}
+Read the source at {{REPO_URL}}
+
+Built by Tazio Petersen with coding assistance from Claude and ChatGPT.
 
 #workplace-efficiency
-
-Draft: add verified public application and repository URLs after release approval.

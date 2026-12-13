@@ -38,3 +38,11 @@ Interactive synchronization is limited to the authenticated user's authorized re
 See `.env.example` for configuration names. The backend URL and publishable key are browser-safe configuration; GitHub App credentials, state-signing and sync secrets are server-only. Keep real values out of Git. The emulated backend build is test-only; never set `RELAY_E2E_FAKE_BACKEND` in a deployment.
 
 Production and preview deployment, real Amplify authentication and Data API tests, live GitHub testing, and rollback procedures have not yet been verified. The repository must remain private pending release review and approval.
+
+## Changes to the shared workspace
+
+A scoped graph import runs in one PostgreSQL transaction. The application can distinguish workspace resources from repository resources when resolving a pushed path. The snapshot version includes the visible graph, release inputs and access state. A request begun before a newer refresh cannot restore a removed member's cached workspace.
+
+Human decisions are bound to a release candidate version. PostgreSQL advances that version when any release repository or ref changes. The evaluator checks fresh workflow evidence and treats activity such as a check run separately from a change to review. The 14-day Impact display is narrower than release history. Hidden upstream inputs or tasks make release status restricted. A unique partial index limits a release to one approved recovery plan.
+
+The server derives additional branch reads from active releases. Catch-up includes up to four additional branch heads plus the default and does not change the selected candidate. Project links are limited to three per installation and only matching repository items are retained. Read [preview and rollback](preview.md) before configuring a hosted environment.

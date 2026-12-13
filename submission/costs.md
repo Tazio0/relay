@@ -1,7 +1,19 @@
-# Running cost estimate
+# Monthly running costs
 
-AWS Amplify Gen 3 Basic is advertised at USD 0/month. The published allowance includes hosting, managed PostgreSQL, authentication and the Data API. It includes 5 vCPU-hours for builds and compute, 400 GB-hours of memory, 100 BCU-hours per backend, 1 GB-month database storage per backend, 100 GB transfer and one million CDN requests.
+Projected Amplify Basic cost for this pilot is **USD 0 per month**, provided usage stays inside the free allowances. The account plan, usage and charges have not been verified. These are planning assumptions for a single backend and a small pilot.
 
-Illustrative pilot: if the backend is awake for 60 hours monthly at its 0.5 BCU minimum, backend usage is 30 BCU-hours. This is a planning assumption, not measured consumption. Relay's projected Amplify charge is USD 0 on Basic, subject to staying inside the limits; exhaustion pauses the relevant resource. Hosting compute and storage must be measured after deployment. No paid AI service is required. Additional AWS services, if ever introduced, would have separate pricing. Avoid frequent polling or a permanent scheduler that keeps the backend awake.
+| Item | Illustrative monthly workload | Basic allowance |
+| --- | --- | --- |
+| Users and sync | 5 teammates × 20 workdays × 2 syncs = 200 manual or entry syncs, plus 400 webhook deliveries | No paid scheduler assumed |
+| Hosting compute | 10 builds × 3 minutes × 2 vCPUs plus 600 calls × 5 seconds × 1 vCPU ≈ 1.83 vCPU-hours | 5 vCPU-hours |
+| Hosting memory | 10 builds × 3 minutes × 4 GB plus 600 calls × 5 seconds × 1 GB ≈ 2.83 GB-hours | 400 GB-hours |
+| Database compute | 60 hours awake, including idle time, × 0.5 BCU = 30 BCU-hours | 100 BCU-hours per backend |
+| Data stored | 400 events × 5 KB ≈ 2 MB of new event rows. Budget 100 MB total including history, graph and indexes | 1 GB-month per backend |
+| Delivery | 1,000 visits × 2 MB ≈ 2 GB. 40 requests per visit gives 40,000 requests | 100 GB and 1 million CDN requests |
+| Workspace reads | 5 users × 20 days × 1 hour × 240 visible-tab polls per hour = 24,000 refresh cycles. A cycle can issue several API reads | Track backend usage separately from CDN requests |
 
-Source: https://aws.amazon.com/amplify/pricing/ (checked 12 December 2026 UTC). Recheck the account plan, usage and pricing before submission.
+The account shares hosting allowances across apps. Builds, sign-in traffic, preview environments, a busier database, bots and polling could raise usage. The backend stays awake for five minutes after activity. A continuously awake backend at the minimum would use 730 × 0.5 = 365 BCU-hours, exceeding the Basic allowance. Avoid a permanent scheduler, close idle sessions and watch the usage dashboard during judging. Basic pauses exhausted resources. Review any paid plan change separately.
+
+The design uses existing GitHub access and reads existing workflow results. It doesn't launch Actions jobs in connected repositories. No paid inference, custom domain, separate database or external monitoring subscription is assumed. Development CI and any third-party account charges are separate and unmeasured.
+
+[Official Amplify pricing and limits](https://aws.amazon.com/amplify/pricing/) checked 13 December 2026. Replace assumptions with observed usage after deployment.
