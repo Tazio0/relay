@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { createWorkspace, signUp, uniqueEmail } from './helpers.ts';
+import { createWorkspace, seed, signUp, uniqueEmail, userId } from './helpers.ts';
 
 test('social login starts only for enabled providers and preserves the picker destination', async ({page}) => {
   await page.route('**/auth/methods',r => r.fulfill({json:{data:{social:[],oauth:[{id:'gitlab'}]},error:null}}));
@@ -59,4 +59,24 @@ test('signed-in users can add a login but cannot link a second identity for the 
   await expect(page.getByRole('button',{name:'GitHub · Linked'})).toBeDisabled();
   await page.getByRole('button',{name:'GitLab · Link account'}).click();
   await page.waitForURL('https://gitlab.com/oauth/authorize');
+});
+
+test('only workspaces with delegated repository permission appear as destinations',async ({page,request})=>{
+  const email = uniqueEmail('picker-lead');
+  await signUp(page,email);
+  await createWorkspace(page,'Owned workspace','Owner');
+  const uid = await userId(request,email);
+  for (const [name,allowed] of [['Restricted workspace',false],['Delegated workspace',true]] as const) {
+    const [workspace] = await seed(request,"insert into public.workspaces (name,created_by) values ($1,'other-owner') returning id",[name]);
+    await seed(request,"insert into public.memberships(workspace_id,user_id,display_name,role,can_connect_repos) values ($1,$2,'Editor','lead',$3)",[workspace!.id,uid,allowed]);
+  }
+  await page.route('**/api/providers',r => r.fulfill({json:{github:true,gitlab:true}}));
+  await page.route('**/api/providers/gitlab',r => r.fulfill({json:{repos:[{id:7,name:'group/alpha',visibility:'private',branch:'main'}],more:false}}));
+  await page.goto('/app?pick=gitlab');
+  await expect(page.getByRole('link',{name:'Restricted workspace'})).toBeVisible();
+  await page.locator('.repo-list button').click();
+  const choice = page.locator('.picker-choice select');
+  await expect(choice).toContainText('Owned workspace');
+  await expect(choice).toContainText('Delegated workspace');
+  await expect(choice).not.toContainText('Restricted workspace');
 });

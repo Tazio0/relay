@@ -128,7 +128,7 @@ export function SignInScreen() {
   return (
     <BackendProvider>
       <div className="shell">
-        <header className="site-header"><Wordmark /><nav aria-label={tr("Main")}><QuickPreferences /><a className="btn btn-small btn-quiet" href="/connect">{tr("GitHub access")}</a></nav></header>
+        <header className="site-header"><Wordmark /><nav aria-label={tr("Main")}><QuickPreferences /><a className="btn btn-small btn-quiet" href="/connect">{tr("Repository access")}</a></nav></header>
         <main id="main" tabIndex={-1} className="auth-wrap"><Form /></main>
       </div>
     </BackendProvider>

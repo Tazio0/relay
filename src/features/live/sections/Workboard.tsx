@@ -102,7 +102,7 @@ export function WorkboardSection({ c }: { c: Ctx }) {
                   <li key={t.id} className="card stack" data-task={t.key} data-status={t.status}>
                     <div className="row between">
                       <b>{t.title}</b>
-                      <span className="row"><StatePill state={t.status === 'done' ? 'done' : waiting.length ? 'blocked' : t.status === 'doing' ? 'pending' : tr('open')} label={waiting.length && live ? 'Blocked' : STATUS_WORD[t.status]} />{t.help_requested && live ? <span className="tag">{tr("Help requested")}</span> : null}</span>
+                      <span className="row"><StatePill state={t.status === 'done' ? 'done' : waiting.length ? 'blocked' : t.status === 'doing' ? 'pending' : 'open'} label={waiting.length && live ? 'Blocked' : STATUS_WORD[t.status]} />{t.help_requested && live ? <span className="tag">{tr("Help requested")}</span> : null}</span>
                     </div>
                     <p className="muted small" style={{ margin: 0 }}>
                       {planRelease.get(t.plan_id)}{resourceLabel(t.resource_id) ? <> · on {resourceLabel(t.resource_id)}</> : null} · {t.minutes === null ? tr('estimate unknown') : `${t.minutes} min`}

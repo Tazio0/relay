@@ -109,7 +109,7 @@ function ReleaseBody({ c, rm, owner, lead, copied, setCopied }: Body) {
         {r.status === 'ready' ? <p className="muted">Every required check is current for this exact revision. A different revision would need its own evidence.</p> : null}
         {reasonsBlocking.length ? (
           <ul className="plain" aria-label={tr("What is open")}>
-            {reasonsBlocking.map((x) => <li key={x.code}><StatePill state={x.severity === 'blocker' ? 'blocked' : 'pending'} label={x.severity === 'blocker' ? 'Blocks' : tr('Open')} /> {x.text}</li>)}
+            {reasonsBlocking.map((x) => <li key={x.code}><StatePill state={x.severity === 'blocker' ? 'blocked' : 'pending'} label={x.severity === 'blocker' ? 'Blocks' : 'Open'} /> {x.text}</li>)}
           </ul>
         ) : null}
         {reasonsInfo.length ? <ul className="plain small muted">{reasonsInfo.map((x) => <li key={x.code}>{x.text}</li>)}</ul> : null}
@@ -174,7 +174,7 @@ function ReleaseBody({ c, rm, owner, lead, copied, setCopied }: Body) {
           <h3 id="adv-heading">{tr("Findings")}</h3>
           {snap.findings.filter((f) => f.release_id === rel.id).map((f) => (
             <article key={f.id} className="card" data-finding={f.key}>
-              <div className="row between"><b>{f.title}</b><StatePill state={f.reviewed_by ? 'reviewed' : tr('open')} /></div>
+              <div className="row between"><b>{f.title}</b><StatePill state={f.reviewed_by ? 'reviewed' : 'open'} /></div>
               <p className="muted" style={{ margin: '0.3rem 0' }}>{f.gating ? 'Blocks the release until a lead reviews it.' : 'Advisory: visible until reviewed, never a gate.'}</p>
               {f.reviewed_by ? <p className="small" style={{ margin: 0 }}>{tr("Reviewed by")} {memberName(snap, f.reviewed_by)}.</p> : lead ? <button type="button" className="btn btn-small" disabled={c.busy} aria-label={`Mark reviewed: ${f.title}`} onClick={() => void c.act('Marked reviewed.', c.api.reviewFinding(f.id, snap.meId))}>{tr("Mark reviewed")}</button> : <p className="muted small" style={{ margin: 0 }}>A lead reviews findings.</p>}
             </article>

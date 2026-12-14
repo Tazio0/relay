@@ -117,8 +117,8 @@ export function createLiveApi(db: DataClient) {
       return run(db.rpc('finish_tutorial', { p_outcome: outcome }) as Out<null>);
     },
     // ------------------------------------------------------------------ workspaces
-    async listWorkspaces(meId: string): Promise<Res<{ id: string; name: string; role: Role; displayName: string }[]>> {
-      const mine = await run(db.from('memberships').select('workspace_id,role,display_name').eq('user_id', meId) as Out<MembershipRow[]>);
+    async listWorkspaces(meId: string): Promise<Res<{ id: string; name: string; role: Role; displayName: string; canConnect: boolean }[]>> {
+      const mine = await run(db.from('memberships').select('workspace_id,role,display_name,can_connect_repos').eq('user_id', meId) as Out<MembershipRow[]>);
       if (!mine.ok) return mine;
       const rows = mine.data ?? [];
       if (rows.length === 0) return ok([]);
@@ -127,7 +127,7 @@ export function createLiveApi(db: DataClient) {
       const byId = new Map((spaces.data ?? []).map((w) => [w.id, w]));
       return ok(rows.flatMap((m) => {
         const w = byId.get(m.workspace_id);
-        return w ? [{ id: w.id, name: w.name, role: m.role, displayName: m.display_name }] : [];
+        return w ? [{ id: w.id, name: w.name, role: m.role, displayName: m.display_name, canConnect: m.can_connect_repos }] : [];
       }));
     },
     async createWorkspace(name: string, displayName: string): Promise<Res<string>> {

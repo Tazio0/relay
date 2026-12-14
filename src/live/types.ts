@@ -4,7 +4,7 @@ export type Role = 'owner' | 'lead' | 'contributor' | 'viewer';
 export const ROLES: readonly Role[] = ['owner', 'lead', 'contributor', 'viewer'];
 
 export type WorkspaceRow = { id: string; name: string; created_at: string };
-export type MembershipRow = { workspace_id: string; role: Role; display_name: string };
+export type MembershipRow = { workspace_id: string; role: Role; display_name: string; can_connect_repos: boolean };
 export type MemberRow = { user_id: string; role: Role; display_name: string; scope_all: boolean; can_connect_repos: boolean; version: number };
 export type JoinLinkRow = { id: string; role: string; created_at: string; expires_at: string; max_uses: number; use_count: number; revoked_at: string | null };
 export type RepoRow = { id: string; provider?: 'github' | 'gitlab'; provider_repo_id: number; full_name: string; visibility: string; default_branch: string | null; status: string; content_inspection: boolean; last_sync_at: string | null; installation_id: string; version: number };

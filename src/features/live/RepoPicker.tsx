@@ -6,7 +6,7 @@ import { useBackend } from './backend.tsx';
 import { useText } from '../preferences/Preferences.tsx';
 import { ProviderMark } from './SocialLogin.tsx';
 
-type Space = { id: string; name: string; role: string };
+type Space = { id: string; name: string; role: string; canConnect: boolean };
 type PickerProps = { query?: URLSearchParams; spaces?: Space[]; workspace?: string; canConnect?: boolean };
 const errors: Record<string,string> = {
   session: 'Your session expired. Sign in again.',
@@ -62,7 +62,7 @@ function Browser({ provider, query, workspace, spaces, canConnect }: PickerProps
   const [name,setName] = useState('');
   const [display,setDisplay] = useState('');
   const [created,setCreated] = useState('');
-  const eligible = spaces?.filter(s => s.role==='owner' || s.role==='lead') ?? [];
+  const eligible = spaces?.filter(s => s.canConnect && (s.role==='owner' || s.role==='lead')) ?? [];
   useEffect(() => {
     let active = true;
     setAuth(false); setListing(null); setError(''); select(null); setSearch('');

@@ -117,7 +117,7 @@ export function GraphSection({ c }: { c: Ctx }) {
           <div className="stack">
             <p><b>{label(edge.prerequisite)}</b> → <b>{label(edge.dependent)}</b>: {edge.evidence}</p>
             <dl className="kv small">
-              <dt>{tr("Status")}</dt><dd><StatePill state={edge.review.status === 'confirmed' ? tr('confirmed') : edge.review.status === 'rejected' || edge.review.status === 'retired' ? 'excluded' : edge.confidence} label={edge.review.status === 'rejected' ? 'Rejected' : edge.review.status === 'retired' ? 'Retired' : undefined} /></dd>
+              <dt>{tr("Status")}</dt><dd><StatePill state={edge.review.status === 'confirmed' ? 'confirmed' : edge.review.status === 'rejected' || edge.review.status === 'retired' ? 'excluded' : edge.confidence} label={edge.review.status === 'rejected' ? 'Rejected' : edge.review.status === 'retired' ? 'Retired' : undefined} /></dd>
               <dt>{tr("Meaning")}</dt><dd>A change to {label(edge.prerequisite)} can mean {label(edge.dependent)} needs checking again.</dd>
             </dl>
             {lead ? (
@@ -213,7 +213,7 @@ export function ImpactSection({ c }: { c: Ctx }) {
         <section className="card" aria-labelledby="excl-h">
           <h3 id="excl-h" style={{ marginTop: 0 }}>{tr("Not on the list, and why")}</h3>
           {a.excluded.length === 0 ? <p className="muted">{tr("Every resource is on the list.")}</p> : (
-            <ul className="plain">{a.excluded.slice(0, 40).map((e) => <li key={e.resourceId}><StatePill state={e.reason === 'changed-root' ? tr('changed') : 'excluded'} /> {e.detail}</li>)}</ul>
+            <ul className="plain">{a.excluded.slice(0, 40).map((e) => <li key={e.resourceId}><StatePill state={e.reason === 'changed-root' ? 'changed' : 'excluded'} /> {e.detail}</li>)}</ul>
           )}
           {a.excluded.length > 40 ? <p className="muted small">{tr("and")} {a.excluded.length - 40} {tr("more.")}</p> : null}
         </section>

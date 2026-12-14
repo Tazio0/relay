@@ -8,7 +8,7 @@ import type { Role } from '../../live/types.ts';
 import { Notice, Wordmark } from '../ui/primitives.tsx';
 import { BackendProvider, RequireSession, SignOut, useBackend } from './backend.tsx';
 
-type Space = { id: string; name: string; role: Role; displayName: string };
+type Space = { id: string; name: string; role: Role; displayName: string; canConnect: boolean };
 const PENDING_JOIN = 'relay.pendingJoin';
 
 function Header({ email }: { email?: string }) {

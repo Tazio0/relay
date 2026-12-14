@@ -14,6 +14,15 @@ export const usePreferences = () => useContext(Context);
 export const useText = () => usePreferences().t;
 export function Text({ children }: { children: string }) { return useText()(children); }
 
+// Keep status codes stable for icons, styles and accessibility. Some labels
+// differ from verbs with the same spelling (for example, an open finding).
+export function StatusText({ children }: { children: string }) {
+  const { values, t } = usePreferences();
+  if (children === 'Open') return values.lang === 'af' ? 'Oop' : values.lang === 'es' ? 'Abierto' : children;
+  if (children === 'Changed' && values.lang === 'es') return 'Modificado';
+  return t(children);
+}
+
 function read(): Preferences {
   try {
     const p = JSON.parse(localStorage.getItem(key) || '{}');

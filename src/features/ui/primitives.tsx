@@ -1,3 +1,4 @@
+import { StatusText } from '../preferences/Preferences.tsx';
 import type { CSSProperties, ReactNode } from 'react';
 
 export type ShapeKind = 'circle' | 'diamond' | 'square' | 'triangle' | 'ring';
@@ -40,7 +41,7 @@ export function StatePill({ state, label }: { state: string; label?: string }) {
   return (
     <span className={`pill pill-${state}`} data-state={state}>
       <Shape kind={SHAPE[state] ?? 'ring'} />
-      <span>{label ?? STATE_LABEL[state] ?? state}</span>
+      <span><StatusText>{label ?? STATE_LABEL[state] ?? state}</StatusText></span>
     </span>
   );
 }

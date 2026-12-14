@@ -34,7 +34,7 @@ export function Overview({ c }: { c: Ctx }) {
           {analysis.affected.length > 0 ? (
             <ul style={{ margin: 0, paddingLeft: '1.1rem' }}>
               {analysis.affected.slice(0, 6).map((a) => (
-                <li key={a.id}><b>{a.label}</b> <StatePill state={a.confidence === 'confirmed' ? tr('confirmed') : tr('inferred')} /> <span className="muted small">{a.reason}</span></li>
+                <li key={a.id}><b>{a.label}</b> <StatePill state={a.confidence} /> <span className="muted small">{a.reason}</span></li>
               ))}
             </ul>
           ) : null}

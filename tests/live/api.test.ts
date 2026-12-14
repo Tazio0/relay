@@ -61,7 +61,7 @@ describe('live data access (real schema, emulated auth)', { skip }, () => {
     it('creates a workspace, lists it with the role, and lets an owner create a scoped link that others redeem', async () => {
       await refused(alice.createWorkspace('  ', 'Alice'), /name/i);
       ids.ws = await okOf(alice.createWorkspace('Parcelroom', 'Alice'));
-      assert.deepEqual(await okOf(alice.listWorkspaces(ALICE)), [{ id: ids.ws, name: 'Parcelroom', role: 'owner', displayName: 'Alice' }]);
+      assert.deepEqual(await okOf(alice.listWorkspaces(ALICE)), [{ id: ids.ws, name: 'Parcelroom', role: 'owner', displayName: 'Alice', canConnect: true }]);
       assert.deepEqual(await okOf(bob.listWorkspaces(BOB)), [], 'a stranger sees nothing');
 
       for (const [api, uid, role, name] of [[sam, SAM, 'lead', 'Sam'], [bob, BOB, 'contributor', 'Bob'], [cara, CARA, 'viewer', 'Cara']] as const) {
@@ -71,6 +71,7 @@ describe('live data access (real schema, emulated auth)', { skip }, () => {
         assert.equal(await okOf(api.redeemJoinLink(link.token, name)), ids.ws, 'redeeming twice changes nothing');
         const mine = (await okOf(api.listWorkspaces(uid)))[0];
         assert.equal(mine?.role, role);
+        assert.equal(mine?.canConnect, false, 'a join link alone never grants repository management');
       }
       await refused(bob.redeemJoinLink('not-a-real-token', 'Mallory'), /not valid/i);
       await refused(bob.createJoinLink(ids.ws, 'viewer', 24, 3), /only an owner/i);
