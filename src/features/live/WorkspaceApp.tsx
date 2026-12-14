@@ -1,5 +1,7 @@
 'use client';
 
+import { Commands, useCommandPanel } from './Commands.tsx';
+import { Icon } from '../ui/Icon.tsx';
 import { useText } from '../preferences/Preferences.tsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { analyzeLive, catchUpRepositories, mergeLive, openChangeRows } from '../../live/derive.ts';
@@ -17,6 +19,20 @@ import { RecoverySection } from './sections/Recovery.tsx';
 import { ReleasesSection } from './sections/Releases.tsx';
 import { Repositories } from './sections/Repositories.tsx';
 import { WorkboardSection } from './sections/Workboard.tsx';
+
+const sectionPaths: Record<Section, string> = {
+  overview: 'M3 3h10v10H3zM3 7h10M7 7v6',
+  repositories: 'M3 2h10v12H3zM5 2v12M7 5h4M7 8h4',
+  graph: 'M4 4h8M4 4l4 8m4-8-4 8M2 2h4v4H2zM10 2h4v4h-4zM6 10h4v4H6z',
+  impact: 'M8 2 2 13h12L8 2zM8 6v3m0 2v.1',
+  recovery: 'M3 8a5 5 0 1 1 2 4M3 8V3m0 5h5',
+  workboard: 'M2 3h12v10H2zM6 3v10m4-10v10',
+  releases: 'M2 3h6l6 6-5 5-7-7V3zM5 6h.1',
+  members: 'M6 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm-5 6v-1a5 5 0 0 1 10 0v1M11 3a3 3 0 0 1 0 5m1 2a4 4 0 0 1 3 4',
+};
+function SectionIcon({ section }: { section: Section }) {
+  return <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={sectionPaths[section]} /></svg>;
+}
 
 const isSection = (x: string | null | undefined): x is Section => SECTIONS.some((s) => s.id === x);
 /** Every Nth poll also re-reads the slower tables (resources, links, releases, gates), so another person's additions appear. */
@@ -225,6 +241,17 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
     document.getElementById('section-heading')?.focus({ preventScroll: false });
   }, [section]);
 
+  const controls = useCommandPanel(query);
+  const hasSnapshot = !!snap;
+  useEffect(() => {
+    const current = document.querySelector<HTMLElement>('.sidenav [aria-current="page"]');
+    if (current && current.parentElement) {
+      const parent = current.parentElement;
+      const x = current.getBoundingClientRect().left - parent.getBoundingClientRect().left;
+      if (x < 0 || x + current.offsetWidth > parent.clientWidth) parent.scrollLeft += x - 12;
+    }
+  }, [section, hasSnapshot]);
+
   // ------------------------------------------------------------------ render
   if (removed) {
     return <div className="shell"><main id="main" tabIndex={-1} className="stack"><h1>{tr("You are no longer in this workspace")}</h1><p>{tr("Someone removed you, or the workspace was deleted. What you wrote stays with the workspace.")}</p><a className="btn btn-accent" href="/app">{tr("Back to your workspaces")}</a></main></div>;
@@ -247,7 +274,7 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
   }
 
   const ctx: Ctx = {
-    snap, api, now, analysis: derived.analysis, model: derived.model, openChanges, act, refresh: async () => { await fullReload(); }, go, busy, query,
+    snap, api, now, analysis: derived.analysis, model: derived.model, openChanges, act, refresh: async () => { await fullReload(true); }, go, busy, query,
     drafts,
     setDraft: (key, value) => setDrafts((d) => (d[key] === value ? d : { ...d, [key]: value })),
     clearDraft: (key) => setDrafts((d) => { if (!(key in d)) return d; const n = { ...d }; delete n[key]; return n; }),
@@ -261,14 +288,20 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
     <div>
       <header className="statusbar">
         <div className="shell statusbar-inner">
-          <Wordmark href="/" />
-          <span className="metric"><b>{snap.workspace.name}</b> <span className="muted small">{tr("you are")} {snap.me.display_name}, {snap.me.role}</span></span>
-          <span className="metric" data-testid="status-review">{tr("Needs review")} <b>{a.outcome === 'incomplete' ? '?' : a.counts.affected}</b></span>
-          <span className="metric" data-testid="freshness">{freshnessLabel(Date.now(), snap.fetchedAt)}</span>
-          <span style={{ marginLeft: 'auto' }} className="row">
-            <button type="button" className="btn btn-small btn-quiet" disabled={busy} onClick={() => void fullReload()}>{tr("Refresh")}</button>
-            <a className="btn btn-small btn-quiet" href={`/app/settings?workspace=${workspaceId}`}>{tr("Settings")}</a>
-            <a className="btn btn-small btn-quiet" href="/app">{tr("All workspaces")}</a>
+          <div className="project-crumb">
+            <Wordmark href="/app" /><span aria-hidden="true">/</span>
+            <b title={snap.workspace.name}>{snap.workspace.name}</b>
+            <small title={snap.me.display_name}>{snap.me.display_name}, {tr(snap.me.role)}</small>
+          </div>
+          <div className="live-state">
+            <span data-testid="status-review">{tr("Needs review")} <b>{a.outcome === 'incomplete' ? '?' : a.counts.affected}</b></span>
+            <span data-testid="freshness" className={failing?'late':''}>{freshnessLabel(Date.now(), snap.fetchedAt)}</span>
+          </div>
+          <span className="desk-tools">
+            <Commands c={ctx} controls={controls} />
+            <button type="button" className="mini-icon" aria-label={tr('Refresh')} title={tr('Refresh')} disabled={busy} onClick={() => void fullReload()}><Icon name="refresh"/></button>
+            <a className="mini-icon" aria-label={tr('Settings')} title={tr('Settings')} href={`/app/settings?workspace=${workspaceId}`}><Icon name="tune"/></a>
+            <a className="mini-icon" aria-label={tr('All workspaces')} title={tr('All workspaces')} href="/app"><Icon name="grid"/></a>
             <SignOut />
           </span>
         </div>
@@ -294,14 +327,14 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
           <nav className="sidenav" aria-label={tr("Sections")}>
             {SECTIONS.map((s) => (
               <button key={s.id} type="button" {...(section === s.id ? { 'aria-current': 'page' as const } : {})} onClick={() => go(s.id)}>
-                <span>{tr(s.label)}</span>
+                <SectionIcon section={s.id} /><span>{tr(s.label)}</span>
                 {s.id === 'impact' && a.counts.affected ? <span className="count">{a.counts.affected}</span> : null}
                 {s.id === 'workboard' && activeTasks.length > 0 ? <span className="count">{activeTasks.length}</span> : null}
               </button>
             ))}
           </nav>
           <main id="main" tabIndex={-1} style={{ minWidth: 0 }}>
-            {section === 'overview' ? <Overview c={ctx} /> : null}
+            {section === 'overview' ? <Overview c={ctx} openTool={controls.setPanel} /> : null}
             {section === 'repositories' ? <Repositories c={ctx} /> : null}
             {section === 'graph' ? <GraphSection c={ctx} /> : null}
             {section === 'impact' ? <ImpactSection c={ctx} /> : null}

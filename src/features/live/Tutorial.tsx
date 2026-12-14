@@ -53,6 +53,7 @@ const chapters = [
     steps: [
       'A lead sets the candidate and adds each required workflow or manual check.',
       'Inspect missing or stale results. A pass on an earlier revision cannot prove the current one.',
+      'Use the bell to choose which repositories to watch. Press ? in a workspace for shortcuts.',
       'Review the latest change and required sign-offs before you ship. Find this tutorial again in Settings.',
     ],
   },
@@ -102,7 +103,7 @@ export function Tutorial({ onExit, replay = false }: { onExit: (outcome: Outcome
         <div className="row between">
           {step > 0 ? <button className="btn btn-quiet" type="button" disabled={busy} onClick={() => setStep(step - 1)}>{tr("Back")}</button> : <span className="small muted">{tr("Replay anytime in Settings.")}</span>}
           <button className="btn btn-accent" type="button" disabled={busy} onClick={() => last ? void leave('completed') : setStep(step + 1)}>
-            {last ? (replay ? 'Back to Settings' : 'Finish tutorial') : tr('Next')}
+            {last ? (replay ? tr('Back to Settings') : tr('Finish tutorial')) : tr('Next')}
           </button>
         </div>
       </main>

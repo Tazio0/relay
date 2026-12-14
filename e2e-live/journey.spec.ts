@@ -13,7 +13,7 @@ test('an owner goes from an empty workspace to a recorded change and its impact'
   await createWorkspace(page, 'Parcelroom', 'Alice');
 
   // An empty workspace says so and offers the way forward; it shows no invented data.
-  await expect(page.getByRole('heading', { level: 2, name: 'What changed after we marked it done?' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Overview' })).toBeVisible();
   await expect(page.getByText('This workspace is empty.')).toBeVisible();
 
   await importManifest(page, MANIFEST);

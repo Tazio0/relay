@@ -6,7 +6,7 @@ The private development branch is `relay/takeover`. A green GitHub Actions check
 
 1. Use the authorized Relay account and confirm the Amplify Basic plan and remaining backend allowance. Check the AWS account and region locally. Keep CLI sign-in links, session codes and identity output private. Stop on an unexpected account or paid plan.
 2. Use the existing Relay project mapping. Keep test, preview and production data separate. Never point `RELAY_TEST_DATABASE_URL` at any hosted workspace. Keep `RELAY_E2E_FAKE_BACKEND` unset.
-3. Inspect the migration history before applying the pending migrations. Check for releases with multiple approved plans in an existing database. The new unique index rejects conflicting rows. Preserve the history and resolve any conflict deliberately. A clean database passed all 15 migrations on PostgreSQL 16.
+3. Inspect the migration history before applying the pending migrations. Check for releases with multiple approved plans in an existing database. The new unique index rejects conflicting rows. Preserve the history and resolve any conflict deliberately. A clean database passed all 16 migrations on PostgreSQL 16.
 4. With the Gen 3 CLI authenticated in the intended project, run `aws amplifygen3 deploy` from the repository root for a preview. Verify the target before continuing. Do not pass the production flag. See the [AWS Amplify deployment guide](https://docs.aws.amazon.com/amplify/latest/userguide/deploy-with-ai-agents.html).
 
 ## Configuration and verification

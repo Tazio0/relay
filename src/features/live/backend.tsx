@@ -1,5 +1,6 @@
 'use client';
 
+import { Icon } from '../ui/Icon.tsx';
 import { useText } from '../preferences/Preferences.tsx';
 import { createClient } from '@aws-amplifygen3/backend-client-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -110,7 +111,7 @@ export function SignOut() {
     setError(true);
   }
   return <>
-    <button type="button" className="btn btn-small btn-quiet" disabled={busy} onClick={() => void leave()}>{tr("Sign out")}</button>
+    <button type="button" className="mini-icon" aria-label={tr("Sign out")} title={tr("Sign out")} disabled={busy} onClick={() => void leave()}><Icon name="exit" /></button>
     {error ? <span role="alert">{tr("Sign-out failed. Please retry.")}</span> : null}
   </>;
 }

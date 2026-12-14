@@ -160,7 +160,7 @@ export function Repositories({ c }: { c: Ctx }) {
               <thead><tr><th scope="col">{tr("Repository")}</th><th scope="col">{tr("Visibility")}</th><th scope="col">{tr("Sources")}</th><th scope="col">{tr("Last read")}</th><th scope="col">{tr("Actions")}</th></tr></thead>
               <tbody>
                 {rows.map(({ repo: r, summary, sources }) => (
-                  <tr key={r.id}>
+                  <tr key={r.id} id={'repo-'+r.id} tabIndex={-1}>
                     <th scope="row"><a className="mono" rel="noreferrer" href={`https://${r.provider === 'gitlab' ? 'gitlab' : 'github'}.com/${r.full_name}`}>{r.full_name}</a><br/><small className="muted">{r.provider === 'gitlab' ? 'GitLab' : 'GitHub'}</small></th>
                     <td>{r.visibility}</td>
                     <td><span data-testid={`source-summary-${r.full_name}`}>{STATE_WORDS[summary].shape} {STATE_WORDS[summary].label}</span></td>

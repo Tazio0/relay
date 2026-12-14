@@ -6,8 +6,8 @@ import { translate } from './translations.ts';
 const themes = ['Midnight', 'Graphite', 'OLED', 'Light', 'System'] as const;
 const accents = ['Orange', 'Blue', 'Mint', 'Violet', 'Pink', 'Gold'] as const;
 const languages = { en: 'English', af: 'Afrikaans', es: 'Español' };
-type Preferences = { theme: typeof themes[number]; accent: typeof accents[number]; lang: keyof typeof languages; compact: boolean; reduce: boolean };
-const defaults: Preferences = { theme: 'Midnight', accent: 'Orange', lang: 'en', compact: false, reduce: false };
+type Preferences = { theme: typeof themes[number]; accent: typeof accents[number]; lang: keyof typeof languages; compact: boolean; reduce: boolean; shortcuts: boolean };
+const defaults: Preferences = { theme: 'Midnight', accent: 'Orange', lang: 'en', compact: false, reduce: false, shortcuts: true };
 const key = 'relay.appearance.v1';
 const Context = createContext({ values: defaults, change: (_patch: Partial<Preferences>) => {}, t: (s: string) => s });
 export const usePreferences = () => useContext(Context);
@@ -30,7 +30,7 @@ function read(): Preferences {
       theme: themes.includes(p.theme) ? p.theme : defaults.theme,
       accent: accents.includes(p.accent) ? p.accent : defaults.accent,
       lang: Object.hasOwn(languages, p.lang) ? p.lang : defaults.lang,
-      compact: p.compact === true, reduce: p.reduce === true,
+      compact: p.compact === true, reduce: p.reduce === true, shortcuts: p.shortcuts !== false,
     };
   } catch { return defaults; }
 }
@@ -87,6 +87,7 @@ export function Appearance() {
     </label>
     <label className="row"><input type="checkbox" checked={values.compact} onChange={e => change({ compact: e.target.checked })} />{t('Compact layout')}</label>
     <label className="row"><input type="checkbox" checked={values.reduce} onChange={e => change({ reduce: e.target.checked })} />{t('Reduce motion')}</label>
+    <label className="row"><input type="checkbox" checked={values.shortcuts} onChange={e => change({ shortcuts: e.target.checked })} />{t('Single-key shortcuts')}</label>
     <p className="small muted">{t('Saved in this browser. Applies to every workspace on this device.')}</p>
   </section>;
 }

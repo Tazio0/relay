@@ -21,6 +21,12 @@ Use the half-circle button before signing in or open **Settings → Appearance**
 
 The sign-in pages, tutorial, settings, picker and core workspace controls support English, Afrikaans and Spanish. Some advanced descriptions and errors remain in English. Relay leaves user content and repository names as written.
 
+## Keyboard navigation and notifications
+
+Press **Ctrl+K** or **⌘K** to search commands and repositories. Use the arrow keys and Enter to open a result, or Esc to close. In a workspace, **G** then **I** opens Impact, **N** opens notifications and **?** lists shortcuts. Single-key shortcuts pause in text fields and can be turned off in Settings.
+
+The bell shows up to 50 recent events from the workspace data you can currently see. Its settings let you watch individual repositories and choose changes, failed release checks or repository access updates. Your choices and up to 500 read markers follow your account within each workspace. This is an in-app inbox that updates on refresh. Relay does not send email or push alerts.
+
 ## Run locally
 
 Use Node.js 24, npm, the AWS CLI with Amplify Gen 3 support and a running container engine. From the repository root on Linux or macOS, run the following commands.

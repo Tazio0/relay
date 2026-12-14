@@ -49,6 +49,10 @@ export function StatePill({ state, label }: { state: string; label?: string }) {
 export function Wordmark({ href = '/', sub }: { href?: string; sub?: ReactNode }) {
   return (
     <a className="wordmark" href={href}>
+      <svg className="brand-icon" width="26" height="26" viewBox="0 0 28 28" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <circle cx="6" cy="6" r="3"/><circle cx="22" cy="6" r="3"/><circle cx="6" cy="22" r="3"/>
+        <path d="M6 9v10M6 19c0-8 16-2 16-10"/>
+      </svg>
       relay<span className="dot">.</span>
       {sub ? <span className="wordmark-sub">{sub}</span> : null}
     </a>

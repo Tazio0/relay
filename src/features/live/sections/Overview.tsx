@@ -3,10 +3,11 @@
 import { useText } from '../../preferences/Preferences.tsx';
 import { STATE_WORDS } from '../../../domain/coverage.ts';
 import { effectiveSources, memberName, releaseModel } from '../../../live/derive.ts';
+import { Icon } from '../../ui/Icon.tsx';
 import { StatePill } from '../../ui/primitives.tsx';
 import { when, type Ctx } from '../common.tsx';
 
-export function Overview({ c }: { c: Ctx }) {
+export function Overview({ c, openTool }: { c: Ctx; openTool: (tool: 'palette' | 'shortcuts') => void }) {
   const tr = useText();
   const { snap, analysis, openChanges } = c;
   const repos = effectiveSources(snap, c.now);
@@ -15,18 +16,26 @@ export function Overview({ c }: { c: Ctx }) {
   const approved = new Set(snap.plans.filter(p => p.status === 'approved').map(p => p.id));
   const currentTasks = snap.tasks.filter(t => approved.has(t.plan_id));
   const openTasks = currentTasks.filter((t) => t.status === 'todo' || t.status === 'doing').length;
-  const lead = snap.me.role === 'owner' || snap.me.role === 'lead';
+  const lead = snap.me.can_connect_repos;
 
   return (
-    <div className="stack">
-      <h2 id="section-heading" tabIndex={-1}>{tr("What changed after we marked it done?")}</h2>
+    <div className="overview">
+      <div className="row between overview-title">
+        <h2 id="section-heading" tabIndex={-1}>{tr("Overview")}</h2>
+      </div>
+      <div className="overview-columns">
+      <div className="overview-primary">
       {empty ? (
-        <div className="card stack">
-          <p style={{ margin: 0 }}>{tr("This workspace is empty. Relay can only say what to check again once it knows what depends on what.")}</p>
-          <ul className="muted" style={{ margin: 0 }}>
-            <li>{lead ? <button type="button" className="rowbtn" onClick={() => c.go('repositories')}>{tr("Connect a repository or import a manifest")}</button> : tr('Ask a lead to connect a repository or import a manifest.')}</li>
-          </ul>
-        </div>
+        <section className="start-here">
+          <Icon name="branch" size={29}/>
+          <div>
+            <h3>{tr('This workspace is empty.')}</h3>
+            {lead ? <>
+              <p>{tr('Connect a repository or import a manifest to see which work a change affects.')}</p>
+              <button type="button" className="btn btn-accent" onClick={()=>c.go('repositories')}>{tr('Add a repository')} <Icon name="arrow"/></button>
+            </> : <p>{tr('Ask a lead to connect a repository or import a manifest.')}</p>}
+          </div>
+        </section>
       ) : (
         <div className="card stack" aria-labelledby="ov-impact">
           <h3 id="ov-impact" style={{ margin: 0 }}>{tr("Needs checking again")}</h3>
@@ -43,8 +52,17 @@ export function Overview({ c }: { c: Ctx }) {
         </div>
       )}
 
-      <div className="grid grid-3">
-        <section className="card" aria-labelledby="ov-sources">
+      <section className="activity-stream" aria-labelledby="ov-activity">
+        <h3 id="ov-activity" style={{ marginTop: 0 }}>{tr("Recent activity")}</h3>
+        {snap.activity.length === 0 ? <p className="muted">{tr("Nothing yet.")}</p> : (
+          <ul className="timeline">
+            {snap.activity.slice(0, 10).map((a) => <li key={a.id}><time>{when(a.created_at)}</time> {a.summary} {a.actor ? <span className="muted small">{tr("by")} {memberName(snap, a.actor)}</span> : null}</li>)}
+          </ul>
+        )}
+      </section>
+      </div>
+      <aside className="overview-aside">
+        {repos.length > 0 && <section aria-labelledby="ov-sources">
           <h3 id="ov-sources" style={{ marginTop: 0 }}>{tr("Sources")}</h3>
           {repos.length === 0 ? <p className="muted">{tr("No repository is connected.")}</p> : (
             <ul style={{ margin: 0, paddingLeft: '1.1rem' }}>
@@ -52,8 +70,8 @@ export function Overview({ c }: { c: Ctx }) {
             </ul>
           )}
           {worst.some((s) => s !== 'current') ? <p className="muted small">{tr("Something is not current. Open Repositories to see what and what to do.")}</p> : null}
-        </section>
-        <section className="card" aria-labelledby="ov-releases">
+        </section>}
+        {!empty && <section aria-labelledby="ov-releases">
           <h3 id="ov-releases" style={{ marginTop: 0 }}>{tr("Releases")}</h3>
           {snap.releases.length === 0 ? <p className="muted">{tr("No release yet.")}</p> : (
             <ul style={{ margin: 0, paddingLeft: '1.1rem' }}>
@@ -64,22 +82,20 @@ export function Overview({ c }: { c: Ctx }) {
             </ul>
           )}
           <div className="btn-row"><button type="button" className="btn btn-small btn-quiet" onClick={() => c.go('releases')}>{tr("Open releases")}</button></div>
-        </section>
-        <section className="card" aria-labelledby="ov-work">
+        </section>}
+        {!empty && <section aria-labelledby="ov-work">
           <h3 id="ov-work" style={{ marginTop: 0 }}>{tr("Recovery work")}</h3>
           <p style={{ margin: 0 }}>{openTasks} {tr("open")} {openTasks === 1 ? 'task' : 'tasks'}, {currentTasks.filter((t) => t.status === 'done').length} {tr("done.")}</p>
           <div className="btn-row"><button type="button" className="btn btn-small btn-quiet" onClick={() => c.go('workboard')}>{tr("Open the workboard")}</button></div>
+        </section>}
+        <section className="personal-tools">
+          <h3>{tr('Workspace tools')}</h3>
+          <button className="rowbtn" onClick={()=>openTool('palette')}><Icon name="search"/>{tr('Command palette')}</button>
+          <button className="rowbtn" onClick={()=>openTool('shortcuts')}><Icon name="keys"/>{tr('Keyboard shortcuts')}</button>
+          <a href={`/app/settings?workspace=${snap.workspace.id}`}><Icon name="tune"/>{tr('Workspace preferences')}</a>
         </section>
+      </aside>
       </div>
-
-      <section className="card" aria-labelledby="ov-activity">
-        <h3 id="ov-activity" style={{ marginTop: 0 }}>{tr("Recent activity")}</h3>
-        {snap.activity.length === 0 ? <p className="muted">{tr("Nothing yet.")}</p> : (
-          <ul className="timeline">
-            {snap.activity.slice(0, 10).map((a) => <li key={a.id}><time>{when(a.created_at)}</time> {a.summary} {a.actor ? <span className="muted small">{tr("by")} {memberName(snap, a.actor)}</span> : null}</li>)}
-          </ul>
-        )}
-      </section>
     </div>
   );
 }

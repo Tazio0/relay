@@ -1,3 +1,4 @@
+import { initialInbox, type AlertSettings, type InboxState } from './notifications.ts';
 import type { Manifest } from '../domain/manifest.ts';
 import { fail, friendlyError, ok, type Res } from './errors.ts';
 
@@ -80,7 +81,8 @@ export function createLiveApi(db: DataClient) {
 
   async function liveTables(workspaceId: string, truncated: string[]) {
     const scope = ws(workspaceId);
-    const [members, repositories, sources, changes, changeReviews, activity, records, findings, signoffs, plans, tasks] = await Promise.all([
+    const [inbox, members, repositories, sources, changes, changeReviews, activity, records, findings, signoffs, plans, tasks] = await Promise.all([
+      run(scope(db.from('workspace_notifications').select('changes,failures,activity,muted,seen')).limit(1) as Out<InboxState[]>),
       all<MemberRow>(() => scope(db.from('memberships').select(COLS.member)), 'memberships', truncated, 'user_id'),
       all<RepoRow>(() => scope(db.from('repositories').select(COLS.repo)), 'repositories', truncated),
       all<SourceRow>(() => scope(db.from('sources').select(COLS.source)), 'sources', truncated),
@@ -95,6 +97,7 @@ export function createLiveApi(db: DataClient) {
     ]);
     for (const r of [members, repositories, sources, changes, changeReviews, activity, records, findings, signoffs, plans, tasks]) if (!r.ok) return r;
     return ok({
+      inbox: inbox.ok ? (inbox.data?.[0] ?? initialInbox) : null,
       members: (members as { data: MemberRow[] }).data, repositories: (repositories as { data: RepoRow[] }).data, sources: (sources as { data: SourceRow[] }).data,
       changes: (changes as { data: ChangeRow[] }).data, changeReviews: (changeReviews as { data: ChangeReviewRow[] }).data, activity: ((activity as { data: Row[] | null }).data ?? []) as unknown as ActivityRow[],
       records: (records as { data: RecordRow[] }).data, findings: (findings as { data: FindingRow[] }).data, signoffs: (signoffs as { data: SignoffRow[] }).data,
@@ -109,6 +112,13 @@ export function createLiveApi(db: DataClient) {
   }
 
   return {
+    async configureNotifications(workspace: string, settings: AlertSettings): Promise<Res<null>> {
+      return run(db.rpc('configure_notifications',{ p_workspace:workspace, p_changes:settings.changes,
+        p_failures:settings.failures, p_activity:settings.activity, p_muted:settings.muted }) as Out<null>);
+    },
+    async readNotifications(workspace: string, keys: string[]): Promise<Res<null>> {
+      return run(db.rpc('read_notifications',{ p_workspace:workspace, p_keys:keys }) as Out<null>);
+    },
     async tutorialSeen(meId: string): Promise<Res<boolean>> {
       const r = await run(db.from('tutorial_progress').select('outcome').eq('user_id', meId).limit(1));
       return r.ok ? ok((r.data ?? []).length > 0) : r;
@@ -167,7 +177,7 @@ export function createLiveApi(db: DataClient) {
       const releaseRows = ((releases as { data: ReleaseRow[] | null }).data ?? []);
       if (((releaseRepos as { data: ReleaseRepoRow[] | null }).data ?? []).length >= 500) truncated.push('release_repositories');
       return ok({
-        workspace: { id: w.id, name: w.name }, meId, me, members: l.members,
+        workspace: { id: w.id, name: w.name }, meId, me, members: l.members, inbox: l.inbox,
         joinLinks: me.role === 'owner' ? ((links as { data: JoinLinkRow[] | null }).data ?? []) : [],
         installations: (installs as { data: InstallationRow[] | null }).data ?? [],
         repositories: l.repositories, sources: l.sources, resources: (resources as { data: ResourceRow[] }).data, dependencies: (deps as { data: DependencyRow[] }).data,

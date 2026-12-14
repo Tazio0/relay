@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import { PreferencesProvider, Text } from '../features/preferences/Preferences.tsx';
 import './globals.css';
+import './repository.css';
 
 // Set only known cosmetic attributes before the first paint, including on a cold load.
 const init = `try{const p=JSON.parse(localStorage.getItem('relay.appearance.v1')||'{}'),d=document.documentElement;
@@ -20,7 +21,7 @@ export const metadata: Metadata = {
   },
 };
 
-export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#0b1220' };
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#0d1117' };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

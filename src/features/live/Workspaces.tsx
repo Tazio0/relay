@@ -1,5 +1,7 @@
 'use client';
 
+import { Commands } from './Commands.tsx';
+import { Icon } from '../ui/Icon.tsx';
 import { QuickPreferences, useText } from '../preferences/Preferences.tsx';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { RepoPicker } from './RepoPicker.tsx';
@@ -28,6 +30,13 @@ function Header({ email }: { email?: string }) {
 function List({ user }: { user: { id: string; email: string } }) {
   const tr = useText();
   const { api } = useBackend();
+  const [joining, setJoining] = useState(false);
+  useEffect(() => {
+    const follow = () => setJoining(location.hash === '#join');
+    follow();
+    window.addEventListener('hashchange',follow);
+    return () => window.removeEventListener('hashchange',follow);
+  }, []);
   const [spaces, setSpaces] = useState<Space[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -63,37 +72,45 @@ function List({ user }: { user: { id: string; email: string } }) {
 
   return (
     <>
-      <h1>{tr("Your workspaces")}</h1>
+      <div className="list-title"><h1>{tr("Your workspaces")}</h1><Commands spaces={spaces} /></div>
       {spaces && <RepoPicker spaces={spaces} />}
       {error ? <Notice tone="err" role="alert">{error} <button type="button" className="rowbtn" onClick={() => void load()}>{tr("Try again")}</button></Notice> : null}
       {spaces === null && !error ? <p role="status" className="muted">{tr("Loading…")}</p> : null}
-      {spaces && spaces.length === 0 ? <p className="muted">{tr("You are not in a workspace yet. Create one, or join with a link from the person who owns it.")}</p> : null}
+      <div className="workspace-columns">
+      <section className="space-index">
+      {spaces && spaces.length === 0 ? <div className="blank-space"><Icon name="space" size={32}/><p>{tr("You are not in a workspace yet. Create one, or join with a link from the person who owns it.")}</p></div> : null}
       {spaces && spaces.length > 0 ? (
-        <ul className="stack" style={{ listStyle: 'none', padding: 0 }}>
+        <ul className="workspace-list" style={{ listStyle: 'none', padding: 0 }}>
           {spaces.map((s) => (
             <li key={s.id} className="card card-tight row between">
-              <span><a href={`/app/${s.id}`}><b>{s.name}</b></a> <span className="muted small">{tr("you are")} {s.displayName}, {s.role}</span></span>
+              <span className="space-label"><Icon name="space" /><a href={`/app/${s.id}`}><b>{s.name}</b></a> <span className="muted small">{tr("you are")} {s.displayName}, {s.role}</span></span>
               <a className="btn btn-small" href={`/app/${s.id}`}>{tr("Open")}</a>
             </li>
           ))}
         </ul>
       ) : null}
-      {msg ? <Notice tone="err" role="alert">{msg}</Notice> : null}
-      <div className="grid grid-2">
-        <form className="card stack" onSubmit={create} aria-labelledby="create-h">
-          <h2 id="create-h" style={{ fontSize: '1.1rem', margin: 0 }}>{tr("Create a workspace")}</h2>
+      </section>
+      <div className="workspace-actions">
+        <div className="space-tabs">
+          <button aria-pressed={!joining} onClick={()=>{setJoining(false);setMsg(null);history.replaceState(null,'',location.pathname);}}><Icon name="plus"/>{tr('Create a workspace')}</button>
+          <button aria-pressed={joining} onClick={()=>{setJoining(true);setMsg(null);history.replaceState(null,'',location.pathname+'#join');}}><Icon name="link"/>{tr('Join with a link')}</button>
+        </div>
+        {msg ? <Notice tone="err" role="alert">{msg}</Notice> : null}
+        {!joining ? <form className="card stack" onSubmit={create} aria-labelledby="create-h">
+          <h2 className="sr-only" id="create-h" style={{ fontSize: '1.1rem', margin: 0 }}><Icon name="plus"/>{tr("Create a workspace")}</h2>
           <label>{tr("Workspace name")}<br /><input type="text" required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} style={{ width: '100%' }} /></label>
           <label>{tr("What should your team call you?")}<br /><input type="text" required maxLength={60} value={you} onChange={(e) => setYou(e.target.value)} style={{ width: '100%' }} /></label>
           <button type="submit" className="btn btn-accent" disabled={busy || !name.trim() || !you.trim()}>{tr("Create workspace")}</button>
           <p className="muted small" style={{ margin: 0 }}>{tr("You become its owner. Nothing is connected until you choose to.")}</p>
-        </form>
+        </form> :
         <form id="join" className="card stack" onSubmit={join} aria-labelledby="join-h">
-          <h2 id="join-h" style={{ fontSize: '1.1rem', margin: 0 }}>{tr("Join with a link")}</h2>
+          <h2 className="sr-only" id="join-h" style={{ fontSize: '1.1rem', margin: 0 }}><Icon name="link"/>{tr("Join with a link")}</h2>
           <label>{tr("Join link")}<br /><input type="text" required value={link} onChange={(e) => setLink(e.target.value)} style={{ width: '100%' }} autoComplete="off" /></label>
           <label>{tr("What should your team call you?")}<br /><input type="text" required maxLength={60} value={you} onChange={(e) => setYou(e.target.value)} style={{ width: '100%' }} /></label>
           <button type="submit" className="btn" disabled={busy || !link.trim() || !you.trim()}>{tr("Join workspace")}</button>
           <p className="muted small" style={{ margin: 0 }}>{tr("Links expire and can be revoked. Relay never emails them: the owner sends you the link.")}</p>
-        </form>
+        </form>}
+      </div>
       </div>
     </>
   );
@@ -105,7 +122,7 @@ export function WorkspacesScreen() {
       <RequireSession next="/app">{(user) => (
         <div className="shell">
           <Header email={user.email} />
-          <main id="main" tabIndex={-1} className="stack"><List user={user} /></main>
+          <main id="main" tabIndex={-1} className="stack workspace-dashboard"><List user={user} /></main>
         </div>
       )}</RequireSession>
     </BackendProvider>
@@ -151,7 +168,7 @@ function Join({ user, token }: { user: { id: string; email: string }; token: str
       {token ? (
         <form className="card stack" onSubmit={redeem} style={{ maxWidth: '28rem' }}>
           <label>{tr("What should your team call you?")}<br /><input type="text" required maxLength={60} value={you} onChange={(e) => setYou(e.target.value)} style={{ width: '100%' }} /></label>
-          {msg ? <Notice tone="err" role="alert">{msg}</Notice> : null}
+        {msg ? <Notice tone="err" role="alert">{msg}</Notice> : null}
           <button type="submit" className="btn btn-accent" disabled={busy || !you.trim()}>{tr("Join workspace")}</button>
         </form>
       ) : null}

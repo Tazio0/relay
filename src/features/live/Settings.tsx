@@ -1,5 +1,6 @@
 'use client';
 
+import { Commands } from './Commands.tsx';
 import { Appearance, useText } from '../preferences/Preferences.tsx';
 import { useEffect, useState } from 'react';
 import { Wordmark } from '../ui/primitives.tsx';
@@ -24,15 +25,19 @@ function Settings({ email }: { email: string }) {
     <div className="shell">
       <header className="site-header">
         <Wordmark href="/app" />
-        <nav aria-label={tr("Main")}>
+        <nav aria-label={tr("Main")}><Commands settings />
           {workspace ? <a className="btn btn-small btn-quiet" href={`/app/${workspace}`}>{tr("Back to workspace")}</a> : null}
           <a className="btn btn-small btn-quiet" href="/app">{tr("All workspaces")}</a>
         </nav>
       </header>
-      <main id="main" tabIndex={-1} className="walkthrough">
+      <main id="main" tabIndex={-1} className="walkthrough settings-page">
         <h1>{tr("Settings")}</h1>
         <Appearance />
         <LoginMethods />
+        {workspace && <section className="preference">
+          <div><h2>{tr('Notifications')}</h2><p className="muted">{tr('Choose events and repositories for this workspace.')}</p></div>
+          <a className="btn" href={`/app/${workspace}?inbox=settings`}>{tr('Notification settings')}</a>
+        </section>}
         <section className="preference">
           <div><h2>{tr("Account")}</h2><p className="muted">{email || 'Signed in'}</p></div>
           <SignOut />

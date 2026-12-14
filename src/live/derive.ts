@@ -326,7 +326,7 @@ export function canEditTask(role: Snapshot['me']['role'], meId: string, task: Ta
 export const canLead = (role: Snapshot['me']['role']) => role === 'owner' || role === 'lead';
 
 /** Merge freshly polled rows into a snapshot, never touching what the poll does not carry. */
-export function mergeLive(s: Snapshot, live: Pick<Snapshot, 'members' | 'repositories' | 'sources' | 'changes' | 'changeReviews' | 'activity' | 'records' | 'findings' | 'signoffs' | 'plans' | 'tasks' | 'restricted' | 'truncated' | 'fetchedAt'>): Snapshot {
+export function mergeLive(s: Snapshot, live: Pick<Snapshot, 'inbox' | 'members' | 'repositories' | 'sources' | 'changes' | 'changeReviews' | 'activity' | 'records' | 'findings' | 'signoffs' | 'plans' | 'tasks' | 'restricted' | 'truncated' | 'fetchedAt'>): Snapshot {
   const me = live.members.find((m) => m.user_id === s.meId) ?? s.me;
   const staticTables = new Set(['resources', 'dependencies', 'release_gates', 'release_repositories']);
   const truncated = [...new Set([...s.truncated.filter((t) => staticTables.has(t)), ...live.truncated])];
