@@ -379,9 +379,6 @@ ul.tight { margin: 0.25rem 0; padding-left: 1.2rem; }
 .colours button { background: transparent; padding: .26rem; border-radius: 100%; border-color: transparent; }
 .colours button[aria-pressed="true"] { border-color: var(--ink); }
 .colours span { display:grid; place-items:center; width: 30px; height: 30px; border-radius: 100%; background: var(--bright); color: #101215; font-size: 1.14rem; font-weight: bold; }
-#appearance-dialog { width: min(95vw,43rem); max-height: 92dvh; background: var(--paper); color: var(--ink); border-radius: 16px; border: 1px solid var(--line-strong); padding: clamp(1.1rem,4vw,2rem); }
-#appearance-dialog::backdrop { background: #000a; }
-#appearance-dialog .appearance { margin-top: 0; }
 .appearance .row { flex-wrap: wrap; }
 @media (max-width: 540px) { .site-header { gap: .55rem; } .site-header nav { gap: .35rem; } .site-header nav .btn { font-size: .82rem; padding: .4rem .55rem; } }
 .social { display: grid; gap: .68rem; }

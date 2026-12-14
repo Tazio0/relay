@@ -17,7 +17,7 @@ A solo AWS Amplify Your Ideas project by Tazio Petersen in the workplace-efficie
 
 ## Appearance and language
 
-Use the half-circle button before signing in or open **Settings → Appearance**. Midnight is navy, Graphite is charcoal and OLED uses a black canvas. Light and System are also available. Choose one of six accents, compact spacing and reduced motion. These preferences stay in this browser and apply across workspaces.
+Change themes and accent colours in **Settings → Appearance**. You can also choose your language on the home and sign-in pages. Midnight is navy, Graphite is charcoal and OLED uses a black canvas. Light and System are also available. Choose one of six accents, compact spacing and reduced motion. These preferences stay in this browser and apply across workspaces.
 
 The sign-in pages, tutorial, settings, picker and core workspace controls support English, Afrikaans and Spanish. Some advanced descriptions and errors remain in English. Relay leaves user content and repository names as written.
 

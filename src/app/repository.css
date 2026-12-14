@@ -85,7 +85,17 @@ input[type='email'], input[type='password'], input[type='number'], input[type='t
 .workspace-list a:not(.btn):hover { text-decoration: underline; }
 .workspace-dashboard { padding-top: 24px; }
 .swatch[data-preview="Midnight"] { background: #0c121c; }
-.swatches button, #appearance-dialog { border-radius: 6px; }
+.swatches button { border-radius: 6px; }
+:is(.site-footer,.auth-wrap) .language-select {
+  min-height: 34px;
+  font-size: 13px;
+  color: var(--ink-2);
+  background: var(--paper);
+  border-color: transparent;
+  cursor: pointer;
+}
+:is(.site-footer,.auth-wrap) .language-select:hover { border-color: var(--line); }
+.auth-wrap .language-select { display: block; margin: 16px auto 0; }
 @media (max-width: 760px) {
   .shell { padding-inline: 16px; }
   .sidenav { margin-bottom: 16px; }

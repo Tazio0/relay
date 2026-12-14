@@ -1,7 +1,7 @@
 'use client';
 
 import { SocialReturn } from '../features/live/SocialLogin.tsx';
-import { QuickPreferences, useText } from '../features/preferences/Preferences.tsx';
+import { LanguageSelect, useText } from '../features/preferences/Preferences.tsx';
 import { Wordmark } from '../features/ui/primitives.tsx';
 import { Icon } from '../features/ui/Icon.tsx';
 import { Trace } from '../features/ui/Trace.tsx';
@@ -15,7 +15,6 @@ export default function Home() {
         <Wordmark />
         <nav aria-label={t('Main')}>
           <a className="nav-text" href="/connect">{t('Repository access')}</a>
-          <QuickPreferences />
           <a className="btn btn-small" href="/sign-in">{t('Sign in')}</a>
         </nav>
       </header>
@@ -34,6 +33,7 @@ export default function Home() {
       <footer className="site-footer row between">
         <span><Icon name="shield" size={16}/>{t('Relay uses read-only repository access.')}</span>
         <a href="/import"><Icon name="file" size={15}/>{t('Check a manifest locally')} <Icon name="arrow" size={14}/></a>
+        <LanguageSelect />
       </footer>
     </div>
   );

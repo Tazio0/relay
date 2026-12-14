@@ -413,7 +413,6 @@ const catalog: Record<string, [string, string]> = {
   "inferred link": ["afgeleide skakel","enlace inferido"],
   "path to the selected resource": ["pad na die gekose hulpbron","ruta al recurso seleccionado"],
   "Appearance": ["Voorkoms","Apariencia"],
-  "Appearance and language": ["Voorkoms en taal","Apariencia e idioma"],
   "Restore defaults": ["Herstel verstekke","Restaurar valores"],
   "Theme": ["Tema","Tema"],
   "Accent colour": ["Aksentkleur","Color de acento"],

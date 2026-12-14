@@ -2,7 +2,7 @@
 
 import { Commands } from './Commands.tsx';
 import { Icon } from '../ui/Icon.tsx';
-import { QuickPreferences, useText } from '../preferences/Preferences.tsx';
+import { useText } from '../preferences/Preferences.tsx';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { RepoPicker } from './RepoPicker.tsx';
 import { safeNext, tokenFromHash } from '../../live/nav.ts';
@@ -18,7 +18,7 @@ function Header({ email }: { email?: string }) {
   return (
     <header className="site-header">
       <Wordmark />
-      <nav aria-label={tr("Main")} className="row"><QuickPreferences />
+      <nav aria-label={tr("Main")} className="row">
         <a className="btn btn-small btn-quiet" href="/app/settings">{tr("Settings")}</a>
         {email ? <span className="muted small">{email}</span> : null}
         <SignOut />

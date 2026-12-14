@@ -81,9 +81,7 @@ export function Appearance() {
       </button>)}</div>
     </fieldset>
     <label className="row between"><b>{t('Language')}</b>
-      <select aria-label={t('Language')} value={values.lang} onChange={e => change({ lang: e.target.value as Preferences['lang'] })}>
-        {Object.entries(languages).map(([code, name]) => <option key={code} value={code} lang={code}>{name}</option>)}
-      </select>
+      <LanguageSelect />
     </label>
     <label className="row"><input type="checkbox" checked={values.compact} onChange={e => change({ compact: e.target.checked })} />{t('Compact layout')}</label>
     <label className="row"><input type="checkbox" checked={values.reduce} onChange={e => change({ reduce: e.target.checked })} />{t('Reduce motion')}</label>
@@ -92,25 +90,9 @@ export function Appearance() {
   </section>;
 }
 
-export function QuickPreferences() {
-  const [open, setOpen] = useState(false);
-  const t = useText();
-  return <>
-    <button type="button" className="btn btn-small btn-quiet quick-theme" aria-label={t('Appearance and language')} aria-haspopup="dialog" title={t('Appearance and language')} onClick={() => setOpen(true)}>
-      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" fill="none" strokeWidth="1.7"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg>
-    </button>
-    {open && <LookDialog close={() => setOpen(false)} />}
-  </>;
-}
-function LookDialog({ close }: { close: () => void }) {
-  const t = useText();
-  useEffect(() => {
-    const dialog = document.querySelector<HTMLDialogElement>('#appearance-dialog');
-    dialog?.showModal();
-    return () => dialog?.close();
-  }, []);
-  return <dialog id="appearance-dialog" aria-label={t('Appearance and language')} onCancel={close}>
-    <Appearance />
-    <button className="btn btn-primary" type="button" onClick={close}>{t('Done')}</button>
-  </dialog>;
+export function LanguageSelect() {
+  const { values, change, t } = usePreferences();
+  return <select className="language-select" aria-label={t('Language')} value={values.lang} onChange={e => change({ lang: e.target.value as Preferences['lang'] })}>
+    {Object.entries(languages).map(([code, name]) => <option key={code} value={code} lang={code}>{name}</option>)}
+  </select>;
 }
