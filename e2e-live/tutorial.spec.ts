@@ -20,6 +20,12 @@ test('first login teaches the real workflow, persists across browsers and replay
   await page.getByRole('link', { name: 'Create an account' }).click();
   await createAccount(page, email);
   await scan(page);
+  await page.getByRole('button', { name: 'Step 5, Releases' }).click();
+  await expect(page.locator('.chapters li.visited')).toHaveCount(2);
+  await expect(page.locator('.chapters [aria-current=step]')).toHaveCount(1);
+  await expect(page.locator('#tutorial-heading')).toBeFocused();
+  await page.getByRole('button', { name: 'Step 1, Workspace' }).click();
+  await expect(page.locator('.chapters li.visited')).toHaveCount(2);
   await page.getByRole('button', { name: 'Next' }).click();
   await page.getByRole('button', { name: 'Back' }).click();
   await page.setViewportSize({ width: 360, height: 800 });

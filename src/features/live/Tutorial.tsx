@@ -3,7 +3,10 @@
 import { useText } from '../preferences/Preferences.tsx';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { LiveApi } from '../../live/api.ts';
+import { Icon, type IconName } from '../ui/Icon.tsx';
 import { Notice, Wordmark } from '../ui/primitives.tsx';
+
+const chapterIcons: readonly IconName[] = ['space', 'repo', 'branch', 'grid', 'shield'];
 
 const chapters = [
   {
@@ -64,6 +67,11 @@ type Outcome = 'completed' | 'skipped';
 export function Tutorial({ onExit, replay = false }: { onExit: (outcome: Outcome) => Promise<boolean>; replay?: boolean }) {
   const tr = useText();
   const [step, setStep] = useState(0);
+  const [visited, setVisited] = useState(() => new Set([0]));
+  function goTo(next: number) {
+    setVisited(previous => new Set([...previous, next]));
+    setStep(next);
+  }
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -86,24 +94,24 @@ export function Tutorial({ onExit, replay = false }: { onExit: (outcome: Outcome
         </div>
         <ol className="chapters" aria-label={tr("Tutorial progress")}>
           {chapters.map((ch, i) => (
-            <li key={tr(ch.label)} aria-current={step === i ? 'step' : undefined} className={i <= step ? 'visited' : ''}>
-              <button type="button" disabled={busy} onClick={() => setStep(i)} aria-label={`${tr("Step")} ${i + 1}, ${tr(ch.label)}`}>
-                <span className="mono">0{i + 1}</span><span>{tr(ch.label)}</span>
+            <li key={tr(ch.label)} aria-current={step === i ? 'step' : undefined} className={visited.has(i) ? 'visited' : ''}>
+              <button type="button" disabled={busy} onClick={() => goTo(i)} aria-label={`${tr("Step")} ${i + 1}, ${tr(ch.label)}`}>
+                <span className="chapter-number"><Icon name={chapterIcons[i]!} size={18}/><span className="mono">0{i + 1}</span></span><span>{tr(ch.label)}</span>
               </button>
             </li>
           ))}
         </ol>
-        <section aria-labelledby="tutorial-heading">
-          <p className="muted small">{tr("Step")} {step + 1} {tr("of")} {chapters.length}</p>
+        <section className="tutorial-content" aria-labelledby="tutorial-heading">
+          <p className="muted small tutorial-step">{tr("Step")} {step + 1} {tr("of")} {chapters.length}</p>
           <h1 ref={heading} tabIndex={-1} id="tutorial-heading">{tr(chapter.title)}</h1>
           <p className="intro">{tr(chapter.body)}</p>
           <ol className="instructions">{chapter.steps.map(line => <li key={line}>{tr(line)}</li>)}</ol>
         </section>
         {failed ? <Notice tone="err" role="alert">{tr("We couldn’t save your choice. Check your connection and try again.")}</Notice> : null}
-        <div className="row between">
-          {step > 0 ? <button className="btn btn-quiet" type="button" disabled={busy} onClick={() => setStep(step - 1)}>{tr("Back")}</button> : <span className="small muted">{tr("Replay anytime in Settings.")}</span>}
-          <button className="btn btn-accent" type="button" disabled={busy} onClick={() => last ? void leave('completed') : setStep(step + 1)}>
-            {last ? (replay ? tr('Back to Settings') : tr('Finish tutorial')) : tr('Next')}
+        <div className="row between tutorial-actions">
+          {step > 0 ? <button className="btn btn-quiet" type="button" disabled={busy} onClick={() => goTo(step - 1)}><Icon name="back"/>{tr("Back")}</button> : <span className="small muted">{tr("Replay anytime in Settings.")}</span>}
+          <button className="btn btn-accent" type="button" disabled={busy} onClick={() => last ? void leave('completed') : goTo(step + 1)}>
+            {last ? (replay ? tr('Back to Settings') : tr('Finish tutorial')) : tr('Next')}<Icon name={last ? 'tick' : 'arrow'}/>
           </button>
         </div>
       </main>

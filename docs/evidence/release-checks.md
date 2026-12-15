@@ -2,6 +2,15 @@
 
 The candidate is on the private `relay/takeover` branch. No hosted environment has been signed off.
 
+## Phase 3 interface refinement on 15 December 2026
+
+Starting revision: `c74d3f9`. Refined tutorial navigation and visited-chapter tracking, theme previews and selection, branch-readiness presentation, compact spacing and responsive controls. No backend or dependency changes.
+
+- Lint, TypeScript and the production build passed. The separate signed-in test build also passed.
+- 30 focused public accessibility, overflow and language preference browser checks passed at 360, 768 and 1440 pixels.
+- Eight signed-in browser checks passed, covering branch evidence, repository search, appearance persistence, the tutorial, navigation focus, and invitation return. The test harness used a disposable PostgreSQL 16 Docker container after the first invocation could not locate host PostgreSQL binaries.
+- This is a focused regression run against the emulated backend, not a repeat of the full Phase 2 suite or a hosted verification. Final manual visual review remains open.
+
 ## Phase 2 collaboration verification on 15 December 2026
 
 The starting revision was `dc3c14a`. The original 436 Node tests passed. A new PostgreSQL regression test then showed that a removed member could still use earlier links. The first browser run also exposed a second invitation being ignored when the join form was already open.

@@ -53,10 +53,10 @@ export function Overview({ c, openTool }: { c: Ctx; openTool: (tool: 'palette' |
         </div>
       )}
 
-      {!!snap.monitors?.length && <section className="card stack" aria-label="Branch readiness">
-        <h3>Branch readiness</h3>
-        {snap.monitors.map(m=><div key={m.repository_id} className="row between">
-          <span className="mono small">{snap.repositories.find(r=>r.id===m.repository_id)?.full_name} / {m.branch}</span>
+      {!!snap.monitors?.length && <section className="card stack readiness-panel" aria-label="Branch readiness">
+        <h3 className="row"><Icon name="branch"/>Branch readiness</h3>
+        {snap.monitors.map(m=><div key={m.repository_id} className="row between readiness-row">
+          <span className="mono small readiness-ref">{snap.repositories.find(r=>r.id===m.repository_id)?.full_name} / {m.branch}</span>
           <BranchBadge monitor={m} now={c.now}/>
         </div>)}
         <button className="rowbtn" type="button" onClick={()=>c.go('repositories')}>Inspect evidence</button>

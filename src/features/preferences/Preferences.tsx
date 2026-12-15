@@ -72,7 +72,7 @@ export function Appearance() {
     <div className="row between"><h2 id="look">{t('Appearance')}</h2><button type="button" className="rowbtn" onClick={() => change(defaults)}>{t('Restore defaults')}</button></div>
     <fieldset><legend>{t('Theme')}</legend>
       <div className="swatches">{themes.map(theme => <button type="button" key={theme} aria-pressed={values.theme === theme} onClick={() => change({ theme })}>
-        <span aria-hidden="true" className="swatch" data-preview={theme}><i/><i/><i/></span>{t(theme)}
+        <span aria-hidden="true" className="swatch" data-preview={theme}><i/><i/><i/><i/></span><span className="theme-name">{t(theme)}{values.theme === theme && <span aria-hidden="true">✓</span>}</span>
       </button>)}</div>
     </fieldset>
     <fieldset><legend>{t('Accent colour')}</legend>

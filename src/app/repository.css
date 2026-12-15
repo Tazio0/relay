@@ -352,3 +352,62 @@ body:has(dialog[open]) { overflow:hidden; }
 .branch-badge[data-state="Not ready"] { color: var(--red); }
 .branch-badge[data-state="In progress"] { color: var(--amber); }
 @media(max-width:560px) { .branch-item { flex-wrap: wrap; gap: 4px; } }
+
+
+/* Phase 3: shared interaction rhythm, readable evidence and guided setup. */
+:root { --control-radius: 6px; }
+.btn, .mini-icon, .cmd-trigger, .sidenav button, .space-tabs button, .swatches button {
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+.app > main { min-width: 0; }
+.sidenav { scroll-padding-inline: 8px; }
+.sidenav button[aria-current="page"] { background: var(--surface); }
+.table-wrap td { overflow-wrap: anywhere; }
+.branch-badge { display: inline-flex; align-items: center; gap: 6px; }
+.branch-badge::before { content: ""; width: 7px; height: 7px; border: 1px solid currentColor; border-radius: 50%; flex: none; }
+.branch-badge[data-state="Ready"]::before, .branch-badge[data-state="Not ready"]::before { background: currentColor; }
+.readiness-panel { padding: 0; overflow: hidden; }
+.readiness-panel > h3 { margin: 0; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--surface); font-size: 14px; }
+.readiness-panel > h3 svg { color: var(--ink-3); }
+.readiness-panel > .readiness-row { margin: 0; padding: 12px 16px; border-bottom: 1px solid var(--line); align-items: baseline; }
+.readiness-ref { min-width: 0; overflow-wrap: anywhere; }
+.readiness-panel > .rowbtn { margin: 0; padding: 10px 16px; display: block; width: auto; }
+.settings-page .appearance { padding-bottom: 20px; }
+.swatches { grid-template-columns: repeat(5,minmax(0,1fr)); }
+.swatches button { padding: 6px; text-align: left; background: var(--paper); }
+.swatches button:hover { background: var(--button); }
+.theme-name { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 2px 3px; font-size: 12px; overflow-wrap: anywhere; }
+.swatch { position: relative; height: 70px; overflow: hidden; padding: 15px 7px 5px 25%; border-color: #7779; }
+.swatch::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 19%; border-right: 1px solid #7779; background: #8593a61a; }
+.swatch::after { content: ""; position: absolute; inset: 0 0 auto 0; height: 10px; border-bottom: 1px solid #7779; background: #8593a61a; }
+.swatch i { height: 3px; margin: 6px 0; border-radius: 1px; }
+.swatch i:nth-child(3) { width: 90%; }
+.swatch i:last-child { width: 54%; }
+.walkthrough:not(.settings-page) { max-width: 48rem; }
+.chapters { margin: 24px 0; gap: 8px; }
+.chapters li { min-width: 0; }
+.chapters button { border: 1px solid var(--line); border-radius: 6px; padding: 10px; min-height: 64px; display: grid; gap: 6px; background: var(--paper); }
+.chapters .visited button { border-color: var(--line-strong); }
+.chapters [aria-current] button { border-color: var(--accent); background: var(--tint); }
+.chapter-number { display: flex; align-items: center; gap: 8px; }
+.chapter-number .mono { font-size: 12px; }
+.tutorial-content { border: 1px solid var(--line); border-radius: 8px; padding: clamp(16px, 4vw, 32px); background: var(--surface); }
+.tutorial-step { margin-bottom: 12px; font-family: var(--mono); }
+.tutorial-content .instructions { margin-bottom: 0; }
+.tutorial-content .instructions li:last-child { padding-bottom: 0; }
+.tutorial-actions { margin-top: 18px; }
+.tutorial-actions .btn { width: auto; }
+:root[data-compact="true"] .readiness-panel { padding: 0; }
+:root[data-compact="true"] .readiness-panel > .readiness-row { padding-block: 7px; }
+:root[data-compact="true"] .stack > * + * { margin-top: 8px; }
+:root[data-compact="true"] .readiness-panel > * + * { margin-top: 0; }
+@media (max-width: 620px) {
+  .swatches { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .chapters { gap: 5px; }
+  .chapters button { min-height: 44px; padding: 6px; place-items: center; }
+  .chapters button > span:last-child { display: none; }
+  .chapters .chapter-number > span:last-child { display: inline; }
+  .chapter-number { gap: 4px; }
+  .chapter-number svg { width: 14px; }
+  .tutorial-actions { gap: 8px; }
+}
