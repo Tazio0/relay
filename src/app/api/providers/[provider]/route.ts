@@ -5,7 +5,8 @@ import { createServiceDb } from '../../../../server/dataApi.ts';
 import { call, DataApiError } from '../../../../server/serviceDb.ts';
 import { jsonResponse, readLimited, UUID } from '../../../../server/http.ts';
 import { finishGrant, grant, grantConfig, removeGrant, startGrant } from '../../../../server/providerAuth.ts';
-import { attachGithub, attachGitlab, browse, positive, providerReader } from '../../../../server/providerRepos.ts';
+import { inspect } from '../../../../server/inspect.ts';
+import { attachGithub, attachGitlab, browse, positive, providerReader, RateLimit } from '../../../../server/providerRepos.ts';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -43,8 +44,11 @@ export async function POST(req: Request, route: Route) {
   if (!token) return jsonResponse(401, { error: 'authorize' });
   const page = b.page ?? 1, accountPage = b.accountPage ?? 1;
   if (!positive(page) || !positive(accountPage)) return jsonResponse(400, {});
-  const read = providerReader(provider, token);
+  const read = providerReader(provider, token, fetch, JSON.stringify([ctx.user,b.workspace]));
   try {
+    if (['explore','monitor','refresh'].includes(b.action)) {
+      return jsonResponse(200, await inspect(createServiceDb(be.url),ctx.user,provider,read,b));
+    }
     if (b.action === 'list') {
       const result = await browse(provider, read, page, b.installation, accountPage);
       const github = githubConfig();
@@ -62,6 +66,11 @@ export async function POST(req: Request, route: Route) {
       : await attachGitlab(target, read, b.action);
     return jsonResponse(200, { id });
   } catch (e) {
+    if (e instanceof RateLimit) return jsonResponse(429, {error:'rate-limit'}, {'Retry-After':String(e.seconds)});
+    if (e instanceof Error && e.message==='selection') return jsonResponse(400,{error:'selection'});
+    if ((e instanceof Error && e.message==='moved') || (e instanceof DataApiError && e.code==='40001'))
+      return jsonResponse(409,{error:'moved'});
+    if (e instanceof Error && ['role','access','forbidden','missing'].includes(e.message)) return jsonResponse(403,{error:'access'});
     if (e instanceof DataApiError && e.code === '42501') return jsonResponse(403, { error: 'role' });
     if (e instanceof Error && e.message === 'authorize') return jsonResponse(401, { error: 'authorize' }, { 'Set-Cookie': removeGrant(origin, provider) });
     if (e instanceof Error && e.message === 'rate-limit') return jsonResponse(429, { error: 'rate-limit' });

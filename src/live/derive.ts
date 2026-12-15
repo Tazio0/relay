@@ -1,3 +1,4 @@
+import { assess } from '../domain/branch.ts';
 // Pure functions that turn database rows into the domain model, so the same impact, recovery and
 // readiness rules run on every snapshot. Nothing here reads a clock or the network.
 
@@ -232,9 +233,9 @@ export function latestRelevantChange(s: Snapshot, releaseId: string): string | u
   return relevantReleaseChanges(s, releaseId)[0]?.occurred_at;
 }
 
-const RELEASE_INPUT_TABLES = new Set(['repositories', 'resources', 'dependencies', 'change_events', 'release_change_reviews', 'release_repositories', 'release_gates', 'verification_records', 'signoffs', 'recovery_plans', 'plan_tasks', 'findings']);
+const RELEASE_INPUT_TABLES = new Set(['branch_monitors', 'repositories', 'resources', 'dependencies', 'change_events', 'release_change_reviews', 'release_repositories', 'release_gates', 'verification_records', 'signoffs', 'recovery_plans', 'plan_tasks', 'findings']);
 
-export function releaseModel(s: Snapshot, releaseId: string, analysis: Analysis | null): ReleaseModel | null {
+export function releaseModel(s: Snapshot, releaseId: string, analysis: Analysis | null, now = Date.parse(s.fetchedAt)): ReleaseModel | null {
   const release = s.releases.find((r) => r.id === releaseId);
   if (!release) return null;
   // Hidden inputs mean no verdict at all: a partial verdict could be read as a clean one.
@@ -287,6 +288,17 @@ export function releaseModel(s: Snapshot, releaseId: string, analysis: Analysis 
     status: f.reviewed_by ? 'reviewed' : 'open', ...(f.reviewed_by ? { reviewedBy: f.reviewed_by } : {}), ...(f.reviewed_at ? { reviewedAt: f.reviewed_at } : {}),
   }));
 
+  for (const tuple of s.releaseRepos.filter(x => x.release_id === releaseId)) {
+    const repo = s.repositories.find(r=>r.id===tuple.repository_id);
+    const monitor = s.monitors?.find(m=>m.repository_id===tuple.repository_id);
+    const report = assess(monitor,now,tuple);
+    const offline = !repo || repo.status !== 'active';
+    if (offline || (monitor && report.state !== 'Ready')) {
+      findings.push({id:'branch-'+tuple.repository_id,kind:'blocking',source:'recorded',title:repo?.full_name ?? 'Repository',
+        detail:offline ? 'Repository is not active.' : report.state+' · '+report.reasons.join(' '),
+        gating:'Refresh the monitored branch or update the candidate.',status:'open'});
+    }
+  }
   const plan = currentPlan(s, releaseId);
   const tasks = plan ? s.tasks.filter((t) => t.plan_id === plan.id).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)) : [];
   const approved = plan?.status === 'approved';
@@ -326,7 +338,7 @@ export function canEditTask(role: Snapshot['me']['role'], meId: string, task: Ta
 export const canLead = (role: Snapshot['me']['role']) => role === 'owner' || role === 'lead';
 
 /** Merge freshly polled rows into a snapshot, never touching what the poll does not carry. */
-export function mergeLive(s: Snapshot, live: Pick<Snapshot, 'inbox' | 'members' | 'repositories' | 'sources' | 'changes' | 'changeReviews' | 'activity' | 'records' | 'findings' | 'signoffs' | 'plans' | 'tasks' | 'restricted' | 'truncated' | 'fetchedAt'>): Snapshot {
+export function mergeLive(s: Snapshot, live: Pick<Snapshot, 'monitors' | 'inbox' | 'members' | 'repositories' | 'sources' | 'changes' | 'changeReviews' | 'activity' | 'records' | 'findings' | 'signoffs' | 'plans' | 'tasks' | 'restricted' | 'truncated' | 'fetchedAt'>): Snapshot {
   const me = live.members.find((m) => m.user_id === s.meId) ?? s.me;
   const staticTables = new Set(['resources', 'dependencies', 'release_gates', 'release_repositories']);
   const truncated = [...new Set([...s.truncated.filter((t) => staticTables.has(t)), ...live.truncated])];

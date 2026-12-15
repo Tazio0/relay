@@ -21,7 +21,7 @@ export function ReleasesSection({ c }: { c: Ctx }) {
   const [name, setName] = useState('');
   const [copied, setCopied] = useState('');
   const rel = snap.releases.find((r) => r.id === releaseId) ?? snap.releases[0] ?? null;
-  const rm = rel ? releaseModel(snap, rel.id, analysis) : null;
+  const rm = rel ? releaseModel(snap, rel.id, analysis,c.now.getTime()) : null;
 
   async function create(e: FormEvent) {
     e.preventDefault();
@@ -106,6 +106,8 @@ function ReleaseBody({ c, rm, owner, lead, copied, setCopied }: Body) {
           <span className="small muted" data-testid="gate-progress">{r.counts.gatesCurrent} {tr("of")} {r.counts.gatesTotal} {tr("required checks current")}</span>
         </div>
         <p data-testid="readiness-headline"><b>{r.headline}.</b></p>
+        {snap.releaseRepos.some(t=>t.release_id===rel.id && !snap.monitors?.some(m=>m.repository_id===t.repository_id)) &&
+          <p className="muted small">This release includes a repository without branch monitoring. Only the configured gates apply there. Set branch requirements under Repositories → Inspect.</p>}
         {r.status === 'ready' ? <p className="muted">Every required check is current for this exact revision. A different revision would need its own evidence.</p> : null}
         {reasonsBlocking.length ? (
           <ul className="plain" aria-label={tr("What is open")}>
@@ -233,6 +235,7 @@ function Candidate({ c, rm, lead }: { c: Ctx; rm: Extract<ReturnType<typeof rele
   const [ref, setRef] = useState('');
   const [sha, setSha] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
+  const monitor = snap.monitors?.find(m=>m.repository_id===repo?.id);
   const latest = repo ? [...snap.changes].filter((x) => x.repository_id === repo.id && x.kind === 'ref-update' && x.head_sha && x.fact_key === `push:${repo.provider_repo_id}:refs/heads/${ref.trim() || repo.default_branch || 'main'}:${x.head_sha}`).sort((a, b) => (a.occurred_at < b.occurred_at ? 1 : -1))[0]?.head_sha ?? null : null;
 
   async function save(e: FormEvent) {
@@ -255,6 +258,7 @@ function Candidate({ c, rm, lead }: { c: Ctx; rm: Extract<ReturnType<typeof rele
           <form className="stack" onSubmit={save}>
             <div className="row" style={{ alignItems: 'end', flexWrap: 'wrap' }}>
               <Field label={tr("Repository")}><select value={repo?.id ?? ''} onChange={(e) => { setRepoId(e.target.value); setRef(''); setSha(''); }}>{repos.map((r) => <option key={r.id} value={r.id}>{r.full_name}</option>)}</select></Field>
+              {monitor?.evidence && <button type="button" className="btn btn-small" onClick={()=>{setRef(monitor.branch);setSha(monitor.evidence!.head);}}>Use {monitor.branch} @ {short(monitor.evidence.head)}</button>}
               <Field label={tr("Branch or tag")}><input type="text" value={ref} placeholder={repo?.default_branch ?? 'main'} onChange={(e) => setRef(e.target.value)} /></Field>
               <Field label={tr("Commit id")} hint={tr("the exact revision you intend to ship")}><input type="text" className="mono" value={sha} onChange={(e) => setSha(e.target.value)} spellCheck={false} autoComplete="off" style={{ minWidth: '20rem' }} /></Field>
             </div>

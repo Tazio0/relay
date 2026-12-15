@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { defaultPolicy } from '../../src/domain/branch.ts';
 import { analyzeLive, catchUpRepositories, effectiveSources, latestRelevantChange, mergeLive, openChangeRows, orderGateRows, releaseModel, toDomain } from '../../src/live/derive.ts';
 import type { Snapshot } from '../../src/live/types.ts';
 
@@ -91,6 +92,30 @@ describe('releases', () => {
   it('returns only "restricted" when an input is hidden, with nothing else that could leak', () => {
     const m = releaseModel(snapshot({ releases: [rel], restricted: ['rel'] }), 'rel', null);
     assert.deepEqual(m && Object.keys(m).sort(), ['release', 'restricted']);
+  });
+  it('will not let a passed release bypass a monitored branch with old or different evidence',()=>{
+    const at = NOW.toISOString();
+    const s = snapshot({
+      releases:[rel],
+      releaseRepos:[{release_id:'rel',repository_id:'r1',ref:'main',head_sha:hex('a')}],
+      gates:[{id:'g',key:'build',release_id:'rel',name:'Build',kind:'check',required:true,check_identity:{name:'build'},depends_on:[],policy_version:1}],
+      records:[{id:'v',release_id:'rel',gate_id:'g',repository_id:'r1',revision:hex('a'),policy_version:1,run_id:'1',
+        attempt:1,outcome:'success',started_at:at,completed_at:at,source_url:null,recorded_by:null,created_at:at,provider_ref:'main'}],
+      monitors:[{repository_id:'r1',branch:'main',policy:defaultPolicy,observed_at:at,version:1,
+        evidence:{head:hex('a'),protected:true,required:[],checks:[{name:'build',outcome:'pass',source:'Run #1'}],reviews:[],blockers:0,gaps:[]}}],
+    });
+    const state = (time=NOW.getTime())=>{
+      const model=releaseModel(s,'rel',null,time);
+      assert.ok(model && !model.restricted);
+      return model.readiness.status;
+    };
+    assert.equal(state(),'ready');
+    assert.equal(state(NOW.getTime()+300000),'blocked');
+    s.monitors![0]!.branch='other';
+    assert.equal(state(),'blocked');
+    s.monitors![0]!.branch='main';
+    s.monitors![0]!.evidence=null;
+    assert.equal(state(),'blocked');
   });
   it('is unconfigured with no gates and with no candidate revision, and unknown releases give null', () => {
     const m = releaseModel(snapshot({ releases: [rel] }), 'rel', null);

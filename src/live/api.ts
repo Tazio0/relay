@@ -1,3 +1,4 @@
+import type { Monitor } from '../domain/branch.ts';
 import { initialInbox, type AlertSettings, type InboxState } from './notifications.ts';
 import type { Manifest } from '../domain/manifest.ts';
 import { fail, friendlyError, ok, type Res } from './errors.ts';
@@ -81,7 +82,8 @@ export function createLiveApi(db: DataClient) {
 
   async function liveTables(workspaceId: string, truncated: string[]) {
     const scope = ws(workspaceId);
-    const [inbox, members, repositories, sources, changes, changeReviews, activity, records, findings, signoffs, plans, tasks] = await Promise.all([
+    const [monitors, inbox, members, repositories, sources, changes, changeReviews, activity, records, findings, signoffs, plans, tasks] = await Promise.all([
+      all<Monitor>(() => scope(db.from('branch_monitors').select('repository_id,branch,version,policy,evidence,observed_at')), 'branch_monitors', truncated,'repository_id'),
       run(scope(db.from('workspace_notifications').select('changes,failures,activity,muted,seen')).limit(1) as Out<InboxState[]>),
       all<MemberRow>(() => scope(db.from('memberships').select(COLS.member)), 'memberships', truncated, 'user_id'),
       all<RepoRow>(() => scope(db.from('repositories').select(COLS.repo)), 'repositories', truncated),
@@ -95,8 +97,9 @@ export function createLiveApi(db: DataClient) {
       all<PlanRow>(() => scope(db.from('recovery_plans').select(COLS.plan)), 'recovery_plans', truncated),
       all<TaskRow>(() => scope(db.from('plan_tasks').select(COLS.task)), 'plan_tasks', truncated),
     ]);
-    for (const r of [members, repositories, sources, changes, changeReviews, activity, records, findings, signoffs, plans, tasks]) if (!r.ok) return r;
+    for (const r of [monitors, members, repositories, sources, changes, changeReviews, activity, records, findings, signoffs, plans, tasks]) if (!r.ok) return r;
     return ok({
+      monitors: (monitors as {data: Monitor[]}).data,
       inbox: inbox.ok ? (inbox.data?.[0] ?? initialInbox) : null,
       members: (members as { data: MemberRow[] }).data, repositories: (repositories as { data: RepoRow[] }).data, sources: (sources as { data: SourceRow[] }).data,
       changes: (changes as { data: ChangeRow[] }).data, changeReviews: (changeReviews as { data: ChangeReviewRow[] }).data, activity: ((activity as { data: Row[] | null }).data ?? []) as unknown as ActivityRow[],
@@ -177,7 +180,7 @@ export function createLiveApi(db: DataClient) {
       const releaseRows = ((releases as { data: ReleaseRow[] | null }).data ?? []);
       if (((releaseRepos as { data: ReleaseRepoRow[] | null }).data ?? []).length >= 500) truncated.push('release_repositories');
       return ok({
-        workspace: { id: w.id, name: w.name }, meId, me, members: l.members, inbox: l.inbox,
+        workspace: { id: w.id, name: w.name }, meId, me, monitors:l.monitors, members: l.members, inbox: l.inbox,
         joinLinks: me.role === 'owner' ? ((links as { data: JoinLinkRow[] | null }).data ?? []) : [],
         installations: (installs as { data: InstallationRow[] | null }).data ?? [],
         repositories: l.repositories, sources: l.sources, resources: (resources as { data: ResourceRow[] }).data, dependencies: (deps as { data: DependencyRow[] }).data,

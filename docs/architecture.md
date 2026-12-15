@@ -42,6 +42,10 @@ See `.env.example` for configuration names. The backend URL and publishable key 
 
 The official local Amplify runtime has passed account, workspace and invitation checks. Hosted authentication, deployed authorization, live GitHub delivery and rollback still require verification. The repository must remain private pending release review and approval.
 
+## Branch evidence
+
+The [branch inspector](branch-monitoring.md) uses the existing OAuth grants. `src/server/inspect.ts` resolves the authorized repository. `src/server/branchEvidence.ts` reads and normalizes provider evidence, and `src/domain/branch.ts` evaluates the report using an explicit clock. The PostgreSQL migration `20261215163000_branch_monitors.sql` adds one row per monitored repository and service-only functions for authorized access and version-checked writes. A trigger invalidates the observation on repository changes. A missing, incomplete, expired or incompatible observation for a configured monitor blocks release readiness. Unmonitored releases retain their configured workflow and human gates.
+
 ## Changes to the shared workspace
 
 A scoped graph import runs in one PostgreSQL transaction. The application can distinguish workspace resources from repository resources when resolving a pushed path. The snapshot version includes the visible graph, release inputs and access state. A request begun before a newer refresh cannot restore a removed member's cached workspace.

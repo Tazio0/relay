@@ -59,7 +59,7 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [poll, setPoll] = useState<PollerState>({ status: 'idle', failures: 0, nextInMs: null, lastOkAt: null });
-  const [, setClock] = useState(0);
+  const [clock, setClock] = useState(0);
   const [query] = useState(() => new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search));
   const snapRef = useRef<Snapshot | null>(null);
   const inFlight = useRef<Promise<boolean> | null>(null);
@@ -140,6 +140,36 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
     })();
   }, [snap, api, fullReload]);
 
+  // Poll only while visible, with a single writer per tab and a database version fence across tabs.
+  useEffect(() => {
+    let running = false, stopped = false;
+    const backoff = new Map<string,number>();
+    async function tick() {
+      const s = snapRef.current;
+      if (!s || running || stopped || document.hidden || !['owner','lead'].includes(s.me.role)) return;
+      const due = (s.monitors ?? []).filter(m=>(backoff.get(m.repository_id) ?? 0) < Date.now()
+        && (!m.observed_at || Date.now()-Date.parse(m.observed_at) >= 120_000))
+        .sort((a,b)=>(a.observed_at ?? '').localeCompare(b.observed_at ?? '')).slice(0,3);
+      if (!due.length) return;
+      running = true;
+      try {
+        for (const m of due) {
+          const repo = s.repositories.find(r=>r.id===m.repository_id && r.status==='active');
+          if (!repo || stopped) continue;
+          try {
+            await providerRequest(repo.provider ?? 'github',{action:'refresh',workspace:workspaceId,repository:repo.id,version:m.version});
+            backoff.delete(repo.id);
+          } catch {
+            backoff.set(repo.id, Date.now()+120_000);
+          }
+        }
+        if (!stopped) await fullReload(true);
+      } finally { running=false; }
+    }
+    const id = setInterval(()=>void tick(),30_000);
+    return ()=>{stopped=true;clearInterval(id);};
+  }, [workspaceId, fullReload]);
+
   // The first screen: the section named in the address (the GitHub return uses ?tab=), else the overview.
   useEffect(() => {
     const fromHash = window.location.hash.slice(1);
@@ -195,7 +225,7 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
     poller.start();
     const onVisible = () => poller.visibilityChanged();
     document.addEventListener('visibilitychange', onVisible);
-    const label = window.setInterval(() => setClock((n) => n + 1), 5000);
+    const label = window.setInterval(() => setClock(Date.now()), 5000);
     return () => { poller.stop(); document.removeEventListener('visibilitychange', onVisible); window.clearInterval(label); };
     // The poller is created once the first snapshot is in; later snapshots are read through the ref.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -210,9 +240,10 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
   }, [drafts]);
 
   // ------------------------------------------------------------------ derived
-  const now = useMemo(() => new Date(), [snap?.fetchedAt]); // eslint-disable-line react-hooks/exhaustive-deps
-  const derived = useMemo(() => (snap ? analyzeLive(snap, openChangeRows(snap, now)) : null), [snap, now]);
-  const openChanges = useMemo(() => (snap ? openChangeRows(snap, now) : []), [snap, now]);
+  // Keep freshness moving even when polling fails. Recompute the graph only on snapshot changes.
+  const now = useMemo(() => new Date(Math.max(clock, Date.parse(snap?.fetchedAt ?? '') || Date.now())), [snap?.fetchedAt,clock]);
+  const openChanges = useMemo(() => snap ? openChangeRows(snap,new Date(snap.fetchedAt)) : [],[snap]);
+  const derived = useMemo(() => snap ? analyzeLive(snap,openChanges) : null,[snap,openChanges]);
 
   // ------------------------------------------------------------------ actions
   const act = useCallback(async <T,>(okText: string | ((d: T) => string), p: Promise<Res<T>>, onWritten?: (data: T) => void): Promise<Res<T>> => {

@@ -2,6 +2,7 @@
 
 import { useText } from '../../preferences/Preferences.tsx';
 import { STATE_WORDS } from '../../../domain/coverage.ts';
+import { BranchBadge } from '../BranchInspector.tsx';
 import { effectiveSources, memberName, releaseModel } from '../../../live/derive.ts';
 import { Icon } from '../../ui/Icon.tsx';
 import { StatePill } from '../../ui/primitives.tsx';
@@ -52,6 +53,14 @@ export function Overview({ c, openTool }: { c: Ctx; openTool: (tool: 'palette' |
         </div>
       )}
 
+      {!!snap.monitors?.length && <section className="card stack" aria-label="Branch readiness">
+        <h3>Branch readiness</h3>
+        {snap.monitors.map(m=><div key={m.repository_id} className="row between">
+          <span className="mono small">{snap.repositories.find(r=>r.id===m.repository_id)?.full_name} / {m.branch}</span>
+          <BranchBadge monitor={m} now={c.now}/>
+        </div>)}
+        <button className="rowbtn" type="button" onClick={()=>c.go('repositories')}>Inspect evidence</button>
+      </section>}
       <section className="activity-stream" aria-labelledby="ov-activity">
         <h3 id="ov-activity" style={{ marginTop: 0 }}>{tr("Recent activity")}</h3>
         {snap.activity.length === 0 ? <p className="muted">{tr("Nothing yet.")}</p> : (
@@ -76,7 +85,7 @@ export function Overview({ c, openTool }: { c: Ctx; openTool: (tool: 'palette' |
           {snap.releases.length === 0 ? <p className="muted">{tr("No release yet.")}</p> : (
             <ul style={{ margin: 0, paddingLeft: '1.1rem' }}>
               {snap.releases.map((r) => {
-                const m = releaseModel(snap, r.id, analysis);
+                const m = releaseModel(snap, r.id, analysis,c.now.getTime());
                 return <li key={r.id}><b>{r.name}</b> {m && !m.restricted ? <StatePill state={m.readiness.status} /> : <span className="muted small">some inputs are hidden from you</span>}</li>;
               })}
             </ul>

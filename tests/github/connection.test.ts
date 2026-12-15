@@ -6,7 +6,7 @@ import { fakeGitHub, json, NOW, ok, type Route } from './fixtures.ts';
 const SECRET = 's'.repeat(40);
 const intentFor = (o: Partial<{ kind: 'connect' | 'confirm'; userId: string; workspaceId: string; nonce: string }> = {}, at = NOW, ttl?: number) =>
   createIntent(SECRET, { kind: 'connect', userId: 'user-alice', workspaceId: 'ws-1', nonce: 'n'.repeat(24), ...o }, at, ttl);
-const q = (o: Record<string, string>) => ({ get: (k: string) => o[k] ?? null });
+const q = (o: Record<string, string>) => ({ get: (k: string) => o[k] ?? (k === 'state' ? 'n'.repeat(24) : null) });
 
 type Setup = { userInstallations?: number[]; exchange?: () => ReturnType<Route['reply']>; instStatus?: number; suspended?: boolean; userRepos?: unknown[] };
 function setup(o: Setup = {}) {
@@ -47,7 +47,7 @@ describe('connection intent (the signed, expiring cookie)', () => {
     assert.equal(installUrl('relay-app', 'abc 123'), 'https://github.com/apps/relay-app/installations/new?state=abc%20123');
     assert.throws(() => installUrl('../evil', 'x'));
     assert.throws(() => installUrl('a/b', 'x'));
-    const u = new URL(authorizeUrl('Iv1.abc', 'https://relay.example/api/github/callback', 'n1'));
+    const u = new URL(authorizeUrl('Iv1.abc', 'https://relay.example/api/github/callback', 'n1', SECRET));
     assert.deepEqual([u.origin, u.pathname, u.searchParams.get('client_id'), u.searchParams.get('state')], ['https://github.com', '/login/oauth/authorize', 'Iv1.abc', 'n1']);
   });
 });
@@ -79,6 +79,8 @@ describe('completing a connection (trusted provider data, never a pasted id)', (
   });
   it('accepts a returned state only if it is the nonce', async () => {
     assert.equal((await fails({}, { query: q({ installation_id: '9001', code: 'c', state: 'n'.repeat(24) }) })).ok, true);
+    const absent = await fails({}, { query: { get: key => key === 'state' ? null : 'unused' } });
+    assert.equal(!absent.ok && absent.code, 'state-mismatch');
     const bad = await fails({}, { query: q({ installation_id: '9001', code: 'c', state: 'wrong' }) });
     assert.deepEqual(!bad.ok && bad.code, 'state-mismatch');
   });

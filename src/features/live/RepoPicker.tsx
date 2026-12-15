@@ -16,8 +16,8 @@ const errors: Record<string,string> = {
   'read-failed': 'Could not read this repository. Check your access and refresh the list.',
 };
 
-export async function providerRequest(provider: Provider, body: Record<string, unknown>) {
-  const r = await fetch('/api/providers/' + provider, { method: 'POST', headers: { 'Content-Type':'application/json' }, body: JSON.stringify(body), cache: 'no-store' });
+export async function providerRequest(provider: Provider, body: Record<string, unknown>, signal?: AbortSignal) {
+  const r = await fetch('/api/providers/' + provider, { signal, method: 'POST', headers: { 'Content-Type':'application/json' }, body: JSON.stringify(body), cache: 'no-store' });
   const result = await r.json();
   if (!r.ok) throw new Error(result.error || 'read-failed');
   return result;
@@ -54,6 +54,8 @@ function Browser({ provider, query, workspace, spaces, canConnect }: PickerProps
   const [installation,setInstallation] = useState<number>();
   const [revision,setRevision] = useState(0);
   const [search,setSearch] = useState('');
+  const [visibility,setVisibility] = useState('all');
+  const [findNext,setFindNext] = useState(0);
   const [error,setError] = useState('');
   const [auth,setAuth] = useState(false);
   const [busy,setBusy] = useState(false);
@@ -65,7 +67,7 @@ function Browser({ provider, query, workspace, spaces, canConnect }: PickerProps
   const eligible = spaces?.filter(s => s.canConnect && (s.role==='owner' || s.role==='lead')) ?? [];
   useEffect(() => {
     let active = true;
-    setAuth(false); setListing(null); setError(''); select(null); setSearch('');
+    setAuth(false); setListing(null); setError(''); select(null);
     void providerRequest(provider,{ action:'list',page,installation,accountPage }).then(data => {
       if (active) setListing(data);
     }).catch(e => {
@@ -96,14 +98,21 @@ function Browser({ provider, query, workspace, spaces, canConnect }: PickerProps
         setCreated(id); setTarget(id);
       }
       const confirm = !!workspace && canConnect === false;
-      await providerRequest(provider,{ action:confirm ? 'confirm' : 'connect', workspace:id, page, installation:listing?.installation, accountPage, id:selected.id });
-      window.location.assign('/app/' + id + '?tab=repositories&' + (confirm ? 'verified' : 'added') + '=' + provider);
+      const saved = await providerRequest(provider,{ action:confirm ? 'confirm' : 'connect', workspace:id, page, installation:listing?.installation, accountPage, id:selected.id });
+      window.location.assign('/app/' + id + '?tab=repositories&' + (confirm ? 'verified' : 'added') + '=' + provider + (saved.id ? '&inspect='+encodeURIComponent(saved.id) : ''));
     } catch (e) {
       if (e instanceof Error && e.message === 'authorize') {setListing(null);setAuth(true);}
       else setError(e instanceof Error ? e.message : 'read-failed');
     } finally {setBusy(false);}
   }
-  const repos = listing?.repos.filter(repo => repo.name.toLowerCase().includes(search.trim().toLowerCase())) ?? [];
+  const repos = listing?.repos.filter(repo => (visibility==='all' || repo.visibility===visibility)
+    && repo.name.toLowerCase().includes(search.trim().toLowerCase())) ?? [];
+  // Keep results tied to a provider page so connection can revalidate the same selection.
+  useEffect(()=>{
+    if (!findNext) return;
+    if (error || auth || repos.length || (listing && (!listing.more || page>=findNext))) { setFindNext(0); return; }
+    if (listing) {setListing(null); setPage(n=>n+1);}
+  },[findNext,listing,error,auth,repos.length,page]);
   const chooseAccount = (id?: number) => { setInstallation(id); setPage(1); };
   const blocked = workspace && !canConnect && provider === 'github';
   return <>
@@ -114,7 +123,8 @@ function Browser({ provider, query, workspace, spaces, canConnect }: PickerProps
     </div>}
     {error && <div className="notice err" role="alert">{t(error==='create' ? 'Could not create the workspace. Check its name.' : errors[error] ?? errors['read-failed']!)}{' '}
       <button type="button" className="rowbtn" onClick={()=>setRevision(n=>n+1)}>{t('Try again')}</button></div>}
-    {!listing && !error && !auth && <p role="status">{t('Loading repositories…')}</p>}
+    {!listing && !error && !auth && <p role="status">{t('Loading repositories…')} {page}
+      {findNext>0 && <button type="button" className="rowbtn" onClick={()=>setFindNext(0)}>Stop search</button>}</p>}
     {listing && <>
       {listing.accounts && listing.accounts.length>0 && <label>{t('Account')} <select value={listing.installation} onChange={e=>chooseAccount(Number(e.target.value))}>
         {listing.accounts.map(a=><option key={a.id} value={a.id}>{a.login}</option>)}
@@ -122,7 +132,10 @@ function Browser({ provider, query, workspace, spaces, canConnect }: PickerProps
       {(listing.moreAccounts || accountPage>1) && <div className="btn-row">{[-1,1].map(n=><button type="button" className="btn btn-small" key={n}
         disabled={n===1 ? !listing.moreAccounts : accountPage===1} onClick={()=>{chooseAccount();setAccountPage(v=>v+n);}}>{t(n===1?'More accounts':'Previous accounts')}</button>)}</div>}
       <div className="row picker-search">
-        <input type="search" aria-label={t('Filter this page')} placeholder={t('Filter this page')} value={search} onChange={e=>setSearch(e.target.value)}/>
+        <input type="search" aria-label={t('Filter this page')} placeholder={t('Filter this page')} value={search} onChange={e=>{select(null);setSearch(e.target.value);}}/>
+        <select aria-label={t('Visibility')} value={visibility} onChange={e=>{select(null);setVisibility(e.target.value);}}>
+          <option value="all">All visibility</option>{['public','internal','private'].map(v=><option key={v} value={v}>{t(v)}</option>)}
+        </select>
         <button type="button" className="btn btn-small btn-quiet" onClick={()=>setRevision(n=>n+1)}>{t('Refresh list')}</button>
       </div>
       <div className="repo-list">{repos.map(repo=><button type="button" aria-pressed={selected?.id===repo.id} key={repo.id} disabled={busy} onClick={()=>{select(repo);setError('');setName(repo.name.split('/').at(-1)!.slice(0,80));}}>
@@ -130,6 +143,9 @@ function Browser({ provider, query, workspace, spaces, canConnect }: PickerProps
         {!repos.length && <p role="status">{t('No repositories on this page.')}</p>}
       </div>
       <div className="btn-row">
+        <small className="muted">Page {page}</small>
+        {listing.more && !findNext && (search.trim() || visibility!=='all') && <button type="button" disabled={busy} className="btn btn-small"
+          onClick={()=>{setListing(null);setPage(n=>n+1);setFindNext(page+5);}}>Search next 5 pages</button>}
         {listing.installUrl && <a className="btn btn-small btn-quiet" href={listing.installUrl} target="_blank" rel="noopener noreferrer">{t('Manage GitHub App access')}</a>}
         {page>1 && <button type="button" className="btn btn-small" onClick={()=>setPage(v=>v-1)}>{t('Previous')}</button>}
         {listing.more && <button type="button" className="btn btn-small" onClick={()=>setPage(v=>v+1)}>{t('Next page')}</button>}

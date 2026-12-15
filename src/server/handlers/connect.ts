@@ -21,7 +21,7 @@ export type ConnectDeps = {
 
 const notConfigured = (d: ConnectDeps) => jsonResponse(503, { error: 'not-configured', missing: d.githubStatus?.missing ?? [], invalid: d.githubStatus?.invalid ?? [] });
 const see = (d: ConnectDeps, path: string, extra: string[] = []) => {
-  const h = new Headers({ Location: `${d.origin}${path}`, 'Cache-Control': 'private, no-store' });
+  const h = new Headers({ Location: `${d.origin}${path}`, 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' });
   for (const c of extra) h.append('Set-Cookie', c);
   return new Response(null, { status: 303, headers: h });
 };
@@ -59,7 +59,7 @@ export async function startRoute(req: Request, d: ConnectDeps): Promise<Response
   }
   const nonce = d.nonce();
   const token = createIntent(d.github.stateSecret, { kind: confirm ? 'confirm' : 'connect', userId: me.userId, workspaceId: body.workspaceId, nonce, ...(repo ? { repo } : {}) }, d.now());
-  const url = confirm ? authorizeUrl(d.github.clientId, `${d.origin}${CALLBACK_PATH}`, nonce) : installUrl(d.github.appSlug, nonce);
+  const url = confirm ? authorizeUrl(d.github.clientId, `${d.origin}${CALLBACK_PATH}`, nonce, d.github.stateSecret) : installUrl(d.github.appSlug, nonce);
   return jsonResponse(200, { url, ...(repo ? { repository: repo } : {}) }, { 'Set-Cookie': setCookie(INTENT_COOKIE, token, { origin: d.origin, path: '/api/github', maxAge: INTENT_TTL_SECONDS }) });
 }
 
@@ -76,6 +76,8 @@ export async function callbackRoute(req: Request, d: ConnectDeps): Promise<Respo
   // An installation started on GitHub has no signed workspace intent. Discard all
   // callback data and return to the picker, which checks access independently.
   if (me && !intentToken && !query.has('state') && query.get('setup_action') === 'install' && query.has('installation_id')) return see(d, '/app?pick=github');
+  if (query.has('error') || ['state', 'code', 'installation_id'].some(key => query.getAll(key).length > 1))
+    return see(d, FAIL_PATH(workspace, 'bad-intent'), [clearIntent(d)]);
   const gh = d.github;
   const deps = {
     stateSecret: gh.stateSecret, clientId: gh.clientId, clientSecret: gh.clientSecret, redirectUri: `${d.origin}${CALLBACK_PATH}`, fetch: d.fetch, now: d.now,

@@ -204,7 +204,7 @@ describe('connection routes', () => {
   it('completes the install: connects the installation and exactly the repository that was asked for', async () => {
     const w = connectWorld();
     const cookie = cookieOf(await startRoute(startReq({ workspaceId: WS, repository: 'parcelroom/orders-api' }), w.deps));
-    const res = await callbackRoute(callbackReq(cookie, 'installation_id=9001&setup_action=install&code=abc'), w.deps);
+    const res = await callbackRoute(callbackReq(cookie, 'installation_id=9001&setup_action=install&code=abc&state=nonce-for-tests-0123456789'), w.deps);
     assert.equal(res.status, 303);
     assert.equal(res.headers.get('location'), `${ORIGIN}/app/${WS}?tab=repositories&connected=1`);
     assert.match(res.headers.get('set-cookie') ?? '', /relay_github_intent=; .*Max-Age=0/);
@@ -212,7 +212,7 @@ describe('connection routes', () => {
     assert.deepEqual(w.f.named('connect_repository')[0]!.args, { p_workspace: WS, p_user: 'user-alice', p_installation: 'inst-uuid', p_provider_repo_id: 4242, p_full_name: 'parcelroom/orders-api', p_visibility: 'private', p_default_branch: 'main', p_entitlement_minutes: 60 });
   });
   it('connects nothing when the callback cannot be verified, and sends the person back with a reason code only', async () => {
-    const mk = async (o: Parameters<typeof connectWorld>[0], mutate: (c: string) => string = (c) => c, q = 'installation_id=9001&code=abc') => {
+    const mk = async (o: Parameters<typeof connectWorld>[0], mutate: (c: string) => string = (c) => c, q = 'installation_id=9001&code=abc&state=nonce-for-tests-0123456789') => {
       const w = connectWorld(o);
       const cookie = cookieOf(await startRoute(startReq({ workspaceId: WS, repository: 'parcelroom/orders-api' }), connectWorld().deps));
       const res = await callbackRoute(callbackReq(mutate(cookie), q), w.deps);
@@ -225,7 +225,7 @@ describe('connection routes', () => {
       ['tampered cookie', await mk({}, (c) => `${c.slice(0, -3)}AAA`), 'bad-intent'],
       ['an installation the person cannot access', await mk({ userInstallations: [1] }), 'not-authorised'],
       ['a repository outside the installation', await mk({ userRepos: [{ id: 1, full_name: 'parcelroom/other', private: false }] }), 'repository-not-selected'],
-      ['no authorization code', await mk({}, (c) => c, 'installation_id=9001'), 'authorization-required'],
+      ['no authorization code', await mk({}, (c) => c, 'installation_id=9001&state=nonce-for-tests-0123456789'), 'authorization-required'],
     ];
     for (const [name, { res, w }] of cases) {
       assert.equal(res.status, 303, name);
@@ -239,9 +239,9 @@ describe('connection routes', () => {
     const w = connectWorld({ user: 'user-sam' });
     const cookie = cookieOf(await startRoute(startReq({ workspaceId: WS, purpose: 'confirm' }), w.deps));
     const start = await (await startRoute(startReq({ workspaceId: WS, purpose: 'confirm' }), w.deps)).json();
-    assert.match(start.url, /^https:\/\/github\.com\/login\/oauth\/authorize\?client_id=Iv1\.x&redirect_uri=.*callback&state=nonce-for-tests-0123456789$/);
+    assert.match(start.url, /^https:\/\/github\.com\/login\/oauth\/authorize\?client_id=Iv1\.x&redirect_uri=.*callback&state=nonce-for-tests-0123456789&code_challenge_method=S256&code_challenge=[\w-]{43}$/);
     assert.equal(w.f.named('user_can_connect').length, 0, 'confirming one\'s own access needs no connection rights');
-    const res = await callbackRoute(callbackReq(cookie, 'code=abc'), w.deps);
+    const res = await callbackRoute(callbackReq(cookie, 'code=abc&state=nonce-for-tests-0123456789'), w.deps);
     assert.equal(res.headers.get('location'), `${ORIGIN}/app/${WS}?tab=repositories&confirmed=1`);
     assert.deepEqual(w.f.named('record_entitlements')[0]!.args, { p_workspace: WS, p_user: 'user-sam', p_repositories: ['repo-uuid'], p_minutes: 60 });
     assert.equal(w.f.named('connect_installation').length, 0);

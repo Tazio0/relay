@@ -8,6 +8,7 @@ import { parseRepositoryInput } from '../../../domain/repository.ts';
 import { effectiveSources } from '../../../live/derive.ts';
 import { CONNECT_ERRORS } from '../../../live/connectMessages.ts';
 import { Notice, TableWrap } from '../../ui/primitives.tsx';
+import { BranchBadge, BranchInspector } from '../BranchInspector.tsx';
 import { RepoPicker, providerRequest } from '../RepoPicker.tsx';
 import { Field, when, type Ctx } from '../common.tsx';
 
@@ -24,6 +25,7 @@ export function Repositories({ c }: { c: Ctx }) {
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [repo, setRepo] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
+  const [inspect,setInspect] = useState<string|null>(c.query.get('inspect'));
   const [open, setOpen] = useState<string | null>(null);
   const [confirmPurge, setConfirmPurge] = useState<string | null>(null);
   const rows = effectiveSources(snap, c.now);
@@ -161,14 +163,15 @@ export function Repositories({ c }: { c: Ctx }) {
               <tbody>
                 {rows.map(({ repo: r, summary, sources }) => (
                   <tr key={r.id} id={'repo-'+r.id} tabIndex={-1}>
-                    <th scope="row"><a className="mono" rel="noreferrer" href={`https://${r.provider === 'gitlab' ? 'gitlab' : 'github'}.com/${r.full_name}`}>{r.full_name}</a><br/><small className="muted">{r.provider === 'gitlab' ? 'GitLab' : 'GitHub'}</small></th>
+                    <th scope="row"><a className="mono" rel="noreferrer" href={`https://${r.provider === 'gitlab' ? 'gitlab' : 'github'}.com/${r.full_name}`}>{r.full_name}</a><br/>{r.status==='active' && <BranchBadge monitor={snap.monitors?.find(m=>m.repository_id===r.id)} now={c.now}/>} <small className="muted">{r.provider === 'gitlab' ? 'GitLab' : 'GitHub'}</small></th>
                     <td>{r.visibility}</td>
                     <td><span data-testid={`source-summary-${r.full_name}`}>{STATE_WORDS[summary].shape} {STATE_WORDS[summary].label}</span></td>
                     <td>{when(r.last_sync_at)}</td>
                     <td>
                       <div className="row" style={{ flexWrap: 'wrap', gap: '0.4rem' }}>
+                        {r.status==='active' && <button type="button" className="btn btn-small" aria-expanded={inspect===r.id} onClick={()=>setInspect(inspect===r.id?null:r.id)}>{inspect===r.id?'Close inspector':'Inspect'}</button>}
                         <button type="button" className="btn btn-small btn-quiet" aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? null : r.id)}>{open === r.id ? 'Hide sources' : `Sources (${sources.length})`}</button>
-                        {lead && r.status !== 'disconnected' ? <button type="button" className="btn btn-small" disabled={c.busy || !!syncing} onClick={() => void syncNow(r.id)}>{syncing === r.id ? 'Syncing…' : tr('Sync now')}</button> : null}
+                        {lead && r.status === 'active' ? <button type="button" className="btn btn-small" disabled={c.busy || !!syncing} onClick={() => void syncNow(r.id)}>{syncing === r.id ? 'Syncing…' : tr('Sync now')}</button> : null}
                         {canConnect && r.status !== 'disconnected' ? <button type="button" className="btn btn-small btn-quiet" onClick={() => setConfirmPurge(r.id)}>{tr("Disconnect")}</button> : null}
                       </div>
                     </td>
@@ -178,6 +181,8 @@ export function Repositories({ c }: { c: Ctx }) {
             </table>
           </TableWrap>
         )}
+        {snap.repositories.filter(r=>r.id===inspect && r.status==='active').map(r=>
+          <BranchInspector key={r.id+JSON.stringify(snap.monitors?.filter(m=>m.repository_id===r.id).map(m=>[m.branch,m.policy]))} c={c} repo={r}/>)}
         {confirmPurge ? (
           <div className="notice warn" role="alertdialog" aria-labelledby="purge-h">
             <b id="purge-h">{tr("Disconnect")} {snap.repositories.find((r) => r.id === confirmPurge)?.full_name}?</b>

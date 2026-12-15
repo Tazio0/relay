@@ -15,6 +15,10 @@ A solo AWS Amplify Your Ideas project by Tazio Petersen in the workplace-efficie
 5. In **Impact**, review a detected change or record one yourself. Trace its paths in **Dependency graph**. Review proposed work in **Recovery**, then track tasks and comments in **Workboard**.
 6. In **Releases**, select the repository, branch, revision and required checks. Inspect missing evidence and stale results before sign-off. A different branch or revision invalidates the previous human decision.
 
+## Monitor a branch
+
+Open **Repositories → Inspect**. Pick a branch, inspect commits, contributors, issues, requests and pipelines, then save the requirements for that repository. **Overview** lists branch verdicts. In **Releases**, copy the monitored revision into the candidate form. A monitored branch must still pass for the exact candidate before a release can be ready. See [branch monitoring and limitations](docs/branch-monitoring.md).
+
 ## Appearance and language
 
 Change themes and accent colours in **Settings → Appearance**. You can also choose your language on the home and sign-in pages. Midnight is navy, Graphite is charcoal and OLED uses a black canvas. Light and System are also available. Choose one of six accents, compact spacing and reduced motion. These preferences stay in this browser and apply across workspaces.
@@ -33,8 +37,12 @@ Use Node.js 24, npm, the AWS CLI with Amplify Gen 3 support and a running contai
 
 ```sh
 npm ci
-npm run local
+PORT=3150 npm run local
 ```
+
+The launcher uses the official local Amplify stack and clears cloud credential settings for its child process. No AWS sign-in is required. Keep Docker running. The CLI applies pending migrations, stores project state outside Git and prints the local frontend and mail inbox addresses. For the command above open [Relay on localhost](http://localhost:3150). Create an email account to get started.
+
+To test an isolated local stack, use `npm run test:local -- http://localhost:3150` from another terminal. This creates a verification account and workspace in the local database. Stop the dev server and backend with `aws amplifygen3 local stop` before a production build. Data persists between starts.
 
 On Windows use `aws amplifygen3 local run` directly. Open the frontend address printed by the CLI. If migrations are pending, apply them to the local backend with `aws amplifygen3 local migration apply`. The local Amplify service supplies authentication, PostgreSQL and the Data API. Keep generated local configuration out of Git. The Linux launcher isolates npm from the AWS CLI's bundled shared libraries.
 
@@ -42,7 +50,7 @@ Running `npm run dev` separately starts only the web server. For sign-in, it nee
 
 ## Connect GitLab.com
 
-The [provider setup guide](docs/preview.md#sign-in-and-repository-access) covers both providers. GitLab uses a separate read-only grant. The picker lists active projects you belong to, including projects in subgroups. Relay reads the default branch and compares revisions on refresh. It reports limited summaries of open issues, merge requests and recent pipelines. Use **Sync now** with a current grant. Automatic catch-up on entry can also use the current grant. GitLab has no background worker or webhook ingestion. Use manual release gates for GitLab. A pipeline summary cannot approve a release.
+The [provider setup guide](docs/preview.md#sign-in-and-repository-access) covers both providers. GitLab uses a separate read-only grant. The picker lists active projects you belong to, including projects in subgroups. Relay reads the default branch and compares revisions on refresh. It reports limited summaries of open issues, merge requests and recent pipelines. Use **Sync now** with a current grant. Automatic catch-up on entry can also use the current grant. GitLab has no background worker or webhook ingestion. Use the branch inspector for SHA-specific pipelines and review evidence. Regular release gates for GitLab use manual sign-off. The default-branch summary cannot approve a release.
 
 ## Connect GitHub
 
@@ -63,6 +71,6 @@ Verification runs lint, type checks, automated tests, a production build and bro
 
 ## Release status
 
-The official local Amplify backend has been exercised with two accounts. Hosted Amplify permissions, live GitHub and GitLab sign-in, real repository access, signed GitHub delivery and rollback remain open. A passing CI run alone does not establish release readiness. Run `npm run release:check -- https://your-host` against the target origin, then complete the [authenticated preview checks](docs/preview.md).
+The official local Amplify backend has been exercised with two accounts. Read-only probes reached a private GitHub repository with an existing CLI session and a public GitLab project anonymously. Hosted Amplify permissions, GitHub and GitLab OAuth sign-in and grant exchanges, private access through the registered apps, signed GitHub delivery and rollback remain open. A passing CI run alone does not establish release readiness. Run `npm run release:check -- https://your-host` against the target origin, then complete the [authenticated preview checks](docs/preview.md).
 
 The [submission checklist](submission/checklist.md) tracks the separate competition requirements. Run `npm run submission:check` to identify missing links and outstanding reviews.

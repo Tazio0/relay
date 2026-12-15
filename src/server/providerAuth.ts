@@ -59,7 +59,7 @@ export async function finishGrant(req: Request, ctx: Context, transport: typeof 
   const flow = open(req, ctx, 'state');
   const params = new URL(req.url).searchParams;
   const code = params.get('code');
-  const valid = flow?.state && flow.verifier && secretsEqual(params.get('state') ?? '', flow.state);
+  const valid = flow?.state && flow.verifier && params.getAll('state').length === 1 && params.getAll('code').length === 1 && secretsEqual(params.get('state') ?? '', flow.state);
   const dest = (valid && flow.ws ? '/app/' + flow.ws + '?tab=repositories&' : '/app?') + 'pick=' + ctx.provider;
   const headers = new Headers({ 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' });
   headers.append('Set-Cookie', removeGrant(ctx.origin, ctx.provider, 'state'));

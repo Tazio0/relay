@@ -68,9 +68,12 @@ export function BackendProvider({ children }: { children: ReactNode }) {
     void refreshSession();
     const onFocus = () => void refreshSession();
     const onShow = (event: PageTransitionEvent) => { if (event.persisted) { setSession({ status: 'loading' }); void refreshSession(); } };
+    const heartbeat = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void refreshSession();
+    }, 60_000);
     window.addEventListener('focus', onFocus);
     window.addEventListener('pageshow', onShow);
-    return () => { window.removeEventListener('focus', onFocus); window.removeEventListener('pageshow', onShow); };
+    return () => { window.clearInterval(heartbeat); window.removeEventListener('focus', onFocus); window.removeEventListener('pageshow', onShow); };
   }, [refreshSession]);
 
   if (!config.configured) return <NotConfigured />;

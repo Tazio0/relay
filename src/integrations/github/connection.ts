@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { b64url } from './appAuth.ts';
 import type { FetchLike } from './client.ts';
 import { GitHubClient, ProviderError } from './client.ts';
@@ -49,15 +49,27 @@ export function readIntent(secret: string, token: string | null | undefined, now
 
 const SLUG = /^[A-Za-z0-9-]{1,40}$/;
 
-/** The page where the person installs the app on chosen repositories. `state` carries our nonce (checked if GitHub returns it). */
+/** The page where the person installs the app on chosen repositories. `state` carries our nonce (required on return). */
 export function installUrl(appSlug: string, nonce: string): string {
   if (!SLUG.test(appSlug)) throw new Error('GITHUB_APP_SLUG is not a valid app name');
   return `${INSTALL_BASE}/${appSlug}/installations/new?state=${encodeURIComponent(nonce)}`;
 }
 
+// Derive a verifier bound to this single signed intent. Never put it in the URL.
+function verifier(secret: string, nonce: string) {
+  return createHmac('sha256', secret).update('relay-confirm-v1.' + nonce).digest('base64url');
+}
+function matchesState(query: CallbackQuery, nonce: string) {
+  const state = query.get('state');
+  return state !== null && Buffer.byteLength(state) === Buffer.byteLength(nonce)
+    && timingSafeEqual(Buffer.from(state), Buffer.from(nonce));
+}
+
 /** OAuth authorization page used to confirm a member's own access to the repositories. */
-export function authorizeUrl(clientId: string, redirectUri: string, nonce: string): string {
-  const q = new URLSearchParams({ client_id: clientId, redirect_uri: redirectUri, state: nonce });
+export function authorizeUrl(clientId: string, redirectUri: string, nonce: string, secret: string): string {
+  const challenge = createHash('sha256').update(verifier(secret, nonce)).digest('base64url');
+  const q = new URLSearchParams({ client_id: clientId, redirect_uri: redirectUri, state: nonce,
+    code_challenge_method: 'S256', code_challenge: challenge });
   return `https://github.com/login/oauth/authorize?${q.toString()}`;
 }
 
@@ -90,11 +102,11 @@ type J = Record<string, unknown>;
 const obj = (v: unknown): J => (typeof v === 'object' && v !== null ? (v as J) : {});
 
 /** Exchanges the one-time OAuth code for a user token. The token is used for the checks below and then dropped. */
-export async function exchangeCode(deps: Pick<ConnectionDeps, 'fetch' | 'clientId' | 'clientSecret' | 'redirectUri'>, code: string): Promise<string | null> {
+export async function exchangeCode(deps: Pick<ConnectionDeps, 'fetch' | 'clientId' | 'clientSecret' | 'redirectUri'>, code: string, codeVerifier?: string): Promise<string | null> {
   const res = await deps.fetch(OAUTH_TOKEN_URL, {
     method: 'POST',
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ client_id: deps.clientId, client_secret: deps.clientSecret, code, redirect_uri: deps.redirectUri }),
+    body: JSON.stringify({ client_id: deps.clientId, client_secret: deps.clientSecret, code, redirect_uri: deps.redirectUri, code_verifier: codeVerifier }),
   });
   if (res.status !== 200) return null;
   // GitHub answers with JSON when asked to; the OAuth default is a form-encoded body, so accept both.
@@ -133,8 +145,7 @@ export async function completeConnection(
   const { intent } = read;
   if (intent.kind !== 'connect') return fail('bad-intent', 'This connection could not be verified. Start again from the Repositories page.');
   if (intent.userId !== req.sessionUserId) return fail('user-mismatch', 'You are signed in as a different person than the one who started this connection.');
-  const echoed = req.query.get('state');
-  if (echoed !== null && (echoed.length !== intent.nonce.length || !timingSafeEqual(Buffer.from(echoed), Buffer.from(intent.nonce)))) return fail('state-mismatch', 'This connection could not be verified. Start again from the Repositories page.');
+  if (!matchesState(req.query, intent.nonce)) return fail('state-mismatch', 'This connection could not be verified. Start again from the Repositories page.');
   const idText = req.query.get('installation_id') ?? '';
   if (!/^\d{1,15}$/.test(idText)) return fail('bad-installation-id', 'GitHub did not say which installation to connect.');
   const installationId = Number(idText);
@@ -184,12 +195,11 @@ export async function confirmMemberAccess(
   const read = readIntent(deps.stateSecret, req.intentToken, deps.now());
   if (!read.ok || read.intent.kind !== 'confirm') return fail('bad-intent', 'This check could not be verified. Start again.') as { ok: false; code: FailureCode; message: string };
   if (read.intent.userId !== req.sessionUserId) return fail('user-mismatch', 'You are signed in as a different person than the one who started this check.') as { ok: false; code: FailureCode; message: string };
-  const echoed = req.query.get('state');
-  if (echoed !== null && (echoed.length !== read.intent.nonce.length || !timingSafeEqual(Buffer.from(echoed), Buffer.from(read.intent.nonce)))) return fail('state-mismatch', 'This check could not be verified. Start again.') as { ok: false; code: FailureCode; message: string };
+  if (!matchesState(req.query, read.intent.nonce)) return fail('state-mismatch', 'This check could not be verified. Start again.') as { ok: false; code: FailureCode; message: string };
   const code = req.query.get('code');
   if (!code || code.length > 200) return fail('authorization-required', 'GitHub did not return an authorisation.') as { ok: false; code: FailureCode; message: string };
   try {
-    const token = await exchangeCode(deps, code);
+    const token = await exchangeCode(deps, code, verifier(deps.stateSecret, read.intent.nonce));
     if (!token) return fail('not-authorised', 'GitHub did not accept the authorisation.') as { ok: false; code: FailureCode; message: string };
     const client = new GitHubClient({ fetch: deps.fetch, token: async () => token, maxRetries: 2, ...(deps.sleep ? { sleep: deps.sleep } : {}) });
     const mine = await client.paginate<J>('/user/installations', {}, (b) => (Array.isArray(obj(b).installations) ? (obj(b).installations as J[]) : []), 5);

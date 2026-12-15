@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
+import { readLimited } from './http.ts';
 import { createAppJwt } from '../integrations/github/appAuth.ts';
 import { API_VERSION } from '../integrations/github/constants.ts';
 import type { Choice, Listing, Provider } from '../live/providers.ts';
@@ -7,7 +10,6 @@ import { normalizePath } from '../domain/glob.ts';
 import { call, type ServiceDb } from './serviceDb.ts';
 
 type Row = Record<string, unknown>;
-type Read = (path: string) => Promise<unknown>;
 type Target = { workspace: string; user: string; db: ServiceDb; id: number };
 const asRow = (x: unknown): Row => x && typeof x === 'object' ? x as Row : {};
 const list = (x: unknown): Row[] => {
@@ -15,14 +17,64 @@ const list = (x: unknown): Row[] => {
   return x.map(asRow);
 };
 export const positive = (x: unknown): x is number => typeof x === 'number' && Number.isSafeInteger(x) && x > 0;
-export function providerReader(provider: Provider, token: string, transport: typeof fetch = fetch): Read {
+export type Read = (path: string, graph?: {query:string; variables:Record<string,unknown>}) => Promise<unknown>;
+type Entry = { etag:string; text:string; until:number };
+const cache = new Map<string,Entry>();
+const cooling = new Map<string,number>();
+export class RateLimit extends Error {
+  seconds: number;
+  constructor(seconds: number) { super('rate-limit'); this.seconds = seconds; }
+}
+export function providerReader(provider: Provider, token: string, transport: typeof fetch = fetch, scope = ''): Read {
   const base = provider === 'github' ? 'https://api.github.com' : 'https://gitlab.com/api/v4';
-  return async path => {
+  const grant = createHash('sha256').update(provider + ':' + token).digest('hex');
+  return async (path, graph) => {
+    if (!path.startsWith('/') || /[\\#\r\n]/.test(path) || path.startsWith('//') ||
+        !new URL(base + path).href.startsWith(base + '/') || (graph && (provider !== 'github' || path !== '/graphql')))
+      throw new Error('provider-path');
     const headers = new Headers({ Accept: 'application/json', Authorization: 'Bearer ' + token });
     if (provider === 'github') headers.set('X-GitHub-Api-Version', API_VERSION);
-    const reply = await transport(base + path, { cache: 'no-store', redirect: 'error', headers, signal: AbortSignal.timeout(12000) });
-    if (!reply.ok) throw new Error(reply.status === 401 ? 'authorize' : reply.status === 429 ? 'rate-limit' : 'provider-error');
-    return await reply.json();
+    if (graph) headers.set('Content-Type','application/json');
+    // Never serve a cached body without the provider revalidating this exact grant and request.
+    const key = JSON.stringify([grant,scope,path]);
+    const entry = graph ? undefined : cache.get(key);
+    if (entry && entry.until > Date.now()) headers.set('If-None-Match',entry.etag);
+    for (let attempt=0; attempt<3; attempt++) {
+      const wait = (cooling.get(grant) ?? 0) - Date.now();
+      if (wait > 0) throw new RateLimit(Math.ceil(wait/1000));
+      if (attempt) await delay(200 * 2 ** (attempt-1) + Math.random()*100);
+      let reply: Response;
+      try {
+        reply = await transport(base + path, {cache:'no-store', redirect:'error', headers,
+          ...(graph ? {method:'POST',body:JSON.stringify(graph)} : {}), signal:AbortSignal.timeout(8000)});
+      } catch { if (attempt < 2) continue; throw new Error('network'); }
+      if (reply.status === 304 && entry && headers.has('If-None-Match')) return JSON.parse(entry.text);
+      if (!reply.ok) {
+        await reply.body?.cancel();
+        const after = reply.headers.get('retry-after');
+        if (reply.status === 429 || (reply.status === 403 && (after || reply.headers.get('x-ratelimit-remaining') === '0'))) {
+          const reset = Number(reply.headers.get('x-ratelimit-reset')) - Date.now()/1000;
+          const seconds = Math.ceil(Math.min(86400,Math.max(1,Number(after) || (after ? (Date.parse(after)-Date.now())/1000 : 0) || (reset > 0 ? reset : 60))));
+          if (cooling.size >= 512) cooling.delete(cooling.keys().next().value!);
+          cooling.set(grant,Date.now()+seconds*1000);
+          throw new RateLimit(seconds);
+        }
+        if ([502,503,504,500].includes(reply.status) && !after && attempt < 2) continue;
+        throw new Error(reply.status === 401 ? 'authorize' : reply.status === 403 ? 'forbidden' : reply.status === 404 ? 'missing' : 'provider-error');
+      }
+      const bytes = await readLimited(reply, 4*1024*1024);
+      if (!bytes) throw new Error('provider-format');
+      const text = new TextDecoder().decode(bytes);
+      const result: unknown = JSON.parse(text);
+      const etag = reply.headers.get('etag');
+      if (!graph && etag && bytes.length < 256*1024 && !reply.headers.get('cache-control')?.includes('no-store')) {
+        for (const [id,old] of cache) if (old.until <= Date.now()) cache.delete(id);
+        if (cache.size >= 64) cache.delete(cache.keys().next().value!);
+        cache.set(key,{etag,text,until:Date.now()+90_000});
+      }
+      return result;
+    }
+    throw new Error('network');
   };
 }
 

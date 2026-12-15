@@ -1,3 +1,4 @@
+import type { Monitor } from '../domain/branch.ts';
 import type { InboxState } from './notifications.ts';
 // Rows as the Data API returns them (snake_case, only the columns the screens use).
 
@@ -28,6 +29,7 @@ export type CommentRow = { id: number; task_id: string; author: string; body: st
 
 /** Everything the workspace screens show, as of `fetchedAt`. */
 export type Snapshot = {
+  monitors?: Monitor[];
   inbox?: InboxState | null;
   workspace: { id: string; name: string };
   meId: string;
@@ -58,4 +60,4 @@ export type Snapshot = {
 };
 
 /** The part of a snapshot that changes while people work. */
-export type LivePart = Pick<Snapshot, 'inbox' | 'members' | 'repositories' | 'sources' | 'changes' | 'changeReviews' | 'activity' | 'records' | 'findings' | 'signoffs' | 'plans' | 'tasks' | 'restricted' | 'truncated' | 'fetchedAt'>;
+export type LivePart = Pick<Snapshot, 'monitors' | 'inbox' | 'members' | 'repositories' | 'sources' | 'changes' | 'changeReviews' | 'activity' | 'records' | 'findings' | 'signoffs' | 'plans' | 'tasks' | 'restricted' | 'truncated' | 'fetchedAt'>;

@@ -6,7 +6,7 @@ The private development branch is `relay/takeover`. A green GitHub Actions check
 
 1. Use the authorized Relay account and confirm the Amplify Basic plan and remaining backend allowance. Check the AWS account and region locally. Keep CLI sign-in links, session codes and identity output private. Stop on an unexpected account or paid plan.
 2. Use the existing Relay project mapping. Keep test, preview and production data separate. Never point `RELAY_TEST_DATABASE_URL` at any hosted workspace. Keep `RELAY_E2E_FAKE_BACKEND` unset.
-3. Inspect the migration history before applying the pending migrations. Check for releases with multiple approved plans in an existing database. The new unique index rejects conflicting rows. Preserve the history and resolve any conflict deliberately. A clean database passed all 16 migrations on PostgreSQL 16.
+3. Inspect the migration history before applying the pending migrations. Check for releases with multiple approved plans in an existing database. The new unique index rejects conflicting rows. Preserve the history and resolve any conflict deliberately. The Phase 1 schema includes 17 migrations. The local CLI applies pending migrations on startup.
 4. With the Gen 3 CLI authenticated in the intended project, run `aws amplifygen3 deploy` from the repository root for a preview. Verify the target before continuing. Do not pass the production flag. See the [AWS Amplify deployment guide](https://docs.aws.amazon.com/amplify/latest/userguide/deploy-with-ai-agents.html).
 
 ## Configuration and verification
@@ -19,7 +19,7 @@ Set the [GitHub App](github-app.manifest.json) URLs to the preview origin, inclu
 
 ## Sign-in and repository access
 
-Use separate registrations per environment. In this table, `BACKEND` is the Amplify backend origin and `SITE` is the Next.js origin. Register the full URLs with the correct scheme and port. Configure a trusted origin for a separately hosted site. Never use a wildcard.
+Use separate registrations per environment. For account-free local work, run `PORT=3150 npm run local` first. Use `http://localhost:3150` for SITE and the exact local backend printed by `aws amplifygen3 local status` for BACKEND. Generate a separate high-entropy state secret for each environment. Configure the local server values in the ignored `.env.local` and backend secrets only in the ignored file described below. Do not put GitHub CLI tokens, GitLab personal tokens, AWS account credentials or real production secrets in these files. In this table, `BACKEND` is the Amplify backend origin and `SITE` is the Next.js origin. Register the full URLs with the correct scheme and port. Configure a trusted origin for a separately hosted site. Never use a wildcard.
 
 | Registration | Redirects | Purpose |
 | --- | --- | --- |

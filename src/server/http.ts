@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 
 /** Reads a request body, giving up (null) as soon as it passes the limit. */
-export async function readLimited(req: Request, max: number): Promise<Uint8Array | null> {
+export async function readLimited(req: Request | Response, max: number): Promise<Uint8Array | null> {
   const declared = Number(req.headers.get('content-length') ?? '0');
   if (Number.isFinite(declared) && declared > max) return null;
   if (!req.body) return new Uint8Array();
@@ -27,7 +27,9 @@ export const jsonResponse = (status: number, body: unknown, headers: Record<stri
 export function readCookie(req: Request, name: string): string | null {
   for (const part of (req.headers.get('cookie') ?? '').split(';')) {
     const i = part.indexOf('=');
-    if (i > 0 && part.slice(0, i).trim() === name) return decodeURIComponent(part.slice(i + 1).trim());
+    if (i > 0 && part.slice(0, i).trim() === name) {
+      try { return decodeURIComponent(part.slice(i + 1).trim()); } catch { return null; }
+    }
   }
   return null;
 }
