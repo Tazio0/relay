@@ -4,7 +4,7 @@ import jsxA11y from 'eslint-plugin-jsx-a11y';
 import reactHooks from 'eslint-plugin-react-hooks';
 
 export default tseslint.config(
-  { ignores: ['.next/**', '.next-live/**', '.amplify/**', 'dist/**', 'coverage/**', 'node_modules/**', 'test-results/**', 'playwright-report/**', 'next-env.d.ts', 'docs/evidence/**', '.local/**'] },
+  { ignores: ['.next/**', '.next-dev/**', '.next-live/**', '.amplify/**', 'dist/**', 'coverage/**', 'node_modules/**', 'test-results/**', 'playwright-report/**', 'next-env.d.ts', 'docs/evidence/**', '.local/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

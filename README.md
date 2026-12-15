@@ -57,7 +57,7 @@ npm run test:local -- http://localhost:3150
 npm run test:collaboration -- http://localhost:3150
 ```
 
-The first check exercises account and session recovery. The second registers three separate users, opens a private workspace, and checks invitations, task updates, comments, role changes and removal without a manual refresh. It uses the Gen 3 local backend and a small test manifest. It sends no invitations. Stop the dev server and backend with `aws amplifygen3 local stop` before a production build.
+The first check exercises account and session recovery. The second registers three separate users, opens a private workspace, and checks invitations, task updates, comments, role changes and removal without a manual refresh. It uses the Gen 3 local backend and a small test manifest. It sends no invitations. Development uses `.next-dev`, production uses `.next`, and signed-in tests use `.next-live` so builds do not replace the running frontend. Stop the local stack with `aws amplifygen3 local stop` when finished.
 
 On Windows use `aws amplifygen3 local run` directly. Open the frontend address printed by the CLI. If migrations are pending, apply them to the local backend with `aws amplifygen3 local migration apply`. The local Amplify service supplies authentication, PostgreSQL and the Data API. Keep generated local configuration out of Git. The Linux launcher isolates npm from the AWS CLI's bundled shared libraries.
 

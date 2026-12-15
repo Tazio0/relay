@@ -41,7 +41,7 @@ if (fakeBackend && process.env.RELAY_DIST_DIR !== '.next-live') {
 }
 
 const config: NextConfig = {
-  distDir: process.env.RELAY_DIST_DIR || '.next',
+  distDir: process.env.RELAY_DIST_DIR || (process.env.NODE_ENV === 'development' ? '.next-dev' : '.next'),
   reactStrictMode: true,
   poweredByHeader: false,
   env: {

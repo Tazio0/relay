@@ -31,9 +31,10 @@
     "esModuleInterop": true
   },
   "include": [
+    ".next-live/types/**/*.ts",
     ".next/types/**/*.ts",
-    "e2e/**/*.ts",
     "e2e-live/**/*.ts",
+    "e2e/**/*.ts",
     "next-env.d.ts",
     "next.config.ts",
     "playwright.config.ts",
@@ -42,7 +43,7 @@
     "src/**/*.ts",
     "src/**/*.tsx",
     "tests/**/*.ts",
-    ".next-live/types/**/*.ts"
+    ".next-dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"
