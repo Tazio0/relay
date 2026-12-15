@@ -67,4 +67,12 @@ test('the initial tutorial returns an invited user to the join form with token i
   await page.getByRole('button', { name: 'Skip tutorial' }).click();
   await expect(page.getByRole('button', { name: 'Join workspace' })).toBeVisible();
   await expect(page).toHaveURL(/\/join$/);
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('relay.pendingJoin'))).toBeNull();
+  await page.getByLabel('What should your team call you?').fill('Previous invitation');
+  await page.goto('/join#t=ijklmnop1234567890');
+  await expect(page).toHaveURL(/\/join$/);
+  await expect(page.getByLabel('What should your team call you?')).toHaveValue('');
+  await page.goto('/join#t=bad');
+  await expect(page.getByRole('button', {name: 'Join workspace'})).toHaveCount(0);
+  await expect(page.getByRole('link', {name: 'workspaces page'})).toBeVisible();
 });

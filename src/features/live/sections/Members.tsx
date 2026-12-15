@@ -20,14 +20,21 @@ export function MembersSection({ c }: { c: Ctx }) {
   const [role, setRole] = useState<Exclude<Role, 'owner'>>('contributor');
   const [hours, setHours] = useState(72);
   const [uses, setUses] = useState(5);
-  const [fresh, setFresh] = useState<{ url: string; expiresAt: string; role: string } | null>(null);
+  const [fresh, setFresh] = useState<{ id: string; url: string; expiresAt: string; role: string } | null>(null);
   const [copied, setCopied] = useState('');
   const [editing, setEditing] = useState<string | null>(null);
+
+  const issued = snap.joinLinks.find(l => l.id === fresh?.id);
+  const canCopy = issued && !issued.revoked_at && issued.use_count < issued.max_uses &&
+    Date.parse(issued.expires_at) > c.now.getTime();
+  useEffect(() => {
+    if (fresh && issued && !canCopy) { setFresh(null); setCopied(''); }
+  }, [fresh, issued, canCopy]);
 
   async function make() {
     setCopied('');
     const r = await c.act('Join link created. Copy it now: it is shown only once.', c.api.createJoinLink(snap.workspace.id, role, hours, uses));
-    if (r.ok) setFresh({ url: `${window.location.origin}/join#t=${r.data.token}`, expiresAt: r.data.expiresAt, role });
+    if (r.ok) setFresh({ id: r.data.id, url: `${window.location.origin}/join#t=${r.data.token}`, expiresAt: r.data.expiresAt, role });
   }
 
   return (
@@ -69,7 +76,7 @@ export function MembersSection({ c }: { c: Ctx }) {
             <Field label={tr("People it can admit")} hint={tr("1 to 100")}><input type="number" min={1} max={100} value={uses} onChange={(e) => setUses(Math.max(1, Math.min(100, Number(e.target.value) || 1)))} style={{ width: '6rem' }} /></Field>
             <button type="button" className="btn btn-accent" disabled={c.busy} onClick={() => void make()}>{tr("Create link")}</button>
           </div>
-          {fresh ? (
+          {fresh && canCopy ? (
             <Notice tone="ok" role="status">
               <p style={{ margin: '0 0 0.4rem' }}>Link for the {fresh.role} role, valid until {when(fresh.expiresAt)}. This is the only time it is shown.</p>
               <label htmlFor="fresh-link" className="sr-only">{tr("Join link")}</label>
@@ -165,15 +172,15 @@ function Editor({ c, member, onDone }: { c: Ctx; member: MemberRow | undefined; 
       ) : null}
       <div className="btn-row">
         <button type="button" className="btn btn-primary" disabled={c.busy || !granted || member.version !== original.version} onClick={() => void save()}>{tr("Save access")}</button>
-        {!self ? <button type="button" className="btn btn-quiet" onClick={() => setConfirmRemove(true)}>{tr("Remove from workspace")}</button> : null}
+        {!self ? <button type="button" className="btn btn-quiet" disabled={c.busy || member.version !== original.version} onClick={() => setConfirmRemove(true)}>{tr("Remove from workspace")}</button> : null}
         <button type="button" className="btn btn-quiet" onClick={onDone}>{tr("Cancel")}</button>
       </div>
       {confirmRemove ? (
         <div className="notice warn" role="alertdialog" aria-labelledby="rm-h">
           <b id="rm-h">{tr("Remove")} {member.display_name}?</b>
-          <p style={{ margin: '0.4rem 0' }}>They lose access straight away. What they recorded stays, attributed to them. They can rejoin with a new link.</p>
+          <p style={{ margin: '0.4rem 0' }}>They lose access and their open tasks become unassigned. Their history stays. They can rejoin only with a link created after removal.</p>
           <div className="btn-row">
-            <button type="button" className="btn btn-small btn-primary" disabled={c.busy} onClick={async () => { const r = await c.act('Member removed.', c.api.removeMember(snap.workspace.id, member.user_id)); if (r.ok) onDone(); }}>{tr("Remove")}</button>
+            <button type="button" className="btn btn-small btn-primary" disabled={c.busy || member.version !== original.version} onClick={async () => { const r = await c.act('Member removed.', c.api.removeMember(snap.workspace.id, original)); if (r.ok) onDone(); }}>{tr("Remove")}</button>
             <button type="button" className="btn btn-small btn-quiet" onClick={() => setConfirmRemove(false)}>{tr("Keep them")}</button>
           </div>
         </div>
@@ -185,15 +192,14 @@ function Editor({ c, member, onDone }: { c: Ctx; member: MemberRow | undefined; 
 function MyName({ c }: { c: Ctx }) {
   const tr = useText();
   const { snap } = c;
-  const [name, setName] = useState(snap.me.display_name);
   const key = 'my-name';
-  const shown = c.drafts[key] ?? name;
+  const shown = c.drafts[key] ?? snap.me.display_name;
   return (
     <form className="card row" style={{ alignItems: 'end', flexWrap: 'wrap' }} onSubmit={async (e) => {
       e.preventDefault();
-      await c.act('Name updated.', c.api.renameSelf(snap.workspace.id, snap.meId, shown, snap.me.version), () => { setName(shown); c.clearDraft(key); });
+      await c.act('Name updated.', c.api.renameSelf(snap.workspace.id, snap.meId, shown, snap.me.version), () => c.clearDraft(key));
     }}>
-      <Field label={tr("What people see as your name")}><input type="text" maxLength={60} value={shown} onChange={(e) => c.setDraft(key, e.target.value)} /></Field>
+      <Field label={tr("What people see as your name")}><input type="text" disabled={c.busy} maxLength={60} value={shown} onChange={(e) => c.setDraft(key, e.target.value)} /></Field>
       <button type="submit" className="btn" disabled={c.busy || !shown.trim() || shown === snap.me.display_name}>{tr("Save name")}</button>
     </form>
   );

@@ -3,7 +3,7 @@
 import { Commands } from './Commands.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { useText } from '../preferences/Preferences.tsx';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { RepoPicker } from './RepoPicker.tsx';
 import { safeNext, tokenFromHash } from '../../live/nav.ts';
 import type { Role } from '../../live/types.ts';
@@ -45,11 +45,23 @@ function List({ user }: { user: { id: string; email: string } }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
 
+  const generation = useRef(0);
   const load = useCallback(async () => {
+    const request = ++generation.current;
     const r = await api.listWorkspaces(user.id);
+    if (generation.current !== request) return;
     if (r.ok) { setSpaces(r.data); setError(null); } else setError(r.error.message);
   }, [api, user.id]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    const resume = () => { if (document.visibilityState === 'visible') void load(); };
+    void load();
+    const timer = window.setInterval(resume, 30_000);
+    document.addEventListener('visibilitychange', resume);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', resume);
+    };
+  }, [load]);
 
   async function create(e: FormEvent) {
     e.preventDefault();
@@ -122,26 +134,36 @@ export function WorkspacesScreen() {
       <RequireSession next="/app">{(user) => (
         <div className="shell">
           <Header email={user.email} />
-          <main id="main" tabIndex={-1} className="stack workspace-dashboard"><List user={user} /></main>
+          <main id="main" tabIndex={-1} className="stack workspace-dashboard"><List key={user.id} user={user} /></main>
         </div>
       )}</RequireSession>
     </BackendProvider>
   );
 }
 
-/**
- * Read the join token once, as the page first renders: from the fragment (`/join#t=<token>`, which is never sent to a
- * server or a log) or, after signing in and coming back, from session storage. The fragment is then removed from the address bar.
- */
+// Only retain a fragment while the recipient signs in and completes the tutorial.
+function forgetJoin() {
+  try { sessionStorage.removeItem(PENDING_JOIN); } catch { /* Storage may be disabled. */ }
+}
+
 function stashJoinToken(): string | null {
-  if (typeof window === 'undefined') return null;
-  const fromHash = tokenFromHash(window.location.hash);
+  if (window.location.hash) {
+    const token = tokenFromHash(window.location.hash);
+    window.history.replaceState(null, '', '/join');
+    forgetJoin();
+    if (token) {
+      try {
+        sessionStorage.setItem(PENDING_JOIN, JSON.stringify({ token, until: Date.now() + 30 * 60_000 }));
+      } catch { /* The open page can still use the fragment. */ }
+    }
+    return token;
+  }
   try {
-    if (fromHash) sessionStorage.setItem(PENDING_JOIN, fromHash);
-  } catch { /* storage may be blocked: the fragment alone still works for a signed-in person */ }
-  if (fromHash) window.history.replaceState(null, '', '/join');
-  if (fromHash) return fromHash;
-  try { return sessionStorage.getItem(PENDING_JOIN); } catch { return null; }
+    const pending = JSON.parse(sessionStorage.getItem(PENDING_JOIN) ?? 'null');
+    if (pending?.until > Date.now() && typeof pending.token === 'string') return tokenFromHash('#t=' + pending.token);
+  } catch { /* An invalid or inaccessible entry is treated like a missing link. */ }
+  forgetJoin();
+  return null;
 }
 
 function Join({ user, token }: { user: { id: string; email: string }; token: string | null }) {
@@ -150,6 +172,7 @@ function Join({ user, token }: { user: { id: string; email: string }; token: str
   const [you, setYou] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  useEffect(() => { forgetJoin(); }, [token]);
   async function redeem(e: FormEvent) {
     e.preventDefault();
     if (!token) return;
@@ -157,7 +180,6 @@ function Join({ user, token }: { user: { id: string; email: string }; token: str
     const r = await api.redeemJoinLink(token, you);
     setBusy(false);
     if (!r.ok) return setMsg(r.error.message);
-    try { sessionStorage.removeItem(PENDING_JOIN); } catch { /* ignore */ }
     window.location.assign(`/app/${r.data}`);
   }
   return (
@@ -178,13 +200,18 @@ function Join({ user, token }: { user: { id: string; email: string }; token: str
 
 export function JoinScreen() {
   const [token, setToken] = useState<string | null>(null);
-  useEffect(() => { setToken(stashJoinToken()); }, []);
+  useEffect(() => {
+    const follow = () => setToken(stashJoinToken());
+    follow();
+    window.addEventListener('hashchange', follow);
+    return () => window.removeEventListener('hashchange', follow);
+  }, []);
   return (
     <BackendProvider>
       <RequireSession next={safeNext('/join')}>{(user) => (
         <div className="shell">
           <Header email={user.email} />
-          <main id="main" tabIndex={-1} className="stack"><Join user={user} token={token} /></main>
+          <main id="main" tabIndex={-1} className="stack"><Join key={token} user={user} token={token} /></main>
         </div>
       )}</RequireSession>
     </BackendProvider>

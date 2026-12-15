@@ -253,6 +253,16 @@ describe('live data access (real schema, emulated auth)', { skip }, () => {
       if (waiting) assert.ok(blockedBy(waiting, s.tasks).every((k) => typeof k === 'string'));
     });
 
+    it('returns the newest 500 comments in reading order on busy tasks', async () => {
+      const t = (await snap(bob, BOB)).tasks.find((x) => x.owner_user_id === BOB)!;
+      await service(`insert into public.task_comments(workspace_id,task_id,author,body)
+        select $1,$2,$3,'Update ' || i from generate_series(1,501) as i`, [ids.ws, t.id, BOB]);
+      const recent = await okOf(alice.loadComments([t.id]));
+      assert.equal(recent.length, 500);
+      assert.equal(recent[0]?.body, 'Update 2');
+      assert.equal(recent.at(-1)?.body, 'Update 501');
+    });
+
     it('shows another member\'s change on the next poll, without a full reload', async () => {
       const before = await okOf(alice.loadLive(ids.ws, [ids.release]));
       const t = before.tasks.find((x) => x.status === 'todo')!;

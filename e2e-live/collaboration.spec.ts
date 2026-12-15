@@ -39,14 +39,19 @@ test('two collaborators share task progress without losing an unfinished comment
     await memberTask.getByLabel('Add a comment').fill('A draft from Bob');
     await ownerTask.getByRole('button', { name: 'Start', exact: true }).click();
     await expect(ownerTask).toHaveAttribute('data-status', 'doing');
-    await member.getByRole('button', { name: 'Refresh' }).click();
-    await expect(memberTask).toHaveAttribute('data-status', 'doing');
+    await ownerTask.getByRole('button', { name: 'Comments', exact: true }).click();
+    await ownerTask.getByLabel('Add a comment').fill('Ready to check');
+    await ownerTask.getByRole('button', { name: 'Post comment' }).click();
+    const live = expect.configure({ timeout: 40_000 });
+    await live(memberTask).toHaveAttribute('data-status', 'doing');
+    await live(memberTask.getByText('Ready to check')).toBeVisible();
     await expect(memberTask.getByLabel('Add a comment')).toHaveValue('A draft from Bob');
     await memberTask.getByRole('button', { name: 'Mark done', exact: true }).click();
     await expect(announced(member)).toContainText('Marked done.');
-    await page.getByRole('button', { name: 'Refresh' }).click();
-    await expect(ownerTask).toHaveAttribute('data-status', 'done');
     await expect(memberTask.getByLabel('Add a comment')).toHaveValue('A draft from Bob');
+    await memberTask.getByRole('button', { name: 'Post comment' }).click();
+    await live(ownerTask).toHaveAttribute('data-status', 'done');
+    await live(ownerTask.getByText('A draft from Bob')).toBeVisible();
   } finally {
     await context.close();
   }
@@ -68,17 +73,20 @@ test('a stale edit loses, viewer access is read-only and removal clears the work
     const memberEmail = uniqueEmail('second');
     await signUp(member, memberEmail);
     const bob = await userId(request, memberEmail);
-    await seed(request, "insert into public.plan_tasks(workspace_id,plan_id,key,title,owner_user_id) values ($1,$2,'shared','Verify totals',$3)", [ws, plan, bob]);
     await member.goto(link);
     await member.getByLabel('What should your team call you?').fill('Bob');
     await member.getByRole('button', { name: 'Join workspace' }).click();
     await expect(member.getByTestId('freshness')).toBeVisible();
+    // Only current members can own work. Both browsers must start with the same version.
+    await seed(request, "insert into public.plan_tasks(workspace_id,plan_id,key,title,owner_user_id) values ($1,$2,'shared','Verify totals',$3)", [ws, plan, bob]);
+    await member.getByRole('button', { name: 'Refresh' }).click();
     await page.getByRole('button', { name: 'Refresh' }).click();
     await expect(page.getByRole('row', { name: /Bob/ })).toBeVisible();
     for (const p of [page, member]) await open(p, 'Workboard');
     const task = member.locator('[data-task="shared"]');
     await task.getByRole('button', { name: 'Comments', exact: true }).click();
     await task.getByLabel('Add a comment').fill('Unsent comment');
+    await expect(task.getByRole('button', { name: 'Mark done' })).toBeEnabled();
     await page.locator('[data-task="shared"]').getByRole('button', { name: 'Start', exact: true }).click();
     await expect(page.locator('[data-task="shared"]')).toHaveAttribute('data-status', 'doing');
     await task.getByRole('button', { name: 'Mark done' }).click();

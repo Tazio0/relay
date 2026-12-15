@@ -198,8 +198,8 @@ export function createLiveApi(db: DataClient) {
     },
     async loadComments(taskIds: readonly string[]): Promise<Res<CommentRow[]>> {
       if (taskIds.length === 0) return ok([]);
-      const r = await run(db.from('task_comments').select(COLS.comment).in('task_id', taskIds).order('id', { ascending: true }).limit(500) as Out<CommentRow[]>);
-      return r.ok ? ok(r.data ?? []) : r;
+      const r = await run(db.from('task_comments').select(COLS.comment).in('task_id', taskIds).order('id', { ascending: false }).limit(500) as Out<CommentRow[]>);
+      return r.ok ? ok([...(r.data ?? [])].reverse()) : r;
     },
 
     async reviewReleaseChange(workspaceId: string, releaseId: string, changeId: string, reason: string): Promise<Res<null>> {
@@ -240,8 +240,10 @@ export function createLiveApi(db: DataClient) {
       const r = await run(db.rpc('set_member_scope', { p_workspace: workspaceId, p_user: userId, p_repositories: [...repositoryIds] }) as Out<null>);
       return r.ok ? ok(null) : r;
     },
-    async removeMember(workspaceId: string, userId: string): Promise<Res<null>> {
-      const r = await run(db.rpc('remove_member', { p_workspace: workspaceId, p_user: userId }) as Out<null>);
+    async removeMember(workspaceId: string, member: MemberRow): Promise<Res<null>> {
+      const r = await run(db.rpc('remove_member_if_current', {
+        p_workspace: workspaceId, p_user: member.user_id, p_version: member.version,
+      }) as Out<null>);
       return r.ok ? ok(null) : r;
     },
     async renameSelf(workspaceId: string, userId: string, displayName: string, version: number): Promise<Res<null>> {

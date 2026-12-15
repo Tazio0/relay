@@ -8,6 +8,7 @@
   "author": "Tazio Petersen",
   "scripts": {
     "test:local": "node scripts/check-local.mjs",
+    "test:collaboration": "node scripts/check-collaboration.mjs",
     "local": "sh scripts/local.sh",
     "auth:configure": "node scripts/configure-auth.mjs",
     "release:check": "node scripts/check-release.mjs",

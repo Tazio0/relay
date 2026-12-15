@@ -2,6 +2,20 @@
 
 The candidate is on the private `relay/takeover` branch. No hosted environment has been signed off.
 
+## Phase 2 collaboration verification on 15 December 2026
+
+The starting revision was `dc3c14a`. The original 436 Node tests passed. A new PostgreSQL regression test then showed that a removed member could still use earlier links. The first browser run also exposed a second invitation being ignored when the join form was already open.
+
+| Check | Result |
+| --- | --- |
+| Local regression run | Lint, TypeScript, 443 Node tests with zero skips, both builds, 84 public browser tests and 25 signed-in browser tests passed. The first signed-in run exposed an invalid fixture that assigned work before its owner joined. After correcting the order, the complete signed-in suite passed against the same build. |
+| Local Amplify Gen 3 | Applied migration 18 to this checkout. Three isolated Chromium sessions used local email registration, the Data API and the ordinary interface. The run used a test manifest and no SQL seed. |
+| Invitations | A signed-out user completed registration and joined. The owner saw usage change on the next poll. After removal, the old link failed and a fresh one-use viewer link worked in the same tab. The used link disappeared from the copy control. A third account could neither open the workspace nor redeem a revoked link. |
+| Collaboration | Created a release, recorded a change, approved a recovery plan and assigned work. A contributor and owner exchanged comments and saw task progress without clicking Refresh. An unsent comment survived another person's post. Demotion removed editing controls and removal cleared the open workspace. |
+| PostgreSQL 16 | Checked last-use contention, retry safety, concurrent owner removals, stale confirmations, invitation cutoffs, former-owner links, and assignment history. The data access suite also verified that the latest 500 comments are shown in chronological order. |
+
+Reproduce the three-user run with `npm run test:collaboration -- http://localhost:3150` against an isolated local stack. The local run leaves synthetic users and workspaces there. No invitation was sent externally. The hosted backend and provider OAuth flows still need their own verification.
+
 ## Phase 1 verification on 15 December 2026
 
 The baseline was `035fc92` on `relay/takeover`. The production build, lint, TypeScript, 423 Node tests, 84 public browser checks and 23 isolated signed-in browser checks passed before implementation.

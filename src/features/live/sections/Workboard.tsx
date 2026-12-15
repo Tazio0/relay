@@ -42,7 +42,7 @@ function Comments({ c, task }: { c: Ctx; task: TaskRow }) {
           await c.act('Comment added.', c.api.addComment(c.snap.workspace.id, task.id, body), () => c.setDraft(key, ''));
         }}>
           <label htmlFor={`cm-${task.id}`} className="small">{tr("Add a comment")}</label><br />
-          <textarea id={`cm-${task.id}`} rows={2} maxLength={500} value={draft} onChange={(e) => c.setDraft(key, e.target.value)} style={{ width: '100%' }} />
+          <textarea id={`cm-${task.id}`} rows={2} disabled={c.busy} maxLength={500} value={draft} onChange={(e) => c.setDraft(key, e.target.value)} style={{ width: '100%' }} />
           <div className="btn-row"><button type="submit" className="btn btn-small" disabled={c.busy || !draft.trim()}>{tr("Post comment")}</button></div>
         </form>
       ) : <p className="muted small">{tr("Viewers can read comments but not write them.")}</p>}
@@ -115,7 +115,7 @@ export function WorkboardSection({ c }: { c: Ctx }) {
                           <label className="small" htmlFor={`own-${t.id}`}>{tr("Owner")}</label>{' '}
                           <select id={`own-${t.id}`} value={t.owner_user_id ?? ''} disabled={c.busy} onChange={(e) => void mutate(t, { owner_user_id: e.target.value || null }, 'Owner changed.')}>
                             <option value="">{tr("Unassigned")}</option>
-                            {snap.members.map((m) => <option key={m.user_id} value={m.user_id}>{m.display_name}</option>)}
+                            {snap.members.filter(m => m.role !== 'viewer').map((m) => <option key={m.user_id} value={m.user_id}>{m.display_name}</option>)}
                           </select>
                         </span>
                       ) : <span className="small">{tr("Owner:")} <b>{memberName(snap, t.owner_user_id)}</b></span>}

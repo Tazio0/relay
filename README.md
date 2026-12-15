@@ -25,6 +25,14 @@ Change themes and accent colours in **Settings → Appearance**. You can also ch
 
 The sign-in pages, tutorial, settings, picker and core workspace controls support English, Afrikaans and Spanish. Some advanced descriptions and errors remain in English. Relay leaves user content and repository names as written.
 
+## Inviting teammates
+
+An owner creates a link in **Members** and chooses the role, expiration and number of uses. Use one admission for a personal invitation. Share the link privately. Anyone with the link can claim an available place. A link never upgrades an existing member.
+
+Removing someone invalidates earlier invitations for that account. For a return visit, create a new link **after** removal. Removing or demoting an owner also revokes their outstanding links. Active tasks return to the unassigned list when the assignee leaves or becomes a viewer. Completed work and comments retain their authors.
+
+An open workspace normally checks for updates about every 15 seconds. The workspace list checks every 30 seconds. Hidden tabs pause until visible again. Database permissions apply as soon as an access change commits, even if another screen still shows an older view.
+
 ## Keyboard navigation and notifications
 
 Press **Ctrl+K** or **⌘K** to search commands and repositories. Use the arrow keys and Enter to open a result, or Esc to close. In a workspace, **G** then **I** opens Impact, **N** opens notifications and **?** lists shortcuts. Single-key shortcuts pause in text fields and can be turned off in Settings.
@@ -42,7 +50,14 @@ PORT=3150 npm run local
 
 The launcher uses the official local Amplify stack and clears cloud credential settings for its child process. No AWS sign-in is required. Keep Docker running. The CLI applies pending migrations, stores project state outside Git and prints the local frontend and mail inbox addresses. For the command above open [Relay on localhost](http://localhost:3150). Create an email account to get started.
 
-To test an isolated local stack, use `npm run test:local -- http://localhost:3150` from another terminal. This creates a verification account and workspace in the local database. Stop the dev server and backend with `aws amplifygen3 local stop` before a production build. Data persists between starts.
+Use a separate terminal and an isolated local stack for browser verification. Both commands create local accounts and workspaces that persist between starts. They require Chromium (`npx playwright install chromium`).
+
+```sh
+npm run test:local -- http://localhost:3150
+npm run test:collaboration -- http://localhost:3150
+```
+
+The first check exercises account and session recovery. The second registers three separate users, opens a private workspace, and checks invitations, task updates, comments, role changes and removal without a manual refresh. It uses the Gen 3 local backend and a small test manifest. It sends no invitations. Stop the dev server and backend with `aws amplifygen3 local stop` before a production build.
 
 On Windows use `aws amplifygen3 local run` directly. Open the frontend address printed by the CLI. If migrations are pending, apply them to the local backend with `aws amplifygen3 local migration apply`. The local Amplify service supplies authentication, PostgreSQL and the Data API. Keep generated local configuration out of Git. The Linux launcher isolates npm from the AWS CLI's bundled shared libraries.
 
