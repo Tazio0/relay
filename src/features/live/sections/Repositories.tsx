@@ -14,7 +14,7 @@ import { Field, when, type Ctx } from '../common.tsx';
 
 type Sync = { ran: number; results: { status: string; reason?: string }[] };
 
-export function Repositories({ c }: { c: Ctx }) {
+export function Repositories({ c, startImport }: { c: Ctx; startImport?: boolean }) {
   const tr = useText();
   const { snap } = c;
   const lead = snap.me.role === 'owner' || snap.me.role === 'lead';
@@ -231,12 +231,12 @@ export function Repositories({ c }: { c: Ctx }) {
         </TableWrap>
       </details>
 
-      {lead ? <ManifestImport c={c} /> : null}
+      {lead ? <ManifestImport c={c} startImport={startImport} /> : null}
     </div>
   );
 }
 
-function ManifestImport({ c }: { c: Ctx }) {
+function ManifestImport({ c, startImport }: { c: Ctx; startImport?: boolean }) {
   const tr = useText();
   const [text, setText] = useState('');
   const [target, setTarget] = useState('');
@@ -263,8 +263,8 @@ function ManifestImport({ c }: { c: Ctx }) {
     setParsed(r.ok ? { ok: true, manifest: r.manifest, warnings: r.warnings.length } : { ok: false, errors: r.errors.slice(0, 6).map((e) => `Line ${e.line}: ${e.message}`) });
   }
   return (
-    <details className="card">
-      <summary><b>{tr("Add resources from a manifest")}</b></summary>
+    <details className="card" open={startImport || undefined}>
+      <summary id="import-summary"><b>{tr("Add resources from a manifest")}</b></summary>
       <div className="stack">
         <p className="muted" style={{ margin: 0 }}>A <span className="mono">.relay.json</span> file lists what exists and what depends on what. Declared links count as confirmed. Anyone with a lead role can add one; nothing is read from GitHub for this.</p>
         <Field label={tr("Apply this manifest to")}>

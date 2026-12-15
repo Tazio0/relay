@@ -8,7 +8,7 @@ import { Icon } from '../../ui/Icon.tsx';
 import { StatePill } from '../../ui/primitives.tsx';
 import { when, type Ctx } from '../common.tsx';
 
-export function Overview({ c, openTool }: { c: Ctx; openTool: (tool: 'palette' | 'shortcuts') => void }) {
+export function Overview({ c, openTool, startImport }: { c: Ctx; startImport: () => void; openTool: (tool: 'palette' | 'shortcuts') => void }) {
   const tr = useText();
   const { snap, analysis, openChanges } = c;
   const repos = effectiveSources(snap, c.now);
@@ -17,7 +17,7 @@ export function Overview({ c, openTool }: { c: Ctx; openTool: (tool: 'palette' |
   const approved = new Set(snap.plans.filter(p => p.status === 'approved').map(p => p.id));
   const currentTasks = snap.tasks.filter(t => approved.has(t.plan_id));
   const openTasks = currentTasks.filter((t) => t.status === 'todo' || t.status === 'doing').length;
-  const lead = snap.me.can_connect_repos;
+  const canImport = ['owner', 'lead'].includes(snap.me.role);
 
   return (
     <div className="overview">
@@ -31,9 +31,12 @@ export function Overview({ c, openTool }: { c: Ctx; openTool: (tool: 'palette' |
           <Icon name="branch" size={29}/>
           <div>
             <h3>{tr('This workspace is empty.')}</h3>
-            {lead ? <>
+            {canImport ? <>
               <p>{tr('Connect a repository or import a manifest to see which work a change affects.')}</p>
-              <button type="button" className="btn btn-accent" onClick={()=>c.go('repositories')}>{tr('Add a repository')} <Icon name="arrow"/></button>
+              <div className="btn-row">
+                {snap.me.can_connect_repos && <button type="button" className="btn btn-accent" onClick={()=>c.go('repositories')}><Icon name="repo"/> {tr('Add a repository')}</button>}
+                <button type="button" className="btn" onClick={startImport}><Icon name="file"/> {tr('Import manifest')}</button>
+              </div>
             </> : <p>{tr('Ask a lead to connect a repository or import a manifest.')}</p>}
           </div>
         </section>
@@ -53,13 +56,13 @@ export function Overview({ c, openTool }: { c: Ctx; openTool: (tool: 'palette' |
         </div>
       )}
 
-      {!!snap.monitors?.length && <section className="card stack readiness-panel" aria-label="Branch readiness">
-        <h3 className="row"><Icon name="branch"/>Branch readiness</h3>
+      {!!snap.monitors?.length && <section className="card stack readiness-panel" aria-label={tr('Branch readiness')}>
+        <h3 className="row"><Icon name="branch"/>{tr('Branch readiness')}</h3>
         {snap.monitors.map(m=><div key={m.repository_id} className="row between readiness-row">
           <span className="mono small readiness-ref">{snap.repositories.find(r=>r.id===m.repository_id)?.full_name} / {m.branch}</span>
           <BranchBadge monitor={m} now={c.now}/>
         </div>)}
-        <button className="rowbtn" type="button" onClick={()=>c.go('repositories')}>Inspect evidence</button>
+        <button className="rowbtn" type="button" onClick={()=>c.go('repositories')}>{tr('Inspect evidence')}</button>
       </section>}
       <section className="activity-stream" aria-labelledby="ov-activity">
         <h3 id="ov-activity" style={{ marginTop: 0 }}>{tr("Recent activity")}</h3>
@@ -99,6 +102,7 @@ export function Overview({ c, openTool }: { c: Ctx; openTool: (tool: 'palette' |
         </section>}
         <section className="personal-tools">
           <h3>{tr('Workspace tools')}</h3>
+          {snap.me.role === 'owner' && <button className="rowbtn" onClick={()=>c.go('members')}><Icon name="link"/>{tr('Invite teammates')}</button>}
           <button className="rowbtn" onClick={()=>openTool('palette')}><Icon name="search"/>{tr('Command palette')}</button>
           <button className="rowbtn" onClick={()=>openTool('shortcuts')}><Icon name="keys"/>{tr('Keyboard shortcuts')}</button>
           <a href={`/app/settings?workspace=${snap.workspace.id}`}><Icon name="tune"/>{tr('Workspace preferences')}</a>

@@ -35,6 +35,10 @@ function Settings({ email }: { email: string }) {
         <Appearance />
         <LoginMethods />
         {workspace && <section className="preference">
+          <div><h2>{tr('AI assistant')}</h2><p className="muted">{tr('Ask with your API key or connect an MCP agent for this workspace.')}</p></div>
+          <a className="btn" href={`/app/${workspace}?assistant=open`}>{tr('Open assistant')}</a>
+        </section>}
+        {workspace && <section className="preference">
           <div><h2>{tr('Notifications')}</h2><p className="muted">{tr('Choose events and repositories for this workspace.')}</p></div>
           <a className="btn" href={`/app/${workspace}?inbox=settings`}>{tr('Notification settings')}</a>
         </section>}

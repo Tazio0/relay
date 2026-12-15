@@ -2,6 +2,16 @@
 
 The candidate is on the private `relay/takeover` branch. No hosted environment has been signed off.
 
+## Workspace assistant and mobile controls on 15 December 2026
+
+Starting revision `e299f81`. Read-only AI assistance is opt-in per developer and workspace. The [setup instructions](../../README.md#ask-about-a-workspace) cover sharing, provider costs, expiry and revocation.
+
+- Local verification passed lint, TypeScript, both builds, 447 tests, 84 public browser checks and 27 signed-in browser checks against an emulated backend with PostgreSQL 16. A restricted collaborator saw no private repository, restricted release or associated tasks in the assistant summary.
+- A subsequent fix keeps the API key deadline anchored to first entry. Lint, type checking, a new signed-in build and all three assistant browser tests passed, including the extra clock-based expiry test.
+- The real local Amplify stack passed account and session checks after the builds. `npm run test:agent` paired a Chromium session with a local MCP process, read a new release on the next call and verified disconnection.
+- With isolated CLI profiles, Codex registered the downloaded bridge, requested a pairing code, read the paired workspace through the MCP tool and lost access on disconnect. Claude Code registered the bridge and reported a connected server. Its model and tool invocation were not tested.
+- OpenAI and Anthropic request handling used synthetic provider responses. No live AI inference, subscription entitlement, third-party retention policy or hosted AWS deployment was verified.
+
 ## Phase 3 interface refinement on 15 December 2026
 
 Starting revision: `c74d3f9`. Refined tutorial navigation and visited-chapter tracking, theme previews and selection, branch-readiness presentation, compact spacing and responsive controls. No backend or dependency changes.

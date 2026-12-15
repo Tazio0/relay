@@ -15,6 +15,7 @@ function Form() {
   const { auth, session, refreshSession } = useBackend();
   const [mode, setMode] = useState<Mode>('sign-in');
   const [email, setEmail] = useState('');
+  const [reveal, setReveal] = useState(false);
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: 'err' | 'ok'; text: string } | null>(null);
@@ -78,6 +79,10 @@ function Form() {
     }
   }
 
+  function switchMode(nextMode: Mode) {
+    setPassword(''); setReveal(false); setMsg(null); setMode(nextMode);
+  }
+
   if (session.status === 'loading') return <p role="status">{tr("Checking your session…")}</p>;
   if (session.status === 'signed-in' && mode !== 'reset') {
     return (
@@ -102,9 +107,11 @@ function Form() {
         </label>
       ) : null}
       {mode !== 'forgot' ? (
-        <label>{mode === 'reset' ? tr('New password') : tr('Password')}<br />
-          <input type="password" autoComplete={mode === 'sign-in' ? 'current-password' : 'new-password'} required value={password} onChange={(e) => setPassword(e.target.value)} style={{ width: '100%' }} />
-        </label>
+        <div className="password-field">
+          <label htmlFor="account-password">{mode === 'reset' ? tr('New password') : tr('Password')}</label>
+          <button type="button" className="rowbtn" aria-controls="account-password" onClick={()=>setReveal(v=>!v)}>{tr(reveal?'Hide password':'Show password')}</button>
+          <input id="account-password" type={reveal?'text':'password'} autoComplete={mode === 'sign-in' ? 'current-password' : 'new-password'} required value={password} onChange={(e) => setPassword(e.target.value)} />
+        </div>
       ) : null}
       {mode === 'sign-up' ? <p className="muted small" style={{ margin: 0 }}>{tr("Use at least 12 characters.")}</p> : null}
       {msg ? <Notice tone={msg.tone === 'err' ? 'err' : 'ok'} role={msg.tone === 'err' ? 'alert' : 'status'}>{msg.text}</Notice> : null}
@@ -115,9 +122,9 @@ function Form() {
       </div>
       <div className="row small" style={{ gap: '1rem', flexWrap: 'wrap' }}>
         {mode === 'sign-in' ? (<>
-          <button type="button" className="rowbtn" onClick={() => { setMode('sign-up'); setMsg(null); }}>{tr("Create an account")}</button>
-          <button type="button" className="rowbtn" onClick={() => { setMode('forgot'); setMsg(null); }}>{tr("Forgot your password?")}</button>
-        </>) : <button type="button" className="rowbtn" onClick={() => { setMode('sign-in'); setMsg(null); }}>{tr("Back to sign in")}</button>}
+          <button type="button" className="rowbtn" onClick={() => switchMode('sign-up')}>{tr("Create an account")}</button>
+          <button type="button" className="rowbtn" onClick={() => switchMode('forgot')}>{tr("Forgot your password?")}</button>
+        </>) : <button type="button" className="rowbtn" onClick={() => switchMode('sign-in')}>{tr("Back to sign in")}</button>}
       </div>
     </form>
   );

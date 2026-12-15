@@ -11,6 +11,7 @@ import type { Res } from '../../live/errors.ts';
 import type { Snapshot } from '../../live/types.ts';
 import { Notice, Wordmark } from '../ui/primitives.tsx';
 import { BackendProvider, RequireSession, SignOut, useBackend } from './backend.tsx';
+import { Assistant } from './Assistant.tsx';
 import { SECTIONS, type Ctx, type Section } from './common.tsx';
 import { GraphSection, ImpactSection } from './sections/GraphImpact.tsx';
 import { MembersSection } from './sections/Members.tsx';
@@ -54,6 +55,8 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [removed, setRemoved] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [startImport, setStartImport] = useState(false);
   const [section, setSection] = useState<Section>('overview');
   const [message, setMessage] = useState<Message | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -264,13 +267,15 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
   }, [fullReload, refreshSession]);
 
   const go = useCallback((s: Section) => {
+    setExpanded(false);
+    setStartImport(false);
     setSection(s);
     window.history.replaceState(null, '', `${window.location.pathname}#${s}`);
   }, []);
   useEffect(() => {
     if (first.current) { first.current = false; return; }
-    document.getElementById('section-heading')?.focus({ preventScroll: false });
-  }, [section]);
+    document.getElementById(section === 'repositories' && startImport ? 'import-summary' : 'section-heading')?.focus();
+  }, [section, startImport]);
 
   const controls = useCommandPanel(query);
   const hasSnapshot = !!snap;
@@ -329,6 +334,7 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
             <span data-testid="freshness" className={failing?'late':''}>{freshnessLabel(Date.now(), snap.fetchedAt)}</span>
           </div>
           <span className="desk-tools">
+            <Assistant key={JSON.stringify([snap.workspace.id, snap.meId, snap.me.version, snap.me.role, snap.repositories.map(r=>r.id).sort()])} c={ctx} />
             <Commands c={ctx} controls={controls} />
             <button type="button" className="mini-icon" aria-label={tr('Refresh')} title={tr('Refresh')} disabled={busy} onClick={() => void fullReload()}><Icon name="refresh"/></button>
             <a className="mini-icon" aria-label={tr('Settings')} title={tr('Settings')} href={`/app/settings?workspace=${workspaceId}`}><Icon name="tune"/></a>
@@ -355,7 +361,8 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
 
         <h1 className="sr-only">{tr("Relay workspace")} {snap.workspace.name}</h1>
         <div className="app">
-          <nav className="sidenav" aria-label={tr("Sections")}>
+          <div className="workspace-nav" data-expanded={expanded}>
+          <nav id="workspace-sections" className="sidenav" aria-label={tr("Sections")}>
             {SECTIONS.map((s) => (
               <button key={s.id} type="button" {...(section === s.id ? { 'aria-current': 'page' as const } : {})} onClick={() => go(s.id)}>
                 <SectionIcon section={s.id} /><span>{tr(s.label)}</span>
@@ -364,9 +371,14 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
               </button>
             ))}
           </nav>
+          <button className="all-sections mini-icon" aria-expanded={expanded} aria-controls="workspace-sections" type="button"
+            aria-label={tr('All sections')} title={tr('All sections')} onClick={()=>setExpanded(v=>!v)}>
+            <Icon name={expanded?'close':'grid'}/>
+          </button>
+          </div>
           <main id="main" tabIndex={-1} style={{ minWidth: 0 }}>
-            {section === 'overview' ? <Overview c={ctx} openTool={controls.setPanel} /> : null}
-            {section === 'repositories' ? <Repositories c={ctx} /> : null}
+            {section === 'overview' ? <Overview c={ctx} openTool={controls.setPanel} startImport={()=>{ go('repositories'); setStartImport(true); }} /> : null}
+            {section === 'repositories' ? <Repositories c={ctx} startImport={startImport} /> : null}
             {section === 'graph' ? <GraphSection c={ctx} /> : null}
             {section === 'impact' ? <ImpactSection c={ctx} /> : null}
             {section === 'recovery' ? <RecoverySection c={ctx} /> : null}

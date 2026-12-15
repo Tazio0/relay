@@ -24,7 +24,7 @@ const csp = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self'",
-  `connect-src 'self'${backendOrigin ? ` ${backendOrigin}` : ''}${isProd ? '' : ' ws: http://localhost:*'}`,
+  `connect-src 'self' http://127.0.0.1:43187${backendOrigin ? ` ${backendOrigin}` : ''}${isProd ? '' : ' ws: http://localhost:*'}`,
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self' https://github.com",

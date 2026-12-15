@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { after, before, describe, it } from 'node:test';
 import { parseManifest } from '../../src/domain/manifest.ts';
 import { buildAlternatives, recommend } from '../../src/domain/recovery.ts';
+import { workspaceBrief } from '../../src/live/assistant.ts';
 import { createLiveApi, type LiveApi } from '../../src/live/api.ts';
 import { analyzeLive, blockedBy, canEditTask, currentPlan, effectiveSources, openChangeRows, releaseModel, toDomain } from '../../src/live/derive.ts';
 import type { Snapshot } from '../../src/live/types.ts';
@@ -342,6 +343,20 @@ describe('live data access (real schema, emulated auth)', { skip }, () => {
       assert.ok(!s.repositories.some((r) => r.id === ids.priv));
       const owner = await snap(alice, ALICE);
       assert.ok(!owner.restricted.includes(ids.release), 'someone who can read everything gets a verdict');
+      const limited = workspaceBrief(s, true);
+      const full = workspaceBrief(owner, true);
+      assert.ok(full.repositories.some(r => r.name === 'parcelroom/orders'));
+      assert.ok(full.releases.some(r => r.name === 'v1.0'));
+      assert.ok(!limited.releases.some(r => r.name === 'v1.0'));
+      assert.equal(limited.work.open, 0, 'restricted plans are excluded');
+      for (const value of ['parcelroom/orders', ids.release, ids.priv, ids.ws, BOB, ALICE, 'joinLinks', 'installations', 'comments']) {
+        assert.ok(!JSON.stringify(limited).includes(value));
+      }
+      const safe = workspaceBrief(owner, false);
+      assert.ok(!('tasks' in safe.work) && !('recent' in safe.review) && !('resources' in safe.review));
+      const titled = { ...owner, tasks: owner.tasks.map(t => ({ ...t, status: 'todo' as const, title: 'Check ops@example.test token=private https://example.test' })) };
+      assert.ok(JSON.stringify(workspaceBrief(titled, true).work.tasks).includes('[redacted]'));
+      assert.doesNotMatch(JSON.stringify(workspaceBrief(titled, true)), /example\.test|token=private/);
     });
 
     it('lets a viewer read but never write', async () => {
