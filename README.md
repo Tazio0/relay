@@ -77,7 +77,7 @@ npm run test:collaboration -- http://localhost:3150
 npm run test:agent -- http://localhost:3150
 ```
 
-The first check exercises account and session recovery. The second registers three separate users, opens a private workspace, and checks invitations, task updates, comments, role changes and removal without a manual refresh. It uses the Gen 3 local backend and a small test manifest. It sends no invitations. The third pairs a local MCP process with a test workspace, checks fresh reads and revokes access. It needs a free local port 43187 and makes no model calls. Development uses `.next-dev`, production uses `.next`, and signed-in tests use `.next-live` so builds do not replace the running frontend. Stop the local stack with `aws amplifygen3 local stop` when finished.
+The first check exercises account and session recovery, including a second tab with an open assistant. The second registers three separate users, opens a private workspace, and checks invitations, task updates, comments, role changes and removal without a manual refresh. It uses the Gen 3 local backend and a small test manifest. It sends no invitations. The third pairs a local MCP process with a test workspace, checks fresh reads, reconnects after a manual disconnect and verifies that signing out in a different tab ends sharing. It needs a free local port 43187 and makes no model calls. Development uses `.next-dev`, production uses `.next`, and signed-in tests use `.next-live` so builds do not replace the running frontend. Stop the local stack with `aws amplifygen3 local stop` when finished.
 
 On Windows use `aws amplifygen3 local run` directly. Open the frontend address printed by the CLI. If migrations are pending, apply them to the local backend with `aws amplifygen3 local migration apply`. The local Amplify service supplies authentication, PostgreSQL and the Data API. Keep generated local configuration out of Git. The Linux launcher isolates npm from the AWS CLI's bundled shared libraries.
 
@@ -92,6 +92,23 @@ The [provider setup guide](docs/preview.md#sign-in-and-repository-access) covers
 The [preview guide](docs/preview.md) describes server credentials, deployment and rollback. The GitHub App only requests read access. Relay never pushes code to monitored repositories. A workspace role and a recent GitHub entitlement are both required to read private details.
 
 Sync covers the default branch and up to four additional active release branches per read. It can collect pull requests, issues, milestones, release metadata and workflow evidence. Link organization Projects by number if authorized. Wiki coverage starts with new page events after connection. Open **Sources** for gaps or stale data.
+
+## Sessions and request limits
+
+Signing out closes open workspaces and stops assistant sharing in other tabs on the same origin. Browsers without cross-tab notifications recheck the session on focus, when a tab becomes visible, and every minute while visible. A changed membership or repository list ends the assistant connection. Review the updated summary before sharing again.
+
+When an administrator changes a provider client ID, users need to grant repository access again. A cancelled or failed grant also clears the previous grant for that provider. A password reset link is removed from the address bar once read. If you reload the reset screen before submitting, open the link again.
+
+The server uses the following initial limits per signed-in account per running worker. They apply across workspaces. An HTTP 429 response includes `Retry-After` in seconds.
+
+| Operation | Requests per rolling minute |
+| --- | ---: |
+| Assistant questions | 10, one at a time |
+| Repository consent starts | 15 |
+| Repository provider actions | 90 |
+| Manual or browser-triggered sync | 60 |
+
+The AI route also honours provider cooldowns. A worker restart resets its counters. Separate workers have separate counters. For a shared production quota, configure an edge or shared-store limit during deployment. The limits above do not cover Amplify’s own sign-in endpoints, webhooks or scheduled syncs.
 
 ## Verify
 

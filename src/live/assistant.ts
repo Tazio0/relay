@@ -14,6 +14,22 @@ function label(value: string) {
     .slice(0, 140);
 }
 
+// Reconfirm consent on any change to membership or to the set of visible repositories.
+export function sharingScope(s: Snapshot): string {
+  return JSON.stringify([
+    s.workspace.id,
+    s.meId,
+    s.me.version,
+    s.me.role,
+    s.me.scope_all,
+    s.repositories.map((r) => [r.id, r.status] as const).sort(([a], [b]) => a.localeCompare(b)),
+  ]);
+}
+
+export function sameSharingScope(before: Snapshot, current: Snapshot) {
+  return sharingScope(before) === sharingScope(current);
+}
+
 export function workspaceBrief(s: Snapshot, titles: boolean, now = new Date()) {
   const changes = openChangeRows(s, now);
   const { analysis } = analyzeLive(s, changes);
@@ -70,14 +86,12 @@ export function workspaceBrief(s: Snapshot, titles: boolean, now = new Date()) {
       help: tasks.filter((t) => t.help_requested).length,
       ...(titles
         ? {
-            tasks: tasks
-              .slice(0, 12)
-              .map((t) => ({
-                title: label(t.title),
-                status: t.status,
-                mine: t.owner_user_id === s.meId,
-                help: t.help_requested,
-              })),
+            tasks: tasks.slice(0, 12).map((t) => ({
+              title: label(t.title),
+              status: t.status,
+              mine: t.owner_user_id === s.meId,
+              help: t.help_requested,
+            })),
           }
         : {}),
     },

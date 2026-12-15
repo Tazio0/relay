@@ -105,3 +105,21 @@ it('invalidates all active repository resources when GitLab comparison is incomp
   assert.deepEqual(gitlabAffectedResources(resources,{complete:true,changed:['a.ts']}),['a']);
   assert.deepEqual(gitlabAffectedResources(resources,{complete:false,changed:[]}),['a','b']);
 });
+
+it('invalidates a failed or expired consent and binds grants to their registered application',async()=>{
+  const {url,cookie}=startGrant(ctx,null);
+  const state=new URL(url).searchParams.get('state')!;
+  const req=request(state,cookie);
+  for (const body of [{access_token:'test',expires_in:30},{access_token:'test',token_type:'unsupported'},
+      {access_token:'test',error:'denied'},{access_token:'test',additional:'a'.repeat(33000)}]) {
+    const result=await finishGrant(req,ctx,async()=>Response.json(body));
+    assert.match(result.headers.get('location')!,/consent=failed/);
+    const resets=result.headers.getSetCookie();
+    assert.equal(resets.length,2);
+    assert.ok(resets.every(c=>c.includes('Max-Age=0')));
+  }
+  const result=await finishGrant(req,ctx,async()=>Response.json({access_token:'test',token_type:'Bearer'}));
+  const authorized=request(state,result.headers.getSetCookie().at(-1)!);
+  assert.equal(grant(authorized,ctx),'test');
+  assert.equal(grant(authorized,{...ctx,config:{...ctx.config,clientId:'new-client'}}),undefined);
+});

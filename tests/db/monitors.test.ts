@@ -4,6 +4,7 @@ import { dbUnavailableReason, startDb, type Who } from './harness.ts';
 import { pgDataClient } from '../live/pgClient.ts';
 import { inspect } from '../../src/server/inspect.ts';
 import { defaultPolicy } from '../../src/domain/branch.ts';
+import { sameSharingScope, workspaceBrief } from '../../src/live/assistant.ts';
 import { createLiveApi } from '../../src/live/api.ts';
 
 const owner: Who = { role: 'authenticated', uid: 'alice' },
@@ -74,11 +75,19 @@ it(
         [workspace, repository],
       );
       assert.equal((await visible(viewer)).length, 1);
+      const viewerApi = createLiveApi(pgDataClient(db, viewer));
+      const allowed = await viewerApi.loadSnapshot(workspace, 'bea');
+      assert.ok(allowed.ok);
+      assert.equal(workspaceBrief(allowed.data, false).repositories[0]?.name, 'team/core');
       await assert.rejects(inspect(client, 'bea', 'gitlab', read, { ...data, version: 1 }), /role/);
       await db.admin(
         "update public.repo_entitlements set expires_at=now()-interval '1 minute',verified_at=now()-interval '2 minutes' where user_id='bea'",
       );
       assert.deepEqual(await visible(viewer), []);
+      const expired = await viewerApi.loadSnapshot(workspace, 'bea');
+      assert.ok(expired.ok);
+      assert.equal(sameSharingScope(allowed.data, expired.data), false);
+      assert.deepEqual(workspaceBrief(expired.data, true).repositories, []);
       await assert.rejects(
         inspect(
           client,

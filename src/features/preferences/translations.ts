@@ -1,5 +1,11 @@
 // Catalog keys are authored interface strings only. Never translate workspace data.
 const catalog: Record<string, [string, string]> = {
+  "Too many attempts. Wait a moment before retrying.": ["Te veel pogings. Wag ’n oomblik en probeer weer.","Demasiados intentos. Espera un momento antes de volver a intentarlo."],
+  "Request a new password reset link.": ["Vra vir ’n nuwe skakel om jou wagwoord te herstel.","Solicita otro enlace para restablecer la contraseña."],
+  "Sign-in failed. Check your email and password.": ["Aanmelding het misluk. Gaan jou e-posadres en wagwoord na.","No se pudo iniciar sesión. Comprueba tu correo y contraseña."],
+  "Could not create an account. Check your details or try signing in.": ["Kon nie ’n rekening skep nie. Gaan jou besonderhede na of probeer aanmeld.","No se pudo crear la cuenta. Comprueba tus datos o intenta iniciar sesión."],
+  "Could not request a reset. Please try again.": ["Kon nie wagwoordherstel versoek nie. Probeer weer.","No se pudo solicitar el restablecimiento. Vuelve a intentarlo."],
+  "Please wait before asking again. Check your provider quota if this continues.": ["Wag voordat jy weer vra. Gaan jou verskaffer se kwota na as dit aanhou.","Espera antes de preguntar de nuevo. Si el problema continúa, comprueba la cuota del proveedor."],
   "AI assistant": ["KI-assistent","Asistente de IA"],
   "Open assistant": ["Maak assistent oop","Abrir asistente"],
   "Ask with your API key or connect an MCP agent for this workspace.": ["Stel ’n vraag met jou API-sleutel of koppel ’n MCP-agent aan hierdie werkruimte.","Haz una pregunta con tu clave de API o conecta un agente MCP a este espacio de trabajo."],
@@ -13,7 +19,6 @@ const catalog: Record<string, [string, string]> = {
   "Check your key and provider permissions.": ["Gaan jou sleutel en jou toestemmings by die verskaffer na.","Comprueba la clave y los permisos del proveedor."],
   "Sign in again before sharing this workspace.": ["Meld weer aan voordat jy hierdie werkruimte deel.","Vuelve a iniciar sesión antes de compartir este espacio."],
   "Check the model ID and your access to it.": ["Gaan die model-ID en jou toegang daartoe na.","Comprueba el ID del modelo y tu acceso a él."],
-  "Provider limit reached. Check your quota before retrying.": ["Die verskaffer se limiet is bereik. Gaan jou kwota na voordat jy weer probeer.","Se alcanzó el límite del proveedor. Comprueba tu cuota antes de volver a intentarlo."],
   "The request timed out. Check your usage before retrying.": ["Die versoek het te lank geneem. Gaan jou verbruik na voordat jy weer probeer.","Se agotó el tiempo de espera. Comprueba tu consumo antes de volver a intentarlo."],
   "Check the model ID, API key and question.": ["Gaan die model-ID, API-sleutel en vraag na.","Comprueba el ID del modelo, la clave de API y la pregunta."],
   "No complete answer was received. Check the provider before retrying.": ["Geen volledige antwoord is ontvang nie. Gaan die verskaffer se diens na voordat jy weer probeer.","No se recibió una respuesta completa. Comprueba el servicio del proveedor antes de volver a intentarlo."],

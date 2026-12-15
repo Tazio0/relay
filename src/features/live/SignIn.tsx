@@ -28,13 +28,26 @@ function Form() {
     setNext(safeNext(q.get('next')));
     if (q.get('mode') === 'sign-up') setMode('sign-up');
     const t = q.get('token');
-    if (t) {
+    if (q.has('token')) {
+      window.history.replaceState(null, '', '/sign-in');
+      if (!t || q.getAll('token').length !== 1 || t.length > 4096) {
+        setMsg({tone:'err', text:'Request a new password reset link.'});
+        return;
+      }
       setToken(t);
       setMode('reset');
     }
   }, []);
 
-  const failure = (e: { message?: string } | null) => setMsg({ tone: 'err', text: e?.message?.trim() ? e.message : 'That did not work. Check what you typed and try again.' });
+  function failure(e: { status?: number; message?: string }) {
+    setReveal(false);
+    const text = e.status === 429 ? 'Too many attempts. Wait a moment before retrying.'
+      : mode === 'reset' ? 'Request a new password reset link.'
+      : mode === 'sign-in' ? 'Sign-in failed. Check your email and password.'
+      : mode === 'sign-up' ? 'Could not create an account. Check your details or try signing in.'
+      : 'Could not request a reset. Please try again.';
+    setMsg({ tone: 'err', text });
+  }
 
   async function submit(ev: FormEvent) {
     ev.preventDefault();
@@ -69,6 +82,8 @@ function Form() {
         if (r.error) return failure(r.error);
         setMsg({ tone: 'ok', text: 'Your password was changed. Sign in with the new one.' });
         setMode('sign-in');
+        setToken(null);
+        setReveal(false);
         setPassword('');
         window.history.replaceState(null, '', '/sign-in');
       }
@@ -80,7 +95,7 @@ function Form() {
   }
 
   function switchMode(nextMode: Mode) {
-    setPassword(''); setReveal(false); setMsg(null); setMode(nextMode);
+    setPassword(''); setToken(null); setReveal(false); setMsg(null); setMode(nextMode);
   }
 
   if (session.status === 'loading') return <p role="status">{tr("Checking your session…")}</p>;
@@ -114,7 +129,7 @@ function Form() {
         </div>
       ) : null}
       {mode === 'sign-up' ? <p className="muted small" style={{ margin: 0 }}>{tr("Use at least 12 characters.")}</p> : null}
-      {msg ? <Notice tone={msg.tone === 'err' ? 'err' : 'ok'} role={msg.tone === 'err' ? 'alert' : 'status'}>{msg.text}</Notice> : null}
+      {msg ? <Notice tone={msg.tone === 'err' ? 'err' : 'ok'} role={msg.tone === 'err' ? 'alert' : 'status'}>{tr(msg.text)}</Notice> : null}
       <div className="btn-row">
         <button type="submit" className="btn btn-accent" disabled={busy || (mode !== 'reset' && !email.trim()) || (mode !== 'forgot' && !password)}>
           {busy ? tr('Working…') : mode === 'sign-in' ? tr('Sign in') : mode === 'sign-up' ? tr('Create account') : mode === 'forgot' ? tr('Send reset link') : tr('Change password')}

@@ -1,7 +1,8 @@
 import type { TokenRequest } from '../../integrations/github/appAuth.ts';
 import type { FetchLike } from '../../integrations/github/client.ts';
 import { runNextSyncJob, type SyncRunnerStore } from '../../integrations/github/runner.ts';
-import { jsonResponse, secretsEqual } from '../http.ts';
+import { requestLimits } from '../requestLimits.ts';
+import { jsonResponse, readObject, sameSiteRequest, secretsEqual, UUID } from '../http.ts';
 
 export type SyncRouteDeps = {
   store: SyncRunnerStore | null;
@@ -31,13 +32,13 @@ export async function syncRoute(req: Request, d: SyncRouteDeps): Promise<Respons
   if (!scheduled) {
     const session = await d.session(req);
     if (!session) return jsonResponse(401, { error: 'sign-in-required' });
-    if (req.headers.get('origin') !== new URL(req.url).origin) return jsonResponse(403, { error: 'origin' });
-    let body: unknown;
-    try { body = await req.json(); } catch { return jsonResponse(400, { error: 'repository-required' }); }
-    const id = body && typeof body === 'object' && 'repositoryId' in body ? body.repositoryId : null;
-    if (typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
-      return jsonResponse(400, { error: 'repository-required' });
-    }
+    if (!sameSiteRequest(req)) return jsonResponse(403, { error: 'origin' });
+    const body = await readObject(req);
+    if (body instanceof Response) return body;
+    const id = body.repositoryId;
+    if (typeof id !== 'string' || !UUID.test(id)) return jsonResponse(400, { error: 'repository-required' });
+    const admission = requestLimits.admit(session.userId, 'sync');
+    if (admission instanceof Response) return admission;
     store = d.scopedStore?.(id, session.userId) ?? null;
   }
   if (!store || !d.tokens) return jsonResponse(503, { error: 'not-configured' });

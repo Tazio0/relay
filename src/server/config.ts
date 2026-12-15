@@ -39,5 +39,13 @@ export function runtimeStatus(env: Env = process.env) {
 
 /** Where this deployment is reachable, for redirects. Only the request's own origin is ever used. */
 export function sameOrigin(req: Request): string {
-  return new URL(req.url).origin;
+  const url = new URL(req.url);
+  // Next normalizes local IPs to localhost. Keep the exact browser address for
+  // same-site checks and callbacks, but only on this loopback listener and port.
+  if (url.hostname === 'localhost') {
+    const suffix = url.port ? ':' + url.port : '';
+    const host = req.headers.get('host');
+    if (host === '127.0.0.1' + suffix || host === '[::1]' + suffix) return url.protocol + '//' + host;
+  }
+  return url.origin;
 }

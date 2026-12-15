@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { workspaceBrief } from '../../live/assistant.ts';
+import { sameSharingScope, workspaceBrief } from '../../live/assistant.ts';
 import { connectAgent } from '../../live/agentBridge.ts';
 import { useText } from '../preferences/Preferences.tsx';
 import { Icon } from '../ui/Icon.tsx';
@@ -14,7 +14,7 @@ const errors: Record<string, string> = {
   key: 'Check your key and provider permissions.',
   session: 'Sign in again before sharing this workspace.',
   model: 'Check the model ID and your access to it.',
-  limit: 'Provider limit reached. Check your quota before retrying.',
+  limit: 'Please wait before asking again. Check your provider quota if this continues.',
   timeout: 'The request timed out. Check your usage before retrying.',
   format: 'Check the model ID, API key and question.',
   upstream: 'No complete answer was received. Check the provider before retrying.',
@@ -24,7 +24,7 @@ const errors: Record<string, string> = {
 
 export function Assistant({ c }: { c: Ctx }) {
   const tr = useText();
-  const { auth } = useBackend();
+  const { auth, refreshSession } = useBackend();
   const { api, snap } = c;
   const [open, setOpen] = useState(c.query.get('assistant') === 'open');
   const [agent, setAgent] = useState(false);
@@ -91,16 +91,7 @@ export function Assistant({ c }: { c: Ctx }) {
     if (session.error || session.data.session?.user?.id !== snap.meId) throw new Error('session');
     const r = await api.loadSnapshot(snap.workspace.id, snap.meId);
     signal.throwIfAborted();
-    if (
-      !r.ok ||
-      r.data.me.version !== snap.me.version ||
-      r.data.me.role !== snap.me.role ||
-      r.data.meId !== snap.meId ||
-      r.data.workspace.id !== snap.workspace.id
-    )
-      throw new Error('access');
-    const previous = new Set(snap.repositories.map((r) => r.id));
-    if (r.data.repositories.some((r) => !previous.has(r.id))) throw new Error('access');
+    if (!r.ok || !sameSharingScope(snap, r.data)) throw new Error('access');
     return workspaceBrief(r.data, titles);
   }
   async function submit() {
@@ -157,6 +148,12 @@ export function Assistant({ c }: { c: Ctx }) {
       if (signal.aborted) return;
       const code = error instanceof Error ? error.message : '';
       setProblem(errors[code] ?? errors[agent ? 'bridge' : 'upstream']!);
+      if (code === 'session' || code === 'access') {
+        setQuestion('');
+        setOpen(false);
+        if (code === 'session') void refreshSession();
+        else void c.refresh();
+      }
       if (agent || ['session', 'access', 'key'].includes(code)) {
         setConnected(false);
         setKey('');

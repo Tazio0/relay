@@ -11,6 +11,7 @@ import type { Res } from '../../live/errors.ts';
 import type { Snapshot } from '../../live/types.ts';
 import { Notice, Wordmark } from '../ui/primitives.tsx';
 import { BackendProvider, RequireSession, SignOut, useBackend } from './backend.tsx';
+import { sharingScope } from '../../live/assistant.ts';
 import { Assistant } from './Assistant.tsx';
 import { SECTIONS, type Ctx, type Section } from './common.tsx';
 import { GraphSection, ImpactSection } from './sections/GraphImpact.tsx';
@@ -207,10 +208,11 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
         const me = r.data.members.find(m => m.user_id === s.meId);
         if (!me) { clearAccess(); return true; }
         const visible = new Map(r.data.repositories.map(repo => [repo.id, repo.status]));
-        const accessChanged = me.role !== s.me.role || me.scope_all !== s.me.scope_all ||
+        const accessChanged = me.version !== s.me.version || me.role !== s.me.role || me.scope_all !== s.me.scope_all ||
           s.repositories.some(repo => visible.get(repo.id) !== repo.status);
         if (accessChanged) {
           // Do not retain a private graph while a replacement snapshot is loading.
+          snapRef.current = null;
           setSnap(null);
           setDrafts({});
           setMessage(null);
@@ -334,7 +336,7 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
             <span data-testid="freshness" className={failing?'late':''}>{freshnessLabel(Date.now(), snap.fetchedAt)}</span>
           </div>
           <span className="desk-tools">
-            <Assistant key={JSON.stringify([snap.workspace.id, snap.meId, snap.me.version, snap.me.role, snap.repositories.map(r=>r.id).sort()])} c={ctx} />
+            <Assistant key={sharingScope(snap)} c={ctx} />
             <Commands c={ctx} controls={controls} />
             <button type="button" className="mini-icon" aria-label={tr('Refresh')} title={tr('Refresh')} disabled={busy} onClick={() => void fullReload()}><Icon name="refresh"/></button>
             <a className="mini-icon" aria-label={tr('Settings')} title={tr('Settings')} href={`/app/settings?workspace=${workspaceId}`}><Icon name="tune"/></a>

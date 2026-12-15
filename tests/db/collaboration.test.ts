@@ -156,3 +156,29 @@ it(
     }
   },
 );
+
+it('two owners editing the same permission version cannot silently overwrite each other', options, async () => {
+  const { db, ws, invite, join, change, query } = await setup();
+  try {
+    await join('bob', await invite());
+    await join('carla', await invite());
+    await change('alice', 'carla', 'owner');
+    const read = () =>
+      query('alice', "select version,role,can_connect_repos from public.memberships where user_id='bob'");
+    const before = await read();
+    const update = (owner: string, role: string) =>
+      query(owner, "select public.save_member_access($1,'bob',$2,$3,true,true,'{}'::uuid[])", ws, before.version, role);
+    const results = await Promise.allSettled([update('alice', 'viewer'), update('carla', 'lead')]);
+    const winners = results.filter((r) => r.status === 'fulfilled');
+    assert.equal(winners.length, 1);
+    const stale = results.find((r) => r.status === 'rejected');
+    assert.ok(stale && stale.status === 'rejected');
+    assert.equal(stale.reason.code, '40001');
+    const after = await read();
+    assert.equal(after.role, results[0]?.status === 'fulfilled' ? 'viewer' : 'lead');
+    assert.equal(after.can_connect_repos, after.role === 'lead');
+    assert.ok(after.version > before.version);
+  } finally {
+    await db.stop();
+  }
+});

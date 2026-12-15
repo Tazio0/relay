@@ -1,9 +1,10 @@
 import { isProvider } from '../../../../live/providers.ts';
 import { sessionOf } from '../../../../server/runtime.ts';
-import { backendConfig, githubConfig } from '../../../../server/config.ts';
+import { backendConfig, githubConfig, sameOrigin } from '../../../../server/config.ts';
 import { createServiceDb } from '../../../../server/dataApi.ts';
 import { call, DataApiError } from '../../../../server/serviceDb.ts';
-import { jsonResponse, readLimited, UUID } from '../../../../server/http.ts';
+import { requestLimits } from '../../../../server/requestLimits.ts';
+import { jsonResponse, readObject, sameSiteRequest, UUID } from '../../../../server/http.ts';
 import { finishGrant, grant, grantConfig, removeGrant, startGrant } from '../../../../server/providerAuth.ts';
 import { inspect } from '../../../../server/inspect.ts';
 import { attachGithub, attachGitlab, browse, positive, providerReader, RateLimit } from '../../../../server/providerRepos.ts';
@@ -15,30 +16,37 @@ type Route = { params: Promise<{ provider: string }> };
 export async function GET(req: Request, route: Route) {
   const { provider } = await route.params;
   if (!isProvider(provider)) return jsonResponse(404, {});
-  const origin = new URL(req.url).origin;
+  const origin = sameOrigin(req);
   const config = grantConfig(provider);
   const me = await sessionOf(req);
-  if (!me || !config) return Response.redirect(origin + '/sign-in?consent=failed', 303);
+  if (!me || !config) {
+    const headers = new Headers({Location: origin + '/sign-in?consent=failed', 'Cache-Control':'private, no-store', 'Referrer-Policy':'no-referrer'});
+    for (const kind of ['grant', 'state']) headers.append('Set-Cookie', removeGrant(origin, provider, kind));
+    return new Response(null, {status:303, headers});
+  }
   return finishGrant(req, { provider, origin, user: me.userId, config });
 }
 
 export async function POST(req: Request, route: Route) {
   const { provider } = await route.params;
   if (!isProvider(provider)) return jsonResponse(404, {});
-  const origin = new URL(req.url).origin;
-  if (req.headers.get('origin') !== origin || req.headers.get('content-type')?.split(';')[0] !== 'application/json') return jsonResponse(403, {});
+  const origin = sameOrigin(req);
+  if (!sameSiteRequest(req)) return jsonResponse(403, {});
   const config = grantConfig(provider), be = backendConfig();
   if (!config || !be.configured) return jsonResponse(503, { error: 'configuration' });
   const me = await sessionOf(req);
   if (!me) return jsonResponse(401, { error: 'session' });
   const ctx = { user: me.userId, origin, provider, config };
-  let b: Record<string, unknown>;
-  try { b = JSON.parse(new TextDecoder().decode(await readLimited(req, 4096) ?? new Uint8Array())); }
-  catch { return jsonResponse(400, {}); }
-  if (!b || typeof b.action !== 'string') return jsonResponse(400, {});
+  const b = await readObject(req);
+  if (b instanceof Response) return b;
+  if (typeof b.action !== 'string') return jsonResponse(400, {});
+  const admission = requestLimits.admit(me.userId, b.action === 'authorize' ? 'consent' : 'provider');
+  if (admission instanceof Response) return admission;
   if (b.action === 'authorize') {
     const result = startGrant(ctx, b.workspace);
-    return jsonResponse(200, { url: result.url }, { 'Set-Cookie': result.cookie });
+    const response = jsonResponse(200, { url: result.url }, { 'Set-Cookie': result.cookie });
+    response.headers.append('Set-Cookie', removeGrant(origin, provider));
+    return response;
   }
   const token = grant(req, ctx);
   if (!token) return jsonResponse(401, { error: 'authorize' });

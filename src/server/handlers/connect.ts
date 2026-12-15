@@ -4,8 +4,9 @@ import { CALLBACK_PATH } from '../../integrations/github/constants.ts';
 import { authorizeUrl, completeConnection, confirmMemberAccess, createIntent, INTENT_COOKIE, INTENT_TTL_SECONDS, installUrl, readIntent } from '../../integrations/github/connection.ts';
 import { parseRepositoryInput } from '../../domain/repository.ts';
 import { call, type ServiceDb } from '../serviceDb.ts';
-import type { GitHubConfig } from '../config.ts';
-import { jsonResponse, readCookie, setCookie, UUID } from '../http.ts';
+import { sameOrigin, type GitHubConfig } from '../config.ts';
+import { requestLimits } from '../requestLimits.ts';
+import { jsonResponse, readObject, sameSiteRequest, readCookie, setCookie, UUID } from '../http.ts';
 
 export type ConnectDeps = {
   github: Extract<GitHubConfig, { configured: true }> | null;
@@ -35,18 +36,14 @@ const clearIntent = (d: ConnectDeps) => setCookie(INTENT_COOKIE, '', { origin: d
  */
 export async function startRoute(req: Request, d: ConnectDeps): Promise<Response> {
   if (!d.github || !d.db) return notConfigured(d);
-  const origin = req.headers.get('origin');
-  if (origin !== null && origin !== d.origin) return jsonResponse(403, { error: 'bad-origin' });
-  if (!(req.headers.get('content-type') ?? '').toLowerCase().startsWith('application/json')) return jsonResponse(415, { error: 'unsupported-content-type' });
+  if (!sameSiteRequest(req) || sameOrigin(req) !== d.origin) return jsonResponse(403, { error: 'bad-origin' });
   const me = await d.session(req);
   if (!me) return jsonResponse(401, { error: 'sign-in-required', message: 'Sign in to Relay first.' });
-  let body: { workspaceId?: unknown; repository?: unknown; purpose?: unknown };
-  try {
-    body = (await req.json()) as typeof body;
-  } catch {
-    return jsonResponse(400, { error: 'bad-json' });
-  }
+  const body = await readObject(req);
+  if (body instanceof Response) return body;
   if (typeof body.workspaceId !== 'string' || !UUID.test(body.workspaceId)) return jsonResponse(400, { error: 'bad-workspace' });
+  const admission = requestLimits.admit(me.userId, 'consent');
+  if (admission instanceof Response) return admission;
   const confirm = body.purpose === 'confirm';
 
   let repo: string | undefined;

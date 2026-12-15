@@ -59,7 +59,7 @@ test.describe('deployment status and headers', () => {
     expect(h['content-security-policy']).toMatch(/frame-ancestors 'none'/);
     expect(h['x-content-type-options']).toBe('nosniff');
     expect(h['x-frame-options']).toBe('DENY');
-    expect(h['referrer-policy']).toBe('strict-origin-when-cross-origin');
+    expect(h['referrer-policy']).toBe('no-referrer');
     expect(h['x-powered-by']).toBeUndefined();
     const app = await request.get(`/app/${WS}`);
     expect(app.headers()['cache-control']).toMatch(/no-store/);

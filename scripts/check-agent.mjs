@@ -19,11 +19,12 @@ async function rpc(method, params = {}) {
 }
 const call = async () => (await rpc('tools/call', { name: 'relay_workspace', arguments: {} })).result.content[0].text;
 const browser = await chromium.launch();
-const page = await browser.newPage({ baseURL: origin.origin, serviceWorkers: 'block' });
+const context = await browser.newContext({ baseURL: origin.origin, serviceWorkers: 'block' });
+const page = await context.newPage();
 const button = (name) => page.getByRole('button', { name, exact: true });
 page.setDefaultTimeout(35000);
 const check = expect.configure({ timeout: 30000 });
-await page.route('**/*', (r) =>
+await context.route('**/*', (r) =>
   ['localhost', '127.0.0.1'].includes(new URL(r.request().url()).hostname) ? r.continue() : r.abort(),
 );
 const probe = () =>
@@ -84,10 +85,23 @@ try {
   await button('AI assistant').click();
   await button('Disconnect').click();
   await check.poll(async () => (await call()).startsWith('Open your workspace')).toBe(true);
-  await button('Close').click();
-  await button('Sign out').click();
-  await page.waitForURL('**/sign-in');
   console.log('Disconnected agent can no longer read');
+  const nextCode = (await call()).split('\n').at(-1);
+  if (!/^[0-9a-f]{64}$/.test(nextCode) || nextCode === code) throw new Error('Pairing code was not rotated');
+  await page.getByLabel('Pairing code').fill(nextCode);
+  await button('Allow agent').click();
+  await check(page.getByText('Agent connected', { exact: true })).toBeVisible();
+  if (!(await call()).includes('New local release')) throw new Error('Pairing did not resume');
+  const peer = await context.newPage();
+  await peer.goto('/app');
+  await peer.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await peer.waitForURL('**/sign-in');
+  await page.waitForURL(/\/sign-in\?next=/);
+  const ended = await call();
+  if (ended.includes('New local release') || ended.includes('Local agent check'))
+    throw new Error('Session remained open');
+  await check.poll(async () => (await call()).startsWith('Open your workspace')).toBe(true);
+  console.log('Signing out in another tab stopped MCP reads');
 } catch (error) {
   console.error(
     'Local bridge check failed',

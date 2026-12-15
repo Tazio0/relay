@@ -28,6 +28,13 @@ export type SessionState = { status: 'loading' } | { status: 'signed-out' } | { 
 
 type Backend = { api: LiveApi; auth: AuthPort; session: SessionState; refreshSession: () => Promise<void> };
 const Ctx = createContext<Backend | null>(null);
+const sessionChannel = 'relay:session';
+const channels = new WeakMap<AuthPort, BroadcastChannel>();
+
+function clearProviderCookies() {
+  return fetch('/api/providers', { method: 'DELETE', cache: 'no-store', keepalive: true, signal: AbortSignal.timeout(5000) })
+    .catch(() => undefined);
+}
 
 export function useBackend(): Backend {
   const b = useContext(Ctx);
@@ -51,13 +58,16 @@ export function BackendProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<SessionState>({ status: 'loading' });
 
   const generation = useRef(0);
+  const signedIn = useRef(false);
   const refreshSession = useCallback(async () => {
     const current = ++generation.current;
     if (!built?.auth) return;
     try {
-      const { data } = await built.auth.getSession();
+      const { data, error } = await built.auth.getSession();
       if (generation.current !== current) return;
-      const u = data.session?.user;
+      const u = error ? undefined : data?.session?.user;
+      if (!error && signedIn.current && !u?.id) void clearProviderCookies();
+      signedIn.current = !!u?.id;
       setSession(u?.id ? { status: 'signed-in', user: { id: u.id, email: u.email ?? '' } } : { status: 'signed-out' });
     } catch {
       if (generation.current === current) setSession({ status: 'signed-out' });
@@ -66,15 +76,37 @@ export function BackendProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void refreshSession();
+    // Never send a session or account identifier to another tab.
+    let channel: BroadcastChannel | undefined;
+    try {
+      channel = new BroadcastChannel(sessionChannel);
+      if (built?.auth) channels.set(built.auth, channel);
+      channel.onmessage = (event) => {
+        if (event.data !== 'signed-out') return;
+        generation.current += 1;
+        signedIn.current = false;
+        setSession({ status: 'signed-out' });
+      };
+    } catch { /* Focus, visibility and heartbeat checks also work without channel support. */ }
     const onFocus = () => void refreshSession();
+    const onVisibility = () => { if (document.visibilityState === 'visible') void refreshSession(); };
     const onShow = (event: PageTransitionEvent) => { if (event.persisted) { setSession({ status: 'loading' }); void refreshSession(); } };
     const heartbeat = window.setInterval(() => {
       if (document.visibilityState === 'visible') void refreshSession();
     }, 60_000);
+    document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('focus', onFocus);
     window.addEventListener('pageshow', onShow);
-    return () => { window.clearInterval(heartbeat); window.removeEventListener('focus', onFocus); window.removeEventListener('pageshow', onShow); };
-  }, [refreshSession]);
+    return () => {
+      generation.current += 1;
+      if (built?.auth) channels.delete(built.auth);
+      channel?.close();
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.clearInterval(heartbeat);
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('pageshow', onShow);
+    };
+  }, [refreshSession, built]);
 
   if (!config.configured) return <NotConfigured />;
   if (!built || !built.auth || !built.api) return <NotConfigured />;
@@ -96,8 +128,16 @@ function NotConfigured() {
 }
 
 export async function endSession(auth: AuthPort) {
-  await fetch('/api/providers', { method: 'DELETE' }).catch(() => undefined);
-  return auth.signOut();
+  const clearing = clearProviderCookies();
+  const result = await auth.signOut();
+  if (!result.error) {
+    try {
+      // Publish through this tab's listener so it does not receive its own sign-out.
+      channels.get(auth)?.postMessage('signed-out');
+    } catch { /* Other tabs still revalidate on focus and on the heartbeat. */ }
+  }
+  await clearing;
+  return result;
 }
 
 export function SignOut() {

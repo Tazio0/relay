@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { createRequestLimits } from '../../src/server/requestLimits.ts';
 import { askRoute } from '../../src/server/handlers/assistant.ts';
 
 const origin = 'https://relay.example';
@@ -97,9 +98,55 @@ describe('read-only workspace assistant', () => {
       [new Response('bad data'), 502],
     ];
     for (const [r, status] of cases) {
-      const response = await askRoute(request(), { session, send: async () => r });
+      const response = await askRoute(request(), { session, send: async () => r, limits: createRequestLimits() });
       assert.equal(response.status, status);
       assert.doesNotMatch(await response.text(), /example|bad data/);
     }
   });
+});
+
+it('allows one assistant request per user, respects provider cooldown and recovers after expiry', async () => {
+  let now = 1000;
+  const limits = createRequestLimits(() => now);
+  let notify!: () => void;
+  let respond!: (response: Response) => void;
+  const started = new Promise<void>((resolve) => {
+    notify = resolve;
+  });
+  const upstream = new Promise<Response>((resolve) => {
+    respond = resolve;
+  });
+  let sent = 0;
+  const deps = {
+    session,
+    limits,
+    send: async () => {
+      sent++;
+      notify();
+      return upstream;
+    },
+  };
+  const first = askRoute(request(), deps);
+  await started;
+  const duplicate = await askRoute(request(), deps);
+  assert.equal(duplicate.status, 429);
+  assert.equal(duplicate.headers.get('retry-after'), '2');
+  assert.equal(sent, 1);
+  respond(new Response('provider detail', { status: 429, headers: { 'Retry-After': '23' } }));
+  assert.equal((await first).headers.get('retry-after'), '23');
+  now += 8000;
+  const cooling = await askRoute(request(), deps);
+  assert.equal(cooling.status, 429);
+  assert.equal(cooling.headers.get('retry-after'), '15');
+  assert.deepEqual(await cooling.json(), { error: 'limit' });
+  assert.equal(sent, 1);
+  const send = async () => openAIResponse('Check your build.');
+  const other = await askRoute(request({ userId: 'second' }), {
+    session: async () => ({ userId: 'second' }),
+    limits,
+    send,
+  });
+  assert.equal(other.status, 200);
+  now += 15000;
+  assert.equal((await askRoute(request(), { session, limits, send })).status, 200);
 });

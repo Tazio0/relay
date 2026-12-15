@@ -1,4 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
+import { sameOrigin } from './config.ts';
 
 /** Reads a request body, giving up (null) as soon as it passes the limit. */
 export async function readLimited(req: Request | Response, max: number): Promise<Uint8Array | null> {
@@ -46,3 +47,26 @@ export function secretsEqual(a: string, b: string): boolean {
 }
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Browser submissions must originate on this exact site. Allow HTTP only in local development.
+export function sameSiteRequest(req: Request) {
+  const url = new URL(sameOrigin(req));
+  const host = req.headers.get('host');
+  return (!host || host.toLowerCase() === url.host) && req.headers.get('origin') === url.origin &&
+    (url.protocol === 'https:' || (url.protocol === 'http:' && ['localhost','127.0.0.1','[::1]'].includes(url.hostname)));
+}
+
+export function isJson(req: Request) {
+  return req.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() === 'application/json';
+}
+
+export async function readObject(req: Request, max = 4096): Promise<Record<string,unknown> | Response> {
+  if (!isJson(req)) return jsonResponse(415,{error:'unsupported-content-type'});
+  try {
+    const bytes = await readLimited(req, max);
+    if (!bytes) return jsonResponse(413,{error:'size'});
+    const value: unknown = JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+    if (value && typeof value === 'object' && !Array.isArray(value)) return value as Record<string, unknown>;
+  } catch { /* Keep raw input and parser errors out of the response. */ }
+  return jsonResponse(400,{error:'bad-json'});
+}

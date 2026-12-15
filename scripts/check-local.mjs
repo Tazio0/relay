@@ -6,8 +6,9 @@ const origin = new URL(process.argv[2] || 'http://localhost:3000');
 if (origin.protocol !== 'http:' || origin.hostname !== 'localhost') throw new Error('Only local Amplify is supported.');
 const browser = await chromium.launch();
 try {
-  const page = await browser.newPage({ baseURL: origin.origin });
-  await page.route('**/*', (route) => {
+  const context = await browser.newContext({ baseURL: origin.origin });
+  const page = await context.newPage();
+  await context.route('**/*', (route) => {
     const url = new URL(route.request().url());
     return ['localhost', '127.0.0.1'].includes(url.hostname) ? route.continue() : route.abort();
   });
@@ -47,8 +48,18 @@ try {
   await page.reload();
   await page.getByText('This workspace is empty.', { exact: true }).waitFor();
   console.log('Created workspace and reloaded empty dashboard');
+  const peer = await context.newPage();
+  await peer.goto(path);
+  await peer.getByTestId('freshness').waitFor();
+  await peer.getByRole('button', { name: 'AI assistant', exact: true }).click();
+  await peer.getByLabel('Question', { exact: true }).fill('Temporary workspace question');
   await button('Sign out').click();
   await page.waitForURL('**/sign-in');
+  await peer.waitForURL(/\/sign-in\?next=/, { timeout: 10000 });
+  await expect(peer.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
+  await expect(peer.getByRole('dialog')).toHaveCount(0);
+  await peer.close();
+  console.log('Signing out closed a second tab’s workspace and assistant');
   expect(await sessionProbe()).toBe(401);
   await page.goto(path);
   await page.waitForURL(/\/sign-in\?next=/);

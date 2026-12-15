@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import type { Provider } from '../live/providers.ts';
 import { githubConfig, type Env } from './config.ts';
-import { readCookie, setCookie, secretsEqual, UUID } from './http.ts';
+import { readLimited, readCookie, setCookie, secretsEqual, UUID } from './http.ts';
 
 export type GrantConfig = { clientId: string; clientSecret: string; key: string };
 export function grantConfig(provider: Provider, env: Env = process.env): GrantConfig | null {
@@ -24,7 +24,7 @@ export function removeGrant(origin: string, p: Provider, kind = 'grant') {
   return setCookie(name(p, kind), '', { origin, path: '/api/providers/' + p, maxAge: 0 });
 }
 // Each encrypted cookie is bound to a single provider, purpose, origin and authenticated Relay user.
-function aad(ctx: Context, kind: string) { return Buffer.from(JSON.stringify([ctx.origin, ctx.provider, ctx.user, kind])); }
+function aad(ctx: Context, kind: string) { return Buffer.from(JSON.stringify([ctx.origin, ctx.provider, ctx.config.clientId, ctx.user, kind])); }
 function seal(ctx: Context, kind: string, values: Record<string, string>, ttl: number) {
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', digest('relay:providers:v1:' + ctx.config.key), iv);
@@ -71,15 +71,20 @@ export async function finishGrant(req: Request, ctx: Context, transport: typeof 
         body: new URLSearchParams({ code, redirect_uri: callback(ctx), grant_type: 'authorization_code',
           client_id: ctx.config.clientId, client_secret: ctx.config.clientSecret, code_verifier: flow.verifier! }),
       });
-      const reply = response.ok ? await response.json() : null;
+      if (!response.ok) await response.body?.cancel();
+      const bytes = response.ok ? await readLimited(response, 32 * 1024) : null;
+      const reply = bytes ? JSON.parse(new TextDecoder('utf-8', {fatal:true}).decode(bytes)) : null;
       const token = reply?.access_token;
       const lifetime = Math.min(3600, Number(reply?.expires_in ?? 3660) - 60);
-      if (typeof token === 'string' && token.length > 0 && token.length <= 2400 && Number.isFinite(lifetime) && lifetime > 0) {
+      if (typeof token === 'string' && /^[\x21-\x7e]{1,2400}$/.test(token) && !reply.error &&
+          (reply.token_type === undefined || String(reply.token_type).toLowerCase() === 'bearer') &&
+          Number.isFinite(lifetime) && lifetime >= 1) {
         headers.append('Set-Cookie', seal(ctx, 'grant', { token }, Math.floor(lifetime)));
         ok = true;
       }
     } catch { /* Never forward the provider's token response or raw failure. */ }
   }
+  if (!ok) headers.append('Set-Cookie', removeGrant(ctx.origin, ctx.provider));
   headers.set('Location', ctx.origin + dest + (ok ? '' : '&consent=failed'));
   return new Response(null, { status: 303, headers });
 }

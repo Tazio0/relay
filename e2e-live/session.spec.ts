@@ -1,0 +1,95 @@
+import { expect, test } from '@playwright/test';
+import { createWorkspace, seed, seedRepository, signUp, uniqueEmail, userId } from './helpers.ts';
+
+test('signing out clears a second tab with the assistant open and requires a new session', async ({
+  page,
+  context,
+}) => {
+  await signUp(page, uniqueEmail('tabs'));
+  await createWorkspace(page, 'Private workspace', 'Owner');
+  const peer = await context.newPage();
+  const before = page.url();
+  await peer.goto(before);
+  await peer.getByRole('button', { name: 'AI assistant' }).click();
+  await peer.getByLabel('Question', { exact: true }).fill('Question visible only while signed in');
+  const clearing = page.waitForResponse((r) => r.url().endsWith('/api/providers') && r.request().method() === 'DELETE');
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  const cleared = await clearing;
+  expect(cleared.status()).toBe(200);
+  expect((await cleared.headerValues('set-cookie')).filter((c) => c.includes('Max-Age=0'))).toHaveLength(5);
+  await expect(page).toHaveURL(/\/sign-in$/);
+  await expect(peer).toHaveURL(/\/sign-in\?next=/);
+  await expect(peer.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
+  await expect(peer.getByRole('dialog')).toHaveCount(0);
+  await peer.goto(before);
+  await expect(peer).toHaveURL(/\/sign-in\?next=/);
+  await expect(peer.getByText('Private workspace')).toHaveCount(0);
+});
+
+test('session expiry detected on focus removes visible workspace data', async ({ page }) => {
+  await signUp(page, uniqueEmail('expired'));
+  await createWorkspace(page, 'Team private', 'Operator');
+  await page.getByRole('button', { name: 'AI assistant' }).click();
+  await page.route('**/auth/get-session', (r) => r.fulfill({ json: { data: { session: null }, error: null } }));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page).toHaveURL(/\/sign-in\?next=/);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByText('Team private')).toHaveCount(0);
+});
+
+test('expired repository access stops sharing before another provider request', async ({ page, request }) => {
+  let sent = 0;
+  await page.route('**/api/assistant', (route) => {
+    sent++;
+    return route.fulfill({ json: { answer: 'Check the branch.' } });
+  });
+  const email = uniqueEmail('agent-scope');
+  await signUp(page, email);
+  const ws = await createWorkspace(page, 'Manager', 'Owner');
+  const user = await userId(request, email);
+  const repo = await seedRepository(request, ws, user, 'team/internal', { visibility: 'private' });
+  await seed(
+    request,
+    "insert into public.repo_entitlements(workspace_id,repository_id,user_id,expires_at) values ($1,$2,$3,now()+interval '5 minutes')",
+    [ws, repo, user],
+  );
+  await page.reload();
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('AI assistant').click();
+  const dialog = page.getByRole('dialog', { name: 'AI assistant' });
+  await dialog.getByText('Preview shared data').click();
+  await expect(dialog.locator('pre')).toContainText('team/internal');
+  await dialog.getByLabel('Model ID').fill('example');
+  await dialog.getByLabel('API key', { exact: true }).fill('sk-' + 'example'.repeat(4));
+  await dialog.getByLabel('Question', { exact: true }).fill('Which branch?');
+  await button('Ask').click();
+  await expect(dialog.locator('.agent-answer')).toBeVisible();
+  await seed(
+    request,
+    "update public.repo_entitlements set expires_at=now()-interval '1 minute',verified_at=now()-interval '2 minutes' where workspace_id=$1 and repository_id=$2",
+    [ws, repo],
+  );
+  await button('Ask').click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText('This workspace is empty.', { exact: true })).toBeVisible();
+  await button('AI assistant').click();
+  await dialog.getByText('Preview shared data').click();
+  await expect(dialog.locator('pre')).not.toContainText('team/internal');
+  await expect(dialog.getByLabel('API key', { exact: true })).toHaveValue('');
+  expect(sent).toBe(1);
+});
+
+test('reset tokens leave the URL and sign-in errors do not echo provider details', async ({ page }) => {
+  await page.goto('/sign-in?token=temporary-reset-example');
+  await expect(page.getByLabel('New password', { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/sign-in$/);
+  await page.getByRole('button', { name: 'Back to sign in' }).click();
+  await page.route('**/auth/sign-in/email', (r) =>
+    r.fulfill({ json: { data: null, error: { message: 'private provider diagnostic' } } }),
+  );
+  await page.getByLabel('Email address').fill(uniqueEmail('failure'));
+  await page.getByLabel('Password', { exact: true }).fill('temporary');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('Check your email and password');
+  await expect(page.getByText('private provider diagnostic')).toHaveCount(0);
+});

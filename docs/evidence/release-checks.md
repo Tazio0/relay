@@ -2,6 +2,23 @@
 
 The candidate is on the private `relay/takeover` branch. No hosted environment has been signed off.
 
+## Phase 4 access and session checks on 15 December 2026
+
+Starting revision `1c95de8`. The changes cover permissions, sign-out, assistant sharing and [request limits](../../README.md#sessions-and-request-limits).
+
+| Scenario | Expected result | Repeatable check |
+| --- | --- | --- |
+| Two tabs share a login | Signing out closes both workspaces, expires five provider cookies and ends active MCP reads | `npm run test:local`, `npm run test:agent`, `e2e-live/session.spec.ts` |
+| Private repository access expires | The next question stops before the provider receives it. Reopening the assistant shows no private repository or saved key | `tests/db/monitors.test.ts`, `e2e-live/session.spec.ts` |
+| Two owners edit the same membership version | One change commits. The other returns a stale version error without overwriting the first | `tests/db/collaboration.test.ts` |
+| Login or reset fails | The reset token leaves the address bar and the page uses a local message instead of provider diagnostics | `e2e-live/session.spec.ts` |
+| Provider consent ends or the client ID changes | Old credentials cannot be reused. Failed callbacks clear both the state and grant cookies | `tests/server/providerPicker.test.ts` |
+| A second AI question overlaps the first or hits a provider cooldown | The worker returns HTTP 429 with a retry delay. Another account can still ask a question | `tests/server/assistant.test.ts`, `tests/server/limits.test.ts` |
+
+The full local verification run passed lint, TypeScript, both builds, 454 automated tests with none skipped, 84 public browser checks and 32 signed-in browser checks. The signed-in build uses emulated authentication and PostgreSQL 16. All three independent checks against the running local Amplify stack passed, including the three-account collaboration test and the MCP process test.
+
+GitHub and GitLab grant exchanges and AI responses in these checks use fixtures. No provider registration, model billing or hosted AWS services are required. Confirm the production origin, live OAuth redirects, hosted session behaviour and any cross-worker limits on the eventual preview.
+
 ## Workspace assistant and mobile controls on 15 December 2026
 
 Starting revision `e299f81`. Read-only AI assistance is opt-in per developer and workspace. The [setup instructions](../../README.md#ask-about-a-workspace) cover sharing, provider costs, expiry and revocation.
