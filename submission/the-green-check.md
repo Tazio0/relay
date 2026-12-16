@@ -4,6 +4,12 @@
 
 The question that gets you out of bed is “Which commit was green?” The answer at the end is the exact revision in the release handoff. Use your own voice. The [timed captions](the-green-check.srt) double as the complete narration script. Square brackets are sounds. Leave the gaps quiet. Adjust the captions to the final dialogue after recording.
 
+## Narrated review cut
+
+The private review cut uses an animated notebook and clock, a synthetic Kokoro narrator and the recording below. It includes a short architecture sequence at 2:13. The edit kit has its own English captions, separate narration and chimes, a clean edit and the silent original recording. Use its captions for this cut. Keep the original script above for a live-action take.
+
+Before release, review the spoken name, credits and third-party rights. Retain the simulated event labels. If using the synthetic track, identify it in the video description. Replace the closing card with one that includes the verified public address once hosting is ready.
+
 ## Get the screen footage
 
 On Linux, follow the [setup and verification prerequisites](../README.md#verify) including `npm ci`, Chromium with Playwright’s video encoder and disposable PostgreSQL 16. From the repository root run the following.

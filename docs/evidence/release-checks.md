@@ -18,6 +18,8 @@ Starting revision `0f28492`. Anonymous API reads and a separate read-only GitHub
 
 Use [the public branch checks](../../README.md#check-a-public-branch) to sample current provider state. Results can change as branches advance. The portfolio workflow gate and dependency manifest were supplied to the domain code for this replay. There was no private installation, signed delivery, cloud deployment or chargeable model call. The local browser and MCP checks used test authentication and PostgreSQL 16.
 
+The full verification workflow for [954d645](https://github.com/Tazio0/relay/actions/runs/49869366588) passed on GitHub with 462 automated tests, 84 public browser checks and 35 signed-in browser checks. The recording exposed an owner label wrapping mid-word. The follow-up story test checks that “Unassigned” and “2 steps” remain legible on one line in the desktop table.
+
 ## Phase 4 access and session checks on 15 December 2026
 
 Starting revision `1c95de8`. The changes cover permissions, sign-out, assistant sharing and [request limits](../../README.md#sessions-and-request-limits).

@@ -181,8 +181,19 @@ test('The Green Check follows a late change through recovery to a fresh handoff'
     expect((await affectedLabels(page)).sort()).toEqual([
       'API documentation', 'Contract tests', 'Mobile app', 'Orders API', 'Partner onboarding documentation for the orders API',
     ]);
+    const impact = page.getByRole('table', { name: /need review/i });
+    for (const name of ['Unassigned', '2 steps']) {
+      const cell = impact.getByRole('cell', { name, exact: true }).first();
+      await expect(cell).toBeVisible();
+      const lines = await cell.evaluate(el => {
+        const text = document.createRange();
+        text.selectNodeContents(el);
+        return text.getClientRects().length;
+      });
+      expect(lines, `Impact table should keep "${name}" on one line`).toBe(1);
+    }
     await frame(page.getByTestId('live-impact-summary-detail'), 6);
-    await frame(page.getByRole('table', { name: /need review/i }), 10);
+    await frame(impact, 10);
     const excluded = page.locator('section', { has: page.getByRole('heading', { name: 'Not on the list, and why' }) });
     await expect(excluded).toContainText('Brand assets');
     await frame(excluded, 5);

@@ -363,6 +363,8 @@ body:has(dialog[open]) { overflow:hidden; }
 .sidenav { scroll-padding-inline: 8px; }
 .sidenav button[aria-current="page"] { background: var(--surface); }
 .table-wrap td { overflow-wrap: anywhere; }
+.table-wrap td.impact-reach { white-space: nowrap; }
+.table-wrap td.impact-owner { min-width: 8.5rem; }
 .branch-badge { display: inline-flex; align-items: center; gap: 6px; }
 .branch-badge::before { content: ""; width: 7px; height: 7px; border: 1px solid currentColor; border-radius: 50%; flex: none; }
 .branch-badge[data-state="Ready"]::before, .branch-badge[data-state="Not ready"]::before { background: currentColor; }

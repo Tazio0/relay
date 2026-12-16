@@ -29,8 +29,8 @@ function ImpactTable({ analysis, c, onSelect, selectedId }: { analysis: Analysis
                 <button type="button" className="rowbtn" onClick={() => onSelect(a.id)} aria-pressed={selectedId === a.id}>{a.label}</button>
               </th>
               <td><StatePill state={a.confidence} /></td>
-              <td>{a.direct ? 'Direct' : `${a.hops} steps`}</td>
-              <td>{memberName(c.snap, a.owner)}</td>
+              <td className="impact-reach">{a.direct ? 'Direct' : `${a.hops} steps`}</td>
+              <td className="impact-owner">{memberName(c.snap, a.owner)}</td>
               <td>{a.reason}</td>
             </tr>
           ))}
