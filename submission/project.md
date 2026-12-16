@@ -1,7 +1,17 @@
-# Relay — Completion doesn't mean consistency
+# Relay
 
-Category: #workplace-efficiency
+#workplace-efficiency
 
-Relay helps software teams discover which completed work needs checking again after a change, why it matters, who can help and what evidence a release needs before it is ready again. It combines a dependency graph, deterministic impact analysis, recovery planning, scoped collaboration and revision-specific release evidence. Teams start with an empty workspace and bring their own repository or dependency manifest.
+A team signs off on a release. Then somebody changes one line. Relay traces what depends on that change, helps the team agree on a recovery plan and checks which evidence still applies to the commit they intend to ship. The release handoff shows why the team can trust that revision or what still needs checking.
 
-Solo entrant: Tazio Petersen. Development was assisted by Claude and ChatGPT. [App]({{APP_URL}}) · [Source]({{REPO_URL}}) · [Recording]({{VIDEO_URL}})
+Built by Tazio Petersen, solo, with coding assistance from Claude and ChatGPT. Relay uses AWS Amplify for authentication and shared PostgreSQL data.
+
+[Try Relay]({{APP_URL}}) · [Read the source](https://github.com/Tazio0/relay) · [Watch the demo]({{VIDEO_URL}})
+
+## Try it without signing in
+
+1. Save [this example manifest](https://github.com/Tazio0/relay/blob/main/tests/fixtures/manifests/parcelroom.relay.json) from the repository.
+2. On the home page choose **Check a manifest locally**, then **Choose a file** and **Check the manifest**.
+3. Enter `db/migrations/rename.sql` under **Changed file paths**. Follow the effect on the Orders API. Add `unmapped/example.txt` on another line and check how Relay reports an unknown path.
+
+This example maps a checkout UI. The recording uses a separate mobile app example in a signed-in test workspace. New workspaces start empty.

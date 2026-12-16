@@ -22,6 +22,8 @@
     "test:db": "node --test \"tests/db/*.test.ts\"",
     "test:e2e": "playwright test",
     "verify": "node scripts/verify.mjs",
+    "submission:prepare": "node scripts/validate-submission.mjs --draft",
+    "submission:record": "npm run build:e2e-live && RELAY_RECORD_STORY=1 npm run test:e2e-live -- story.spec.ts --grep 'The Green Check' --output=test-results/film",
     "submission:check": "node scripts/validate-submission.mjs",
     "test:github": "node --test \"tests/github/*.test.ts\"",
     "test:server": "node --test \"tests/server/*.test.ts\"",

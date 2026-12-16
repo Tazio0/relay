@@ -1,27 +1,33 @@
 # Relay submission checklist
 
-Solo entry by Tazio Petersen. Category **#workplace-efficiency**. [Official overview and rules](https://builder.aws.com/build/hackathons/f6996585-e410-3e91-911c-cffaf779e7ae/amplify-your-ideas) checked 13 December 2026. Deadline 15 January 2027 at 11:59 pm Pacific time, or 16 January at 09:59 in Cape Town. Target completion on 14 January.
+Tazio Petersen · solo · #workplace-efficiency
 
-## Verified locally
+[Competition overview](https://builder.aws.com/build/hackathons/f6996585-e410-3e91-911c-cffaf779e7ae/amplify-your-ideas) and [official rules](https://builder.aws.com/build/hackathons/f6996585-e410-3e91-911c-cffaf779e7ae/amplify-your-ideas?tab=rules) reviewed 16 December 2026. Target 14 January. Entries close **15 January 2027 at 23:59 PST**, which is **16 January at 09:59 in Cape Town**. Judging runs through 12 February at 23:59 PST, or 13 February at 09:59 in Cape Town. Check the live rules again before entry.
 
-- [x] One project category, MIT licence, author credit and [README](../README.md) with local startup instructions.
-- [x] [Local evidence](../docs/evidence/release-checks.md) covers release decisions, collaboration, restricted inputs, signed test payloads and browser journeys.
-- [x] [Agent Toolkit use](../docs/evidence/laptop-verification.md) during the earlier local backend run is documented. The latest local runtime accepted all fourteen migrations.
-- [x] [Article](article.md) exceeds 500 body words. [Cost estimate](costs.md) includes assumptions and a pricing link.
-- [x] Two-account onboarding, persisted tutorial choice, a workspace invitation and Settings replay checked on the local Amplify backend.
+## Prepared privately
 
-## Blocked on account access
+- [x] [Project copy and signed-out walkthrough](project.md), [article draft](article.md), [cost estimate](costs.md), [film plan](the-green-check.md), [caption track](the-green-check.srt) and [description](video-description.md).
+- [x] [README](../README.md), [MIT licence](../LICENSE), one category, sole author credit and coding assistance disclosure.
+- [x] [Earlier local Amplify run](../docs/evidence/laptop-verification.md) records the use of the Amplify skill. The migration count there describes that run only.
+- [x] [Phase 4 results](../docs/evidence/release-checks.md) cover local Amplify sessions, three-account collaboration, permissions, an MCP client process and the isolated browser suites. Git grants and AI provider responses used fixtures.
 
-- [ ] Verify the Agent Toolkit installation and use evidence against the current rules. Preserve a redacted capture of the installation and the build step.
-- [ ] Confirm the authorized AWS account, Basic plan and available backend allowance. Run the [preview checks](../docs/preview.md) with all migrations.
-- [ ] Validate actual sign-in, the authenticated Data API and one real read-only GitHub App connection. Record supported sources and omissions.
-- [ ] Confirm final cost assumptions using the account usage dashboard and include any observed charges separately.
+Run `npm run submission:prepare` offline after editing. It checks the draft, including the narration track. The two missing addresses are allowed here. A passing draft check makes no claims about publishing or eligibility.
 
-## Awaiting Tazio's approval or action
+## Evidence and preview
 
-- [ ] Confirm eligibility, originality, solo status, a single entry, use of AI assistance and rights to every asset.
-- [ ] Approve production hosting. Verify the public app, account creation and sign-in from an anonymous browser. Keep it available throughout judging.
-- [ ] Approve release of the reviewed source. Verify the published default branch contains the app, README and MIT licence and is reachable without authentication.
-- [ ] Record the spoken competition disclosure and narration. Check that the final edit runs under three minutes. Publish with the required first hashtag and verify signed-out playback.
-- [ ] Review personal reflections and provider claims. Put the verified app, repository and video URLs into the project and article, and the app and repository URLs into the description. Remove the draft marker after review.
-- [ ] Check current rules, run `npm run submission:check`, review the final entry and authorize submission separately. Record confirmation after submission.
+- [ ] Confirm eligibility, Builder ID, one original and previously unpublished entry, sole authorship, third-party rights and applicable AI disclosures.
+- [ ] Keep redacted evidence of the AWS Agent Toolkit installation and use of its AWS Amplify skill during a build. Match it to the revision and the current entry form.
+- [ ] Confirm access to the intended AWS account, free tier, remaining allowances and permission to deploy. Run the [preview checks](../docs/preview.md) against the current migrations.
+- [ ] Verify hosted email sign-in, authenticated reads, roles and revocation. Exercise any advertised provider integrations with authorized accounts or leave them disabled and remove unverified claims.
+- [ ] Check actual hosting usage and charges. Update the cost paragraph with the period and distinguish projections from observed amounts.
+- [ ] Confirm the film’s narration and first-person article match Tazio’s experience. Review test-data labels, rights, names, credits and the spoken competition disclosure. Verify the final cut is under three minutes and sync the captions.
+
+## Publish only with approval
+
+- [ ] Review history, secrets, dependencies and licence. With approval, publish the reviewed code on the public default branch. Test signed-out access to the code, README, licence and example manifest.
+- [ ] With approval, make the Amplify app publicly reachable by judges and automated scoring. In a clean browser run the signed-out walkthrough in the project copy, then verify onboarding. Keep it available throughout judging.
+- [ ] Fill in the app address and check the repository address in the video description. With approval publish the film on YouTube, retaining the first hashtag. Verify signed-out playback and subtitles.
+- [ ] Put both public addresses into the article and project, verify all three links, and remove the article draft comment. With approval, publish on AWS Builder Center with the matching tag. Save the public article URL and verify its links while signed out.
+- [ ] Review the final form, all links, eligibility and current rules with Tazio. Get separate approval for submission.
+
+Run `npm run submission:check` after the reviews. It checks the public destinations anonymously once the links are filled. A web response alone cannot prove playback, permissions or uptime. Submit only after the checks and approval. Retain the receipt privately and monitor the judging period for finalist updates.

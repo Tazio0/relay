@@ -1,6 +1,7 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { MANIFEST } from './fixtures.ts';
-import { announced, createWorkspace, importManifest, open, recordChange, seed, seedCheck, seedRepository, SHA1, SHA2, signUp, uniqueEmail, userId, workspaceId } from './helpers.ts';
+import { affectedLabels, announced, createWorkspace, importManifest, open, recordChange, seed, seedCheck, seedRepository, SHA1, SHA2, signUp, uniqueEmail, userId, workspaceId } from './helpers.ts';
 
 // The headline story on the production screens: done and proven, then needing proof again after the revision moves,
 // then ready again only with fresh evidence for the new revision.
@@ -140,4 +141,97 @@ test('switching branch on the same SHA invalidates the old lead decision', async
   await expect(page.locator('[data-gate="lead-signoff"]')).toHaveAttribute('data-state', 'stale');
   await page.getByRole('button', { name: 'Sign off as Alice' }).click();
   await expect(pill(page)).toContainText('Ready');
+});
+
+// One continuous take on the same workspace, with the production UI and an isolated test provider.
+// CI exercises all decisions. The optional recording starts only after sign-up and setup.
+test('The Green Check follows a late change through recovery to a fresh handoff', async ({ page, request }, info) => {
+  const { ws, repo } = await readyOnFirstRevision(page, request);
+  const recording = process.env.RELAY_RECORD_STORY === '1';
+  const progress = page.getByTestId('gate-progress');
+  const sign = page.getByRole('button', { name: 'Sign off as Alice' });
+  const change = 'Rename orders.total to orders.amount';
+  const frame = async (focus: ReturnType<Page['locator']>, seconds: number) => {
+    if (!recording) return;
+    await focus.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await delay(seconds * 1000);
+  };
+
+  if (recording) {
+    info.setTimeout(240_000);
+    await page.screencast.start({ path: info.outputPath('the-green-check.webm'), size: { width: 1440, height: 900 } });
+  }
+  try {
+    await frame(progress, 5);
+    await page.getByLabel('Commit id').fill(SHA2);
+    await frame(page.getByLabel('Commit id'), 4);
+    await page.getByRole('button', { name: 'Save candidate' }).click();
+    await expect(progress).toContainText('0 of 2');
+    await expect(pill(page)).toContainText('Needs verification');
+    await frame(progress, 6);
+
+    const suite = page.locator('[data-gate="contract-suite"]');
+    await suite.getByText('Not counted (1)').click();
+    await expect(suite).toContainText('100, attempt 1, success');
+    await frame(suite, 7);
+
+    await recordChange(page, change, ['Orders migration']);
+    await open(page, 'Impact');
+    await expect(page.getByTestId('live-impact-summary-detail')).toContainText(/5/);
+    expect((await affectedLabels(page)).sort()).toEqual([
+      'API documentation', 'Contract tests', 'Mobile app', 'Orders API', 'Partner onboarding documentation for the orders API',
+    ]);
+    await frame(page.getByTestId('live-impact-summary-detail'), 6);
+    await frame(page.getByRole('table', { name: /need review/i }), 10);
+    const excluded = page.locator('section', { has: page.getByRole('heading', { name: 'Not on the list, and why' }) });
+    await expect(excluded).toContainText('Brand assets');
+    await frame(excluded, 5);
+
+    // Show the role picker only. Never create or display a bearer link in the footage.
+    await open(page, 'Members');
+    await page.getByLabel('Role they get').selectOption('contributor');
+    await frame(page.getByLabel('Role they get'), 5);
+    await open(page, 'Recovery');
+    const strategy = page.getByRole('radio', { name: /^Map it back/ });
+    await strategy.check();
+    await frame(strategy, 5);
+    await page.getByRole('button', { name: 'Propose this plan' }).click();
+    await expect(page.getByTestId('proposed-plan')).toBeVisible();
+    await frame(page.getByTestId('proposed-plan'), 4);
+    await page.getByRole('button', { name: 'Approve this plan' }).click();
+    await expect(page.getByTestId('approved-plan')).toBeVisible();
+    await frame(page.getByTestId('approved-plan'), 3);
+    await open(page, 'Workboard');
+    const remaining = page.getByRole('button', { name: 'Mark done', exact: true });
+    await expect(remaining.first()).toBeVisible();
+    await frame(remaining.first(), 5);
+    for (let n = await remaining.count(); n > 0; n--) {
+      await remaining.and(page.locator(':enabled')).first().click();
+      await expect(remaining).toHaveCount(n - 1);
+    }
+    await frame(page.getByRole('button', { name: 'Reopen', exact: true }).first(), 3);
+
+    await open(page, 'Releases');
+    await expect(progress).toContainText('0 of 2');
+    await expect(sign).toBeDisabled();
+    await frame(progress, 6);
+    await seedCheck(request, ws, 'Release v1.0', 'contract-suite', repo, SHA2, 'success', '200');
+    await page.getByRole('button', { name: 'Refresh' }).click();
+    await expect(progress).toContainText('1 of 2');
+    await expect(pill(page)).not.toContainText('Ready');
+    await frame(progress, 7);
+    await expect(sign).toBeEnabled();
+    await frame(sign, 4);
+    await sign.click();
+    await expect(pill(page)).toContainText('Ready');
+    await expect(progress).toContainText('2 of 2');
+    await frame(progress, 7);
+    const handoff = page.getByTestId('handoff');
+    await expect(handoff).toContainText(SHA2);
+    await expect(handoff).toContainText(change);
+    await expect(handoff).toContainText('2 of 2 current for this revision');
+    await frame(handoff, 8);
+  } finally {
+    if (recording) await page.screencast.stop();
+  }
 });

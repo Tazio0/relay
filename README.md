@@ -123,6 +123,8 @@ Verification runs lint, type checks, automated tests, a production build and bro
 
 ## Release status
 
-The official local Amplify backend has been exercised with two accounts. Read-only probes reached a private GitHub repository with an existing CLI session and a public GitLab project anonymously. Hosted Amplify permissions, GitHub and GitLab OAuth sign-in and grant exchanges, private access through the registered apps, signed GitHub delivery and rollback remain open. A passing CI run alone does not establish release readiness. Run `npm run release:check -- https://your-host` against the target origin, then complete the [authenticated preview checks](docs/preview.md).
+The local Amplify backend has been exercised with three independent accounts. Read-only probes reached a private GitHub repository with an existing CLI session and a public GitLab project anonymously. Hosted Amplify permissions, GitHub and GitLab OAuth sign-in and grant exchanges, private access through the registered apps, signed GitHub delivery and rollback remain open. A passing CI run alone does not establish release readiness. Run `npm run release:check -- https://your-host` against the target origin, then complete the [authenticated preview checks](docs/preview.md).
 
-The [submission checklist](submission/checklist.md) tracks the separate competition requirements. Run `npm run submission:check` to identify missing links and outstanding reviews.
+## Competition materials
+
+Start with the [submission checklist](submission/checklist.md), [article](submission/article.md) and [The Green Check](submission/the-green-check.md). Run `npm run submission:prepare` for an offline draft check. On Linux with the verification prerequisites, `npm run submission:record` records the signed-in story with simulated provider events in an isolated test workspace. The WebM stays under `test-results/film/`. Run `npm run submission:check` to check public links and outstanding reviews before entry. None of these commands publishes anything.
