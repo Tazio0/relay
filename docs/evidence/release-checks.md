@@ -2,6 +2,22 @@
 
 The candidate is on the private `relay/takeover` branch. No hosted environment has been signed off.
 
+## Phase 6 checks on 16 December 2026
+
+Starting revision `0f28492`. Anonymous API reads and a separate read-only GitHub connection supplied the evidence below. No test changes were pushed to the monitored repositories.
+
+| Check | Observation |
+| --- | --- |
+| [Portfolio](https://github.com/Tazio0/portfolio) at `4503e3f57d12` | Three successful check runs and one successful workflow result. No blocking issues or review gaps under the default branch policy. |
+| Real revision change | Replayed [run 47396140814](https://github.com/Tazio0/portfolio/actions/runs/47396140814) on `a0263c5e1b73`, then selected `4503e3f57d12` with only that old evidence. The workflow gate became stale. [Run 48799307867](https://github.com/Tazio0/portfolio/actions/runs/48799307867) restored it. |
+| Dependency mapping | The real change touched `index.html` and `public/index.html`. A temporary reviewed manifest linked the entry to the browser tests and the public copy to the workflow’s distribution comparison. Both the test suite and workflow came up for review. |
+| [GitLab CLI](https://gitlab.com/gitlab-org/cli) at `34f3cf69f9ad` | The project-wide latest pipeline belonged to a merge request. The corrected default-branch summary matched the successful pipeline at the exact main branch commit. |
+| Candidate control | Both live branch checks returned Ready for the observed commit and Unknown for a different candidate in memory. |
+| Session isolation | Independent browser contexts exercised task updates, stale edits, role changes and removal. A separate Node MCP process paired to the isolated workspace, saw a new release and lost access after disconnect and cross-tab sign-out. |
+| Screen recording | The first recording had an 800-pixel capture in a 1440-pixel frame. Disabling trace capture for the recording command produced full-width 1440 × 900 footage. |
+
+Use [the public branch checks](../../README.md#check-a-public-branch) to sample current provider state. Results can change as branches advance. The portfolio workflow gate and dependency manifest were supplied to the domain code for this replay. There was no private installation, signed delivery, cloud deployment or chargeable model call. The local browser and MCP checks used test authentication and PostgreSQL 16.
+
 ## Phase 4 access and session checks on 15 December 2026
 
 Starting revision `1c95de8`. The changes cover permissions, sign-out, assistant sharing and [request limits](../../README.md#sessions-and-request-limits).

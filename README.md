@@ -83,9 +83,24 @@ On Windows use `aws amplifygen3 local run` directly. Open the frontend address p
 
 Running `npm run dev` separately starts only the web server. For sign-in, it needs the backend URL and publishable key in [.env.example](.env.example). Missing configuration is reported on screen. No example account or populated workspace is supplied.
 
+## Check a public branch
+
+Run either command with an existing public repository. The optional last argument is the branch. Replace the examples with your own GitHub owner and repository or numeric GitLab project ID.
+
+```sh
+npm run check:repo -- github Tazio0/portfolio main
+npm run check:repo -- gitlab 34675721 main
+```
+
+These checks use anonymous, read-only provider requests and Relay’s default branch policy. They never send stored grants, create a workspace or write to a repository. The report includes the observed commit and a control that changes the candidate only in memory. A different candidate must return **Unknown**. Exit code 0 means the branch passed, 1 means it did not reach Ready and 2 means the check could not run. Anonymous API quotas and unavailable review or protection data can prevent a complete result. A branch check cannot sign off a release.
+
+## Check sign-in configuration
+
+Run `npm run auth:check` in the project folder to check local settings for each sign-in and repository connection separately. It prints missing variable names and never contacts a provider. Follow the [registration steps](docs/preview.md#sign-in-and-repository-access) before running `npm run auth:configure`. A temporary error loading sign-in methods can now be retried without losing the email address you entered.
+
 ## Connect GitLab.com
 
-The [provider setup guide](docs/preview.md#sign-in-and-repository-access) covers both providers. GitLab uses a separate read-only grant. The picker lists active projects you belong to, including projects in subgroups. Relay reads the default branch and compares revisions on refresh. It reports limited summaries of open issues, merge requests and recent pipelines. Use **Sync now** with a current grant. Automatic catch-up on entry can also use the current grant. GitLab has no background worker or webhook ingestion. Use the branch inspector for SHA-specific pipelines and review evidence. Regular release gates for GitLab use manual sign-off. The default-branch summary cannot approve a release.
+The [provider setup guide](docs/preview.md#sign-in-and-repository-access) covers both providers. GitLab uses a separate read-only grant. The picker lists active projects you belong to, including projects in subgroups. Relay reads the default branch and compares revisions on refresh. It reports limited summaries of open issues, merge requests and the latest pipeline for the exact default branch revision. Use **Sync now** with a current grant. Automatic catch-up on entry can also use the current grant. GitLab has no background worker or webhook ingestion. Use the branch inspector for SHA-specific pipelines and review evidence. Regular release gates for GitLab use manual sign-off. The default-branch summary cannot approve a release.
 
 ## Connect GitHub
 

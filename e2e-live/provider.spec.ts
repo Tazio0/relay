@@ -80,3 +80,33 @@ test('only workspaces with delegated repository permission appear as destination
   await expect(choice).toContainText('Delegated workspace');
   await expect(choice).not.toContainText('Restricted workspace');
 });
+
+test('a temporary methods failure can be retried without losing the email or starting a grant', async ({ page }) => {
+  let attempts = 0;
+  await page.route('**/auth/methods', route => route.fulfill({ json: ++attempts === 1
+    ? {data:null,error:{message:'private upstream message'}}
+    : {data:{social:[{id:'github'}],oauth:[]},error:null} }));
+  await page.goto('/sign-in');
+  await expect(page.getByText('Could not load sign-in methods.')).toBeVisible();
+  await expect(page.getByText(/unavailable on this server|private upstream message/)).toHaveCount(0);
+  const email = page.getByLabel('Email address');
+  await email.fill('returning@example.test');
+  await page.getByRole('button',{name:'Try again',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Continue with GitHub'})).toBeEnabled();
+  await expect(page.getByRole('button',{name:'Continue with GitLab'})).toBeDisabled();
+  await expect(email).toHaveValue('returning@example.test');
+});
+
+test('retrying a linked account lookup keeps a linked identity disabled', async ({page}) => {
+  await signUp(page,uniqueEmail('retry-link'));
+  await page.route('**/auth/methods',r=>r.fulfill({json:{data:{social:[{id:'github'}],oauth:[]},error:null}}));
+  let attempts = 0;
+  await page.route('**/auth/list-accounts',r=>r.fulfill({json: ++attempts === 1
+    ? {data:null,error:{message:'private upstream message'}}
+    : {data:{accounts:[{providerId:'github'}]},error:null}}));
+  await page.goto('/app/settings');
+  await expect(page.getByText('Could not load sign-in methods.')).toBeVisible();
+  await expect(page.getByRole('button',{name:'GitHub · Link account'})).toHaveCount(0);
+  await page.getByRole('button',{name:'Try again',exact:true}).click();
+  await expect(page.getByRole('button',{name:'GitHub · Linked'})).toBeDisabled();
+});

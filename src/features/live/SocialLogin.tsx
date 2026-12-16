@@ -25,20 +25,51 @@ export function SocialReturn() {
   return problem ? <p role="alert">Sign-in did not finish. <a href="/sign-in">Return to sign in</a></p> : null;
 }
 
+// A failed methods request cannot tell us whether the server has registered a provider.
+function useMethods(withAccounts: boolean) {
+  const { auth } = useBackend();
+  const [attempt, setAttempt] = useState(0);
+  const [methods, setMethods] = useState<{ enabled: Provider[]; linked: string[] } | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const data = (await auth.getMethods?.())?.data;
+      if (!active) return;
+      if (!data) throw new Error('methods');
+      const entries = [...data.social, ...data.oauth];
+      const enabled = providers.filter(p => entries.some(item => item.id === p));
+      let linked: string[] = [];
+      if (withAccounts && enabled.length) {
+        const result = await auth.listAccounts();
+        if (!result.data) throw new Error('accounts');
+        linked = result.data.accounts.map(account => account.providerId);
+      }
+      if (active) setMethods({ enabled, linked });
+    })().catch(() => { if (active) setUnavailable(true); });
+    return () => { active = false; };
+  }, [auth, attempt, withAccounts]);
+  function retry() {
+    setUnavailable(false);
+    setAttempt(previous => previous + 1);
+  }
+  return { methods, unavailable, retry };
+}
+
+function MethodsRetry({ retry }: { retry: () => void }) {
+  const t = useText();
+  return <div className="notice err" role="alert">
+    {t('Could not load sign-in methods.')} <button type="button" className="btn btn-small" onClick={retry}>{t('Try again')}</button>
+  </div>;
+}
+
 export function SocialLogin({ next, disabled }: { next: string; disabled: boolean }) {
   const { auth } = useBackend();
   const t = useText();
-  const [enabled, setEnabled] = useState<string[] | null>(null);
+  const { methods, unavailable, retry } = useMethods(false);
+  const enabled = methods?.enabled;
   const [pending, setPending] = useState<Provider | null>(null);
   const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    let active = true;
-    if (!auth.getMethods) { setEnabled([]); return; }
-    void auth.getMethods().then(({data}) => {
-      if (active) setEnabled([...(data?.social ?? []), ...(data?.oauth ?? [])].map(p => p.id));
-    }).catch(() => { if (active) setEnabled([]); });
-    return () => { active = false; };
-  }, [auth]);
   async function login(provider: Provider) {
     setFailed(false); setPending(provider);
     try {
@@ -55,6 +86,7 @@ export function SocialLogin({ next, disabled }: { next: string; disabled: boolea
       <ProviderMark provider={p} />
       {t(pending === p ? 'Connecting…' : 'Continue with ' + names[p])}
     </button>)}
+    {unavailable && <MethodsRetry retry={retry} />}
     {enabled && providers.some(p => !enabled.includes(p)) && <small className="muted">{providers.filter(p=>!enabled.includes(p)).map(p=>names[p]).join(' / ')} · {t('Sign-in unavailable on this server')}</small>}
     {failed && <p className="notice err" role="alert">{t('Unable to start sign-in. Try again or use email.')}</p>}
     <div className="separator">{t('or use email')}</div>
@@ -70,25 +102,9 @@ export function ProviderMark({ provider }: {provider: Provider}) {
 export function LoginMethods() {
   const { auth } = useBackend();
   const t = useText();
-  const [available, setAvailable] = useState<Provider[]>([]);
-  const [linked, setLinked] = useState<string[]>([]);
+  const { methods, unavailable, retry } = useMethods(true);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(false);
-  useEffect(() => {
-    let active = true;
-    void (async () => {
-      const methods = (await auth.getMethods?.())?.data;
-      if (!active || !methods) return;
-      const enabled = providers.filter(p => [...methods.social, ...methods.oauth].some(x => x.id === p));
-      if (!enabled.length) return;
-      const result = await auth.listAccounts();
-      if (active && result.data) {
-        setAvailable(enabled);
-        setLinked(result.data.accounts.map(a => a.providerId));
-      }
-    })().catch(() => { if (active) setError(true); });
-    return () => { active = false; };
-  }, [auth]);
   async function link(provider: Provider) {
     setPending(true);
     setError(false);
@@ -100,7 +116,9 @@ export function LoginMethods() {
     setPending(false);
     setError(true);
   }
-  if (!available.length) return null;
+  if (unavailable) return <section className="stack card"><h2>{t('Sign-in methods')}</h2><MethodsRetry retry={retry} /></section>;
+  if (!methods?.enabled.length) return null;
+  const { enabled: available, linked } = methods;
   return <section className="stack card">
     <h2>{t('Sign-in methods')}</h2>
     <p className="muted">{t('Add another way to sign in to this account. Repository access is separate.')}</p>

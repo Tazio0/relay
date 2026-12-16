@@ -26,13 +26,25 @@ export class RateLimit extends Error {
   constructor(seconds: number) { super('rate-limit'); this.seconds = seconds; }
 }
 export function providerReader(provider: Provider, token: string, transport: typeof fetch = fetch, scope = ''): Read {
+  if (!token.trim()) throw new Error('authorize');
+  return reader(provider, token, transport, scope);
+}
+
+// Command-line public checks must never inherit a user's repository grant or cookies.
+export function publicProviderReader(provider: Provider, transport: typeof fetch = fetch): Read {
+  return reader(provider, null, transport, 'public');
+}
+
+function reader(provider: Provider, token: string | null, transport: typeof fetch, scope: string): Read {
   const base = provider === 'github' ? 'https://api.github.com' : 'https://gitlab.com/api/v4';
-  const grant = createHash('sha256').update(provider + ':' + token).digest('hex');
+  const grant = token === null ? 'anonymous-' + provider : createHash('sha256').update(provider + ':' + token).digest('hex');
   return async (path, graph) => {
     if (!path.startsWith('/') || /[\\#\r\n]/.test(path) || path.startsWith('//') ||
         !new URL(base + path).href.startsWith(base + '/') || (graph && (provider !== 'github' || path !== '/graphql')))
       throw new Error('provider-path');
-    const headers = new Headers({ Accept: 'application/json', Authorization: 'Bearer ' + token });
+    if (graph && token === null) throw new Error('forbidden');
+    const headers = new Headers({ Accept: 'application/json' });
+    if (token !== null) headers.set('Authorization', 'Bearer ' + token);
     if (provider === 'github') headers.set('X-GitHub-Api-Version', API_VERSION);
     if (graph) headers.set('Content-Type','application/json');
     // Never serve a cached body without the provider revalidating this exact grant and request.
@@ -45,7 +57,7 @@ export function providerReader(provider: Provider, token: string, transport: typ
       if (attempt) await delay(200 * 2 ** (attempt-1) + Math.random()*100);
       let reply: Response;
       try {
-        reply = await transport(base + path, {cache:'no-store', redirect:'error', headers,
+        reply = await transport(base + path, {cache:'no-store', redirect:'error', credentials:'omit', headers,
           ...(graph ? {method:'POST',body:JSON.stringify(graph)} : {}), signal:AbortSignal.timeout(8000)});
       } catch { if (attempt < 2) continue; throw new Error('network'); }
       if (reply.status === 304 && entry && headers.has('If-None-Match')) return JSON.parse(entry.text);
@@ -154,9 +166,15 @@ export async function gitlabSnapshot(read: Read, repo: Choice, previous: string 
   }
   const activity = await Promise.all([['issues','issues','issues'],['pull_requests','merge_requests','merge requests'],['checks','pipelines','pipelines']].map(async ([kind,endpoint,label]) => {
     try {
-      const items = list(await read(path + '/' + endpoint + '?per_page=20' + (endpoint === 'pipelines' ? '' : '&state=opened')));
-      const scope = endpoint === 'pipelines'
-        ? (items.length ? 'Latest pipeline · ' + String(items[0]?.status ?? 'unknown') + ' · ' + String(items[0]?.ref ?? '') : 'No visible pipelines.')
+      // A project-wide latest pipeline can be a merge request for a different revision.
+      const pipelines = endpoint === 'pipelines';
+      const suffix = pipelines
+        ? '?per_page=1&order_by=id&sort=desc&sha=' + head + '&ref=' + encodeURIComponent(repo.branch ?? '')
+        : '?per_page=20&state=opened';
+      const items = pipelines && !head ? [] : list(await read(path + '/' + endpoint + suffix));
+      if (pipelines && items.some(item => item.sha !== head || item.ref !== repo.branch)) throw new Error('provider-format');
+      const scope = pipelines
+        ? (items.length ? 'Latest pipeline · ' + String(items[0]?.status ?? 'unknown') + ' · ' + repo.branch + ' · ' + head?.slice(0,12) : 'No visible pipeline on the default branch revision.')
         : `${items.length}${items.length === 20 ? '+' : ''} open ${label}`;
       return { kind, state: 'limited', last_success_at: timestamp, scope_note: scope, omissions: ['Up to 20 results. No release gates are approved by this summary.'], next_action: 'Review on GitLab.' };
     } catch {

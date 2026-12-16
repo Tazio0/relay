@@ -37,7 +37,7 @@ const md = [
   '## Environment',
   '',
   `- Node ${process.version}, ${os.platform()} ${os.arch()}, ${cpus.length} logical CPUs (${cpus[0]?.model.replace(/\s+/g, ' ').trim() ?? 'unknown model'})`,
-  `- Measured on ${new Date().toISOString().slice(0, 10)} in the Claude Code cloud workspace used to build the project: a shared container, so absolute times vary between runs; a laptop or CI runner will differ.`,
+  `- Measured on ${new Date().toISOString().slice(0, 10)}. Timings depend on the host and other workloads.`,
   '- Graph: 2,000 resources, 6,000 dependencies (about one third inferred, about 1 in 50 pointing backwards so cycles exist), 20 isolated resources, 5 changed resources. Generated deterministically by `tests/perf/largeGraph.ts` (seed 20261212).',
   '',
   '## Timings (milliseconds)',

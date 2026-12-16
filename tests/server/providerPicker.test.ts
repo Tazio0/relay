@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import { startGrant, finishGrant, grant, grantConfig } from '../../src/server/providerAuth.ts';
-import { browse, normalizeRepo, gitlabSnapshot, gitlabAffectedResources, providerReader } from '../../src/server/providerRepos.ts';
+import { browse, normalizeRepo, gitlabSnapshot, gitlabAffectedResources, providerReader, publicProviderReader } from '../../src/server/providerRepos.ts';
 import { afterSocialLogin, consentUrl } from '../../src/live/providers.ts';
 
 const origin = 'https://relay.example';
@@ -69,11 +69,12 @@ it('maps changed paths on GitLab without storing file content or treating pipeli
   const result=await gitlabSnapshot(async path=>{
     if(path.includes('/branches/')) return {commit:{id:head}};
     if(path.includes('/compare?')) return {diffs:[{old_path:'a.ts',new_path:'b.ts',diff:'sensitive code'}]};
-    if(path.includes('/pipelines')) return [{status:'success',ref:'main'}];
+    if(path.includes('/pipelines')) return [{status:'success',ref:'main',sha:head}];
     if(path.includes('/issues')) throw new Error('denied');
     return [];
   },{id:5,name:'team/project',branch:'main',visibility:'private'},before);
   assert.equal(result.head,head);
+  assert.match(result.sources.find(s=>s.kind==='checks')!.scope_note,/success · main · d{12}/);
   assert.equal(result.complete,true);
   assert.deepEqual(result.changed,['a.ts','b.ts']);
   assert.ok(!JSON.stringify(result).includes('sensitive code'));
@@ -122,4 +123,37 @@ it('invalidates a failed or expired consent and binds grants to their registered
   const authorized=request(state,result.headers.getSetCookie().at(-1)!);
   assert.equal(grant(authorized,ctx),'test');
   assert.equal(grant(authorized,{...ctx,config:{...ctx.config,clientId:'new-client'}}),undefined);
+});
+
+it('rejects a successful GitLab pipeline for another request or an earlier commit', async () => {
+  const head = 'b'.repeat(40);
+  for (const pipeline of [{ref:'refs/merge-requests/7/merge',sha:head},{ref:'main',sha:'c'.repeat(40)}]) {
+    let checked = '';
+    const result = await gitlabSnapshot(async path => {
+      if (path.includes('/branches/')) return {commit:{id:head}};
+      if (!path.includes('/pipelines?')) return [];
+      checked = path;
+      return [{...pipeline,status:'success'}];
+    }, {id:5,name:'team/project',branch:'main',visibility:'private'},head);
+    assert.ok(checked.includes('sha='+head+'&ref=main'));
+    const summary = result.sources.find(s=>s.kind==='checks')!;
+    assert.equal(summary.last_success_at,null);
+    assert.doesNotMatch(summary.scope_note,/success/);
+  }
+});
+
+it('keeps anonymous reads separate from authenticated requests and refuses anonymous GraphQL', async () => {
+  let calls = 0;
+  const read = publicProviderReader('github', async (url,init) => {
+    calls++;
+    assert.equal(url,'https://api.github.com/repos/team/app');
+    assert.equal(init?.credentials,'omit');
+    assert.equal(init?.redirect,'error');
+    assert.equal(new Headers(init?.headers).has('authorization'),false);
+    return Response.json({id:12});
+  });
+  assert.deepEqual(await read('/repos/team/app'),{id:12});
+  await assert.rejects(read('/graphql',{query:'query {}',variables:{}}),/forbidden/);
+  assert.equal(calls,1);
+  assert.throws(()=>providerReader('github',''),/authorize/);
 });

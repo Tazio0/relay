@@ -494,6 +494,7 @@ const catalog: Record<string, [string, string]> = {
   "Working…": ["Besig…","Procesando…"],
   "Continue with GitHub": ["Gaan voort met GitHub","Continuar con GitHub"],
   "Continue with GitLab": ["Gaan voort met GitLab","Continuar con GitLab"],
+  "Could not load sign-in methods.": ["Kon nie aanmeldmetodes laai nie.","No se pudieron cargar los métodos de inicio de sesión."],
   "Sign-in unavailable on this server": ["Aanmelding is nie op hierdie bediener beskikbaar nie","Inicio de sesión no disponible en este servidor"],
   "Connecting…": ["Koppel tans…","Conectando…"],
   "or use email": ["of gebruik e-pos","o usa tu correo"],
