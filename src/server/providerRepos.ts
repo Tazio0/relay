@@ -79,7 +79,7 @@ function reader(provider: Provider, token: string | null, transport: typeof fetc
       const text = new TextDecoder().decode(bytes);
       const result: unknown = JSON.parse(text);
       const etag = reply.headers.get('etag');
-      if (!graph && etag && bytes.length < 256*1024 && !reply.headers.get('cache-control')?.includes('no-store')) {
+      if (!graph && !path.includes('/blobs/') && etag && bytes.length < 256*1024 && !reply.headers.get('cache-control')?.includes('no-store')) {
         for (const [id,old] of cache) if (old.until <= Date.now()) cache.delete(id);
         if (cache.size >= 64) cache.delete(cache.keys().next().value!);
         cache.set(key,{etag,text,until:Date.now()+90_000});

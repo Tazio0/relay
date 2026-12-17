@@ -6,6 +6,10 @@ import { consentUrl } from '../../live/providers.ts';
 import { canLead } from '../../live/derive.ts';
 import type { RepoRow } from '../../live/types.ts';
 import { when, type Ctx } from './common.tsx';
+import type { Diagram as Drawing, Job, Result } from '../../domain/project.ts';
+import { Diagram } from './Diagram.tsx';
+import { ProjectReport, CheckStatus, PipelineJobs } from './ProjectReport.tsx';
+import { useText } from '../preferences/Preferences.tsx';
 import { providerRequest } from './RepoPicker.tsx';
 
 type Detail = {
@@ -13,7 +17,19 @@ type Detail = {
   wiki: boolean;
   language: string;
   more: boolean;
-  items: { title: string; detail: string; path: string }[];
+  items: {
+    title: string;
+    detail: string;
+    path: string;
+    run?: number;
+    state?: Result;
+    time?: string;
+    head?: string;
+  }[];
+  jobs?: Job[];
+  diagram?: Drawing;
+  folders?: string[];
+  head?: string;
 };
 const errors: Record<string, string> = {
   authorize: 'Grant read access to inspect this repository.',
@@ -85,7 +101,13 @@ function Report({ monitor, now }: { monitor?: Monitor; now: Date }) {
   );
 }
 
-export function BranchInspector({ c, repo }: { c: Ctx; repo: RepoRow }) {
+export function BranchInspector({ c, repo, manage }: { c: Ctx; repo: RepoRow; manage?: boolean }) {
+  const t = useText();
+  const [branches, setBranches] = useState<string[]>([]);
+  const [nextBranchPage, setNextBranchPage] = useState(0);
+  const [folder, setFolder] = useState('');
+  const [run, setRun] = useState<number | null>(null);
+  const [runPage, setRunPage] = useState(1);
   const provider = repo.provider ?? 'github',
     gh = provider === 'github';
   const url = 'https://' + provider + '.com/' + repo.full_name + '/';
@@ -114,10 +136,12 @@ export function BranchInspector({ c, repo }: { c: Ctx; repo: RepoRow }) {
   const sections = {
     branches: 'Branches',
     commits: 'Commits',
+    pushes: 'Pushes',
+    packages: 'Diagrams',
     contributors: 'Contributors',
     requests: gh ? 'Pull requests' : 'Merge requests',
     issues: 'Issues',
-    pipelines: gh ? 'Workflow runs' : 'Pipelines',
+    pipelines: 'Pipelines',
     ...(!gh ? { boards: 'Boards', wiki: 'Wiki' } : {}),
   };
   useEffect(() => {
@@ -125,14 +149,24 @@ export function BranchInspector({ c, repo }: { c: Ctx; repo: RepoRow }) {
     const controller = new AbortController();
     setData(null);
     setProblem('');
+    if (section === 'classes' && !repo.content_inspection) {
+      setSection('packages');
+      return;
+    }
     if (branch)
       void providerRequest(
         provider,
-        { action: 'explore', workspace, repository, section, page, branch },
+        { action: 'explore', workspace, repository, section, page, branch, run, folder },
         controller.signal,
       )
         .then((result) => {
-          if (active) setData(result);
+          if (!active) return;
+          setData(result);
+          if (section === 'branches') {
+            const names = (result as Detail).items.map((i) => i.title).filter(isBranch);
+            setBranches((old) => [...new Set([...(page === 1 ? [] : old), ...names])]);
+            setNextBranchPage(result.more ? page + 1 : 0);
+          }
         })
         .catch((e) => {
           if (active) setProblem(errorText(e));
@@ -141,11 +175,25 @@ export function BranchInspector({ c, repo }: { c: Ctx; repo: RepoRow }) {
       active = false;
       controller.abort();
     };
-  }, [provider, workspace, repository, section, page, branch, revision]);
+  }, [provider, workspace, repository, section, page, branch, revision, run, folder, repo.content_inspection]);
+  useEffect(() => {
+    if (!data?.items.some((i) => i.state === 'running') && !data?.jobs?.some((j) => j.state === 'running')) return;
+    const timer = setInterval(() => {
+      if (!document.hidden) setRevision((n) => n + 1);
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [data]);
   const choose = (key: string) => {
     setSection(key);
     setPage(1);
   };
+  function changeBranch(name: string) {
+    setFolder('');
+    setRun(null);
+    setBranch(name);
+    setMessage('');
+    choose(section === 'branches' ? 'commits' : section === 'jobs' ? 'pipelines' : section);
+  }
   async function update(action: 'refresh' | 'monitor' | 'authorize') {
     setBusy(true);
     setMessage('');
@@ -185,8 +233,15 @@ export function BranchInspector({ c, repo }: { c: Ctx; repo: RepoRow }) {
         </span>
       </div>
       {data?.description && <p>{data.description}</p>}
-      <Report monitor={monitor} now={c.now} />
-      {lead && monitor && (
+      <ProjectReport c={c} repo={repo} />
+      {monitor?.branch === branch || !monitor ? (
+        <Report monitor={monitor} now={c.now} />
+      ) : (
+        <p className="muted small">
+          Monitoring {monitor.branch}. Browsing another branch keeps those requirements unchanged.
+        </p>
+      )}
+      {lead && monitor?.branch === branch && (
         <div className="btn-row">
           <button type="button" className="btn btn-small" disabled={busy} onClick={() => void update('refresh')}>
             Refresh evidence
@@ -196,7 +251,26 @@ export function BranchInspector({ c, repo }: { c: Ctx; repo: RepoRow }) {
       {busy && <p role="status">Synchronising…</p>}
       {message && <p role="status">{message}</p>}
       <div className="row between">
-        <b className="mono">Viewing · {branch}</b>
+        <label className="branch-switch">
+          {t('Branch')}{' '}
+          <select
+            value={branch}
+            aria-label={t('Branch')}
+            onChange={(e) => {
+              if (e.target.value === '') {
+                setSection('branches');
+                setPage(nextBranchPage);
+              } else changeBranch(e.target.value);
+            }}
+          >
+            {[...new Set([branch, repo.default_branch, ...branches])].filter(isBranch).map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+            {!!nextBranchPage && <option value="">More branches…</option>}
+          </select>
+        </label>
         {gh && data?.wiki && (
           <a href={url + 'wiki'} target="_blank" rel="noreferrer">
             Open wiki ↗
@@ -209,13 +283,97 @@ export function BranchInspector({ c, repo }: { c: Ctx; repo: RepoRow }) {
             type="button"
             key={key}
             className="btn btn-small"
-            aria-pressed={key === section}
+            aria-pressed={
+              key === section ||
+              (section === 'classes' && key === 'packages') ||
+              (section === 'jobs' && key === 'pipelines')
+            }
             onClick={() => choose(key)}
           >
-            {title}
+            {t(title)}
           </button>
         ))}
       </div>
+      {section === 'commits' && (
+        <p className="small muted">
+          Commit authors can differ from the people who pushed them. Open Pushes for the account and revision
+          range.
+        </p>
+      )}
+      {section === 'pushes' && (
+        <p className="small muted">
+          Recent provider events for this branch. Event history can be delayed or incomplete. Open a push to
+          compare revisions.
+        </p>
+      )}
+      {section === 'jobs' && (
+        <div className="row between">
+          <button
+            type="button"
+            className="rowbtn"
+            onClick={() => {
+              setSection('pipelines');
+              setPage(runPage);
+            }}
+          >
+            ← All pipelines
+          </button>
+          <b>
+            Run #{run} · {data?.head?.slice(0, 12)}
+          </b>
+        </div>
+      )}
+      {(section === 'packages' || section === 'classes') && (
+        <div className="stack">
+          <div className="btn-row">
+            <button
+              type="button"
+              className="btn btn-small"
+              aria-pressed={section === 'packages'}
+              onClick={() => choose('packages')}
+            >
+              UML packages
+            </button>
+            <button
+              type="button"
+              className="btn btn-small"
+              aria-pressed={section === 'classes'}
+              disabled={!repo.content_inspection}
+              onClick={() => choose('classes')}
+            >
+              UML classes
+            </button>
+            <label>
+              Folder{' '}
+              <select value={folder} onChange={(e) => setFolder(e.target.value)}>
+                <option value="">Repository root</option>
+                {data?.folders?.map((f) => (
+                  <option value={f} key={f}>
+                    {f}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {manage ? (
+            <label className="small">
+              <input
+                type="checkbox"
+                checked={repo.content_inspection}
+                disabled={c.busy}
+                onChange={(e) =>
+                  void c.act('Inspection setting saved.', c.api.setInspection(repo, e.target.checked))
+                }
+              />{' '}
+              Allow source inspection for this repository
+            </label>
+          ) : null}
+          <small className="muted">
+            Package diagrams use file paths. Enabling inspection lets Relay read the manifest on sync and up to 18
+            source files per class scan. Raw source stays out of the database and AI prompts.
+          </small>
+        </div>
+      )}
       {problem ? (
         <p role="alert">
           {problem}{' '}
@@ -227,6 +385,8 @@ export function BranchInspector({ c, repo }: { c: Ctx; repo: RepoRow }) {
         <p role="status">Loading repository…</p>
       ) : (
         <>
+          {data.diagram && <Diagram drawing={data.diagram} />}
+          {data.jobs && <PipelineJobs jobs={data.jobs} url={url} />}
           <div>
             {data.items.map((item, i) => (
               <div className="branch-item" key={i}>
@@ -236,13 +396,29 @@ export function BranchInspector({ c, repo }: { c: Ctx; repo: RepoRow }) {
                     className="rowbtn mono"
                     aria-pressed={branch === item.title}
                     onClick={() => {
-                      setBranch(item.title);
-                      choose('commits');
-                      setMessage('');
+                      changeBranch(item.title);
                     }}
                   >
                     {item.title}
                   </button>
+                ) : item.run && item.state ? (
+                  <div className="btn-row">
+                    <CheckStatus state={item.state} />
+                    <button
+                      type="button"
+                      className="rowbtn"
+                      onClick={() => {
+                        setRun(item.run!);
+                        setRunPage(page);
+                        choose('jobs');
+                      }}
+                    >
+                      {item.title} · Jobs
+                    </button>
+                    <a className="small" href={url + item.path} target="_blank" rel="noreferrer">
+                      #{item.run} ↗
+                    </a>
+                  </div>
                 ) : item.path ? (
                   <a href={url + item.path} target="_blank" rel="noreferrer">
                     {item.title}
@@ -250,10 +426,15 @@ export function BranchInspector({ c, repo }: { c: Ctx; repo: RepoRow }) {
                 ) : (
                   <span>{item.title}</span>
                 )}
-                <small className="muted">{item.detail}</small>
+                <small className="muted">
+                  {item.detail}
+                  {item.time ? ' · ' + when(item.time) : ''}
+                </small>
               </div>
             ))}
-            {!data.items.length && <p className="muted">No visible results on this page.</p>}
+            {!data.items.length && !data.jobs && !data.diagram && (
+              <p className="muted">No visible results on this page.</p>
+            )}
           </div>
           <div className="btn-row">
             {page > 1 && (
@@ -282,8 +463,8 @@ export function BranchInspector({ c, repo }: { c: Ctx; repo: RepoRow }) {
           <summary>Release requirements for {branch}</summary>
           <div className="stack branch-form">
             <p className="muted small">
-              Saving replaces the monitored branch for this repository in this workspace. All visible CI on its head
-              must pass. Open requests from this head must be mergeable with no unresolved discussions.
+              Saving replaces the monitored branch for this repository in this workspace. All visible CI on its
+              head must pass. Open requests from this head must be mergeable with no unresolved discussions.
             </p>
             <label>
               Additional required CI names, one per line

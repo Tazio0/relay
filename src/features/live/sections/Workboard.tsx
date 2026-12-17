@@ -1,5 +1,6 @@
 'use client';
 
+import { Kanban } from './Kanban.tsx';
 import { useText } from '../../preferences/Preferences.tsx';
 import { useEffect, useMemo, useState } from 'react';
 import { blockedBy, canEditTask, canLead, memberName } from '../../../live/derive.ts';
@@ -79,8 +80,10 @@ export function WorkboardSection({ c }: { c: Ctx }) {
   return (
     <div className="stack">
       <h2 id="section-heading" tabIndex={-1}>{tr("Workboard")}</h2>
+      <Kanban c={c} />
+      <h3>{tr('Recovery tasks')}</h3>
       {visible.length === 0 ? (
-        <p className="notice" role="status">No work yet. Tasks appear here when a lead approves a recovery plan.</p>
+        <p className="muted">Approved recovery plans add their tasks here.</p>
       ) : (
         <>
           <p role="status">{counts.todo} to do, {counts.doing} in progress, {counts.done} {tr("done.")}</p>

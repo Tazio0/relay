@@ -4,6 +4,7 @@ import { PreferencesProvider, Text } from '../features/preferences/Preferences.t
 import './globals.css';
 import './repository.css';
 import './workspace.css';
+import './team.css';
 
 // Set only known cosmetic attributes before the first paint, including on a cold load.
 const init = `try{const p=JSON.parse(localStorage.getItem('relay.appearance.v1')||'{}'),d=document.documentElement;

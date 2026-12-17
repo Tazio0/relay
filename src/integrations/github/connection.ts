@@ -146,6 +146,7 @@ function readRepo(r: J): AccessibleRepo | null {
 export async function completeConnection(
   deps: ConnectionDeps,
   req: { sessionUserId: string | null; intentToken: string | null; query: CallbackQuery },
+  onVerified?: (token:string)=>void,
 ): Promise<ConnectionResult> {
   if (!req.sessionUserId) return fail('no-session', 'Sign in to Relay first, then connect GitHub again.');
   const read = readIntent(deps.stateSecret, req.intentToken, deps.now());
@@ -184,6 +185,7 @@ export async function completeConnection(
     for (const [k, v] of Object.entries(obj(inst.permissions))) if (typeof v === 'string') permissions[k] = v;
     const requested = intent.repo ? (repositories.find((r) => r.fullName.toLowerCase() === (intent.repo as string).toLowerCase()) ?? null) : null;
     if (intent.repo && !requested) return fail('repository-not-selected', `${intent.repo} is not selected for this installation, or your GitHub account cannot reach it. In GitHub, add it to the Relay app installation, then connect again.`);
+    if (requested) onVerified?.(userToken);
     return {
       ok: true, workspaceId: intent.workspaceId, userId: intent.userId, repositories, requested,
       installation: { id: installationId, account: account.login, repositorySelection: inst.repository_selection === 'all' ? 'all' : 'selected', permissions, suspended: typeof inst.suspended_at === 'string' },

@@ -1,3 +1,5 @@
+import { scanImport } from '../project.ts';
+import { providerReader } from '../providerRepos.ts';
 import { createAppJwt } from '../../integrations/github/appAuth.ts';
 import { ProviderError, type FetchLike } from '../../integrations/github/client.ts';
 import { CALLBACK_PATH } from '../../integrations/github/constants.ts';
@@ -133,14 +135,20 @@ export async function callbackRoute(req: Request, d: ConnectDeps): Promise<Respo
       if (!recorded) return see(d, FAIL_PATH(workspace, 'no-repository-access'), clear);
       return see(d, `/app/${r.workspaceId}?tab=repositories&confirmed=1`, pickerCookie ? [clearIntent(d), pickerCookie] : clear);
     }
-    const r = await completeConnection(deps, { sessionUserId: me?.userId ?? null, intentToken, query });
+    let verifiedToken: string | undefined;
+    const r = await completeConnection(deps, { sessionUserId: me?.userId ?? null, intentToken, query }, token=>{verifiedToken=token;});
     if (!r.ok) return see(d, FAIL_PATH(workspace, r.code), clear);
     const installation = await call<string>(d.db, 'connect_installation', { p_workspace: r.workspaceId, p_user: r.userId, p_external_id: r.installation.id, p_account: r.installation.account, p_permissions: r.installation.permissions });
     if (!r.requested) return see(d, `/app/${r.workspaceId}?tab=repositories&installed=1`, clear);
-    await call(d.db, 'connect_repository', {
+    const repository = await call<string>(d.db, 'connect_repository', {
       p_workspace: r.workspaceId, p_user: r.userId, p_installation: installation, p_provider_repo_id: r.requested.id, p_full_name: r.requested.fullName,
       p_visibility: r.requested.visibility, p_default_branch: r.requested.defaultBranch, p_entitlement_minutes: 60,
     });
+    if(verifiedToken && UUID.test(repository)){
+      const read=providerReader('github',verifiedToken,fetch,r.workspaceId);
+      const report=await scanImport(d.db,r.userId,r.workspaceId,repository,'github',read).catch(()=>null);
+      return see(d,`/app/${r.workspaceId}?tab=repositories&connected=1&inspect=${repository}${report?'':'&scan=retry'}`,clear);
+    }
     return see(d, `/app/${r.workspaceId}?tab=repositories&connected=1`, clear);
   } catch {
     return see(d, FAIL_PATH(workspace, 'server-error'), clear);

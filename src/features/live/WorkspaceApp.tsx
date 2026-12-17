@@ -20,6 +20,7 @@ import { Overview } from './sections/Overview.tsx';
 import { RecoverySection } from './sections/Recovery.tsx';
 import { ReleasesSection } from './sections/Releases.tsx';
 import { Repositories } from './sections/Repositories.tsx';
+import { TeamChat } from './sections/TeamChat.tsx';
 import { WorkboardSection } from './sections/Workboard.tsx';
 
 const sectionPaths: Record<Section, string> = {
@@ -28,6 +29,7 @@ const sectionPaths: Record<Section, string> = {
   graph: 'M4 4h8M4 4l4 8m4-8-4 8M2 2h4v4H2zM10 2h4v4h-4zM6 10h4v4H6z',
   impact: 'M8 2 2 13h12L8 2zM8 6v3m0 2v.1',
   recovery: 'M3 8a5 5 0 1 1 2 4M3 8V3m0 5h5',
+  chat: 'M2 2h12v9H7l-4 3v-3H2zM5 5h6M5 8h4',
   workboard: 'M2 3h12v10H2zM6 3v10m4-10v10',
   releases: 'M2 3h6l6 6-5 5-7-7V3zM5 6h.1',
   members: 'M6 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm-5 6v-1a5 5 0 0 1 10 0v1M11 3a3 3 0 0 1 0 5m1 2a4 4 0 0 1 3 4',
@@ -384,6 +386,7 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
             {section === 'graph' ? <GraphSection c={ctx} /> : null}
             {section === 'impact' ? <ImpactSection c={ctx} /> : null}
             {section === 'recovery' ? <RecoverySection c={ctx} /> : null}
+            {section === 'chat' ? <TeamChat c={ctx} /> : null}
             {section === 'workboard' ? <WorkboardSection c={ctx} /> : null}
             {section === 'releases' ? <ReleasesSection c={ctx} /> : null}
             {section === 'members' ? <MembersSection c={ctx} /> : null}

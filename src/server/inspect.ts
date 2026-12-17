@@ -1,6 +1,9 @@
+import { result } from '../domain/project.ts';
+import { packages, classes, folders } from './diagrams.ts';
+import { projectTree, pipelineJobs, pushEvents } from './project.ts';
 import { isBranch, validHead, validPolicy, type Monitor, type Observation } from '../domain/branch.ts';
 import type { Choice, Provider } from '../live/providers.ts';
-import { basePath, label, observe, row, rows } from './branchEvidence.ts';
+import { basePath, label, observe, readTip, row, rows } from './branchEvidence.ts';
 import { normalizeRepo, positive, type Read } from './providerRepos.ts';
 import { call, type ServiceDb } from './serviceDb.ts';
 import { UUID } from './http.ts';
@@ -12,6 +15,7 @@ export type Context = {
   version: number;
   lead: boolean;
   monitor: Monitor | null;
+  content_inspection?: boolean;
 };
 const enc = encodeURIComponent;
 const summary = (x: unknown) => (typeof x === 'string' ? x.split('\n')[0]!.slice(0, 240) : '');
@@ -31,6 +35,7 @@ export async function details(
   if (!positive(page) || page > 10000 || !isBranch(branch)) throw new Error('selection');
   const gh = provider === 'github',
     base = basePath(provider, repo);
+  if (section === 'pushes') return pushEvents({ provider, repo, read, branch }, page);
   const ref = enc(branch);
   const path =
     section === 'branches'
@@ -59,8 +64,8 @@ export async function details(
                     ? '/wikis'
                     : null;
   if (!path) throw new Error('selection');
-  const result = await read(base + path + (path.includes('?') ? '&' : '?') + 'per_page=25&page=' + page);
-  const list = rows(section === 'pipelines' && gh ? row(result).workflow_runs : result);
+  const raw = await read(base + path + (path.includes('?') ? '&' : '?') + 'per_page=25&page=' + page);
+  const list = rows(section === 'pipelines' && gh ? row(raw).workflow_runs : raw);
   const prefix = gh ? '' : '-/';
   const items = list
     .filter((x) => !(section === 'issues' && gh && x.pull_request))
@@ -75,7 +80,12 @@ export async function details(
         const info = gh ? row(x.commit) : x;
         return {
           title: summary(info.message) || sha.slice(0, 12),
-          detail: sha.slice(0, 12) + ' · ' + summary(gh ? row(info.author).name : x.author_name),
+          detail:
+            sha.slice(0, 12) +
+            ' · Authored by ' +
+            (summary(gh ? row(info.author).name : x.author_name) || 'Unknown') +
+            ' · ' +
+            summary(gh ? row(info.author).date : x.committed_date),
           path: prefix + 'commit/' + sha,
         };
       }
@@ -86,14 +96,20 @@ export async function details(
           path: '',
         };
       if (section === 'pipelines') {
-        if (!positive(x.id)) return format();
+        const head = gh ? x.head_sha : x.sha;
+        if (!positive(x.id) || !validHead(head) || (gh ? x.head_branch : x.ref) !== branch) return format();
         return {
+          run: x.id,
+          state: result(x.conclusion ?? x.status),
+          head,
+          time: summary(x.created_at),
           title: summary(x.name) || 'Pipeline #' + x.id,
           detail: label(x.conclusion ?? x.status) + ' · ' + summary(gh ? x.head_sha : x.sha).slice(0, 12),
           path: (gh ? 'actions/runs/' : '-/pipelines/') + x.id,
         };
       }
-      if (section === 'wiki') return { title: label(x.title), detail: 'Wiki', path: '-/wikis/' + enc(label(x.slug)) };
+      if (section === 'wiki')
+        return { title: label(x.title), detail: 'Wiki', path: '-/wikis/' + enc(label(x.slug)) };
       if (section === 'boards') {
         if (!positive(x.id)) return format();
         return { title: label(x.name), detail: 'Issue board', path: '-/boards/' + x.id };
@@ -105,14 +121,22 @@ export async function details(
         title: (gh || issue ? '#' : '!') + n + ' ' + label(x.title),
         detail: issue
           ? 'Open'
-          : summary(gh ? row(x.head).ref : x.source_branch) + ' → ' + summary(gh ? row(x.base).ref : x.target_branch),
+          : summary(gh ? row(x.head).ref : x.source_branch) +
+            ' → ' +
+            summary(gh ? row(x.base).ref : x.target_branch),
         path: prefix + (issue ? 'issues/' : gh ? 'pull/' : 'merge_requests/') + n,
       };
     });
   return { items, more: list.length === 25 };
 }
 
-export async function inspect(db: ServiceDb, user: string, provider: Provider, read: Read, b: Record<string, unknown>) {
+export async function inspect(
+  db: ServiceDb,
+  user: string,
+  provider: Provider,
+  read: Read,
+  b: Record<string, unknown>,
+) {
   if (
     typeof b.workspace !== 'string' ||
     !UUID.test(b.workspace) ||
@@ -125,6 +149,7 @@ export async function inspect(db: ServiceDb, user: string, provider: Provider, r
   const ctx = await context();
   const preview = b.action === 'explore';
   if (!ctx || (!preview && !ctx.lead)) throw new Error('role');
+  if (preview && b.section === 'classes' && !ctx.content_inspection) throw new Error('access');
   const prior = ctx.monitor;
   const refresh = b.action === 'refresh';
   if (!preview && b.version !== (prior?.version ?? 0)) throw new Error('moved');
@@ -151,9 +176,31 @@ export async function inspect(db: ServiceDb, user: string, provider: Provider, r
   try {
     const { repo, meta } = await current(ctx);
     if (preview) {
-      const page = await details(provider, repo, read, b.section, Number(b.page ?? 1), branch);
+      const options = { provider, repo, read, branch };
+      const drawing = b.section === 'packages' || b.section === 'classes';
+      async function draw() {
+        const { head } = await readTip(provider, repo, options.branch, read);
+        const tree = await projectTree(options, head);
+        const scope = typeof b.folder === 'string' ? b.folder : '';
+        const dirs = folders(tree);
+        if (scope && !dirs.includes(scope)) throw new Error('selection');
+        const diagram =
+          b.section === 'classes' ? await classes(tree, scope, provider, repo, read) : packages(tree, scope);
+        return { items: [], more: false, diagram, folders: dirs };
+      }
+      const page = drawing
+        ? await draw()
+        : b.section === 'jobs'
+          ? await pipelineJobs(options, b.run, Number(b.page ?? 1))
+          : await details(provider, repo, read, b.section, Number(b.page ?? 1), branch);
       const after = await context();
-      if (!after || after.id !== ctx.id || after.visibility !== ctx.visibility || after.name !== ctx.name)
+      if (
+        !after ||
+        (b.section === 'classes' && !after.content_inspection) ||
+        after.id !== ctx.id ||
+        after.visibility !== ctx.visibility ||
+        after.name !== ctx.name
+      )
         throw new Error('role');
       return {
         ...page,

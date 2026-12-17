@@ -8,6 +8,7 @@ import { analyzeLive, memberName, people } from '../../../live/derive.ts';
 import type { ChangeRow } from '../../../live/types.ts';
 import { buildGraphData, pathFor } from '../../graph/graphData.ts';
 import { boundedSelection } from '../../graph/layout.ts';
+import { Diagram } from '../Diagram.tsx';
 import { GraphView } from '../../graph/GraphView.tsx';
 import { StatePill, TableWrap } from '../../ui/primitives.tsx';
 import { Field, type Ctx } from '../common.tsx';
@@ -101,6 +102,13 @@ export function GraphSection({ c }: { c: Ctx }) {
       </div>
       {shown.hidden > 0 && mode === 'graph' ? <p className="muted small" role="status">{tr("Showing")} {shown.shown.length} {tr("of")} {model.resources.length} resources: the changed and affected ones first. The list view has all of them.</p> : null}
 
+      <details>
+        <summary>Download component diagram</summary>
+        <Diagram drawing={{title:'Workspace components',
+          nodes:model.resources.slice(0,50).map(r=>({id:r.id,name:r.label,kind:'component',items:[r.kind]})),
+          edges:model.dependencies.map(link=>({from:link.prerequisite,to:link.dependent,kind:'supports'})),
+          note:'Prerequisites point to dependent components. '+(model.resources.length>50?'First 50 visible resources.':'Visible resources only.')}}/>
+      </details>
       {mode === 'graph' ? (
         <GraphView
           nodes={data.nodes} edges={data.edges} layout={data.layout}

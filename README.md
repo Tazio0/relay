@@ -110,6 +110,22 @@ Sync covers the default branch and up to four additional active release branches
 
 If private details are hidden after an access check expires, open **Repositories → Confirm my own access on GitHub**. One confirmation renews access to eligible repositories, the picker and branch inspection for up to one hour.
 
+## Working together
+
+Open **Workboard → Kanban** to create, assign and prioritize team cards. Drag cards between columns or use each card’s menu. Archive finished work to take it off the board. Recovery tasks retain their plan, dependencies and approval rules. Team cards and chat are visible to all workspace members, including viewers. Keep private repository details out of these shared fields.
+
+On completed cards, add **What fixed it?**. Relay uses a small TF-IDF model in your browser to compare your assigned open work with completed cards. Matching words and the original solution appear on the card. **Helpful** and **Dismiss** personalize the ranking. **Reset my feedback** removes your ratings. A new workspace needs similar solved examples before suggestions appear. The model has no external AI dependency and never trains on chat or keystrokes.
+
+**Team chat** supports replies, Enter to send and Shift + Enter for a new line. While open, chat refreshes every 2.5 seconds and the board every 5 seconds. You can load up to 1,000 recent messages. Refreshes pause in hidden tabs.
+
+## Repository tools
+
+A read-only scan runs after connection on the default branch. **Repositories → Inspect → Run diagnostics** refreshes its saved report. The scan checks branch protection, file conventions and recent CI outcomes on the selected revision. Missing conventional files are prompts for review. Only the provider can run CI. Diagnostic results cannot approve a release.
+
+Use the branch selector in **Inspect** to browse another branch independently of the monitored release. **Pipelines** opens the provider’s actual jobs and available steps. Active runs refresh every 30 seconds while visible. **Pushes** lists matching events in recent provider history with actor, branch and revision links. History can be delayed or incomplete. **Commits** lists authors separately.
+
+**Diagrams** automatically maps folders on the chosen branch. A connection manager can enable source inspection to infer classes, members and inheritance from a bounded sample of supported languages. The scanner reads up to 18 files of 96 KB each per selection. It does not execute code. Choose a narrower folder for large repositories. The project tree is limited to 3,500 GitHub files or five pages of 100 GitLab entries. Component diagrams use visible workspace dependencies. Job diagrams use the reported step order when available. Download SVG, PNG or editable PlantUML directly from the browser.
+
 ## Sessions and request limits
 
 Signing out closes open workspaces and stops assistant sharing in other tabs on the same origin. Browsers without cross-tab notifications recheck the session on focus, when a tab becomes visible, and every minute while visible. A changed membership or repository list ends the assistant connection. Review the updated summary before sharing again.

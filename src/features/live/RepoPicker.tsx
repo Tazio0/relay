@@ -99,7 +99,7 @@ function Browser({ provider, query, workspace, spaces, canConnect }: PickerProps
       }
       const confirm = !!workspace && canConnect === false;
       const saved = await providerRequest(provider,{ action:confirm ? 'confirm' : 'connect', workspace:id, page, installation:listing?.installation, accountPage, id:selected.id });
-      window.location.assign('/app/' + id + '?tab=repositories&' + (confirm ? 'verified' : 'added') + '=' + provider + (saved.id ? '&inspect='+encodeURIComponent(saved.id) : ''));
+      window.location.assign('/app/' + id + '?tab=repositories&' + (confirm ? 'verified' : 'added') + '=' + provider + (saved.id ? '&inspect='+encodeURIComponent(saved.id) : '') + (saved.scan==='retry'?'&scan=retry':''));
     } catch (e) {
       if (e instanceof Error && e.message === 'authorize') {setListing(null);setAuth(true);}
       else setError(e instanceof Error ? e.message : 'read-failed');

@@ -7,7 +7,7 @@ import type { DomainModel } from '../../live/derive.ts';
 import type { Res } from '../../live/errors.ts';
 import type { ChangeRow, Snapshot } from '../../live/types.ts';
 
-export type Section = 'overview' | 'repositories' | 'graph' | 'impact' | 'recovery' | 'workboard' | 'releases' | 'members';
+export type Section = 'overview' | 'repositories' | 'graph' | 'impact' | 'recovery' | 'workboard' | 'chat' | 'releases' | 'members';
 
 export const SECTIONS: { id: Section; label: string }[] = [
   { id: 'overview', label: 'Overview' },
@@ -16,6 +16,7 @@ export const SECTIONS: { id: Section; label: string }[] = [
   { id: 'impact', label: 'Impact' },
   { id: 'recovery', label: 'Recovery' },
   { id: 'workboard', label: 'Workboard' },
+  { id: 'chat', label: 'Team chat' },
   { id: 'releases', label: 'Releases' },
   { id: 'members', label: 'Members' },
 ];

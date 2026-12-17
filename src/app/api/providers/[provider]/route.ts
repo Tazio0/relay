@@ -1,3 +1,4 @@
+import { scanImport } from '../../../../server/project.ts';
 import { isProvider } from '../../../../live/providers.ts';
 import { sessionOf } from '../../../../server/runtime.ts';
 import { backendConfig, githubConfig, sameOrigin } from '../../../../server/config.ts';
@@ -62,6 +63,10 @@ export async function POST(req: Request, route: Route) {
       if (!confirmed) return jsonResponse(403, { error: 'no-repository-access' }, { 'Set-Cookie': removeGrant(origin, provider) });
       return jsonResponse(200, { confirmed });
     }
+    if (b.action==='diagnose') {
+      if(typeof b.workspace!=='string'||typeof b.repository!=='string')return jsonResponse(400,{error:'selection'});
+      return jsonResponse(200,await scanImport(createServiceDb(be.url),ctx.user,b.workspace,b.repository,provider,read));
+    }
     if (['explore','monitor','refresh'].includes(b.action)) {
       return jsonResponse(200, await inspect(createServiceDb(be.url),ctx.user,provider,read,b));
     }
@@ -80,6 +85,10 @@ export async function POST(req: Request, route: Route) {
     const target = { user: ctx.user, workspace: b.workspace, id: b.id, db };
     const id = provider === 'github' ? await attachGithub(target, read, page, b.installation, accountPage)
       : await attachGitlab(target, read, b.action);
+    if (b.action==='connect') {
+      const report=await scanImport(db,ctx.user,b.workspace,id,provider,read).catch(()=>null);
+      return jsonResponse(200,{id,scan:report?'complete':'retry'});
+    }
     return jsonResponse(200, { id });
   } catch (e) {
     if (e instanceof RateLimit) return jsonResponse(429, {error:'rate-limit'}, {'Retry-After':String(e.seconds)});

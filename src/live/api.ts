@@ -1,3 +1,5 @@
+import type { ReportRow } from '../domain/project.ts';
+import type { Card, Rating, Message } from '../domain/suggestions.ts';
 import type { Monitor } from '../domain/branch.ts';
 import { initialInbox, type AlertSettings, type InboxState } from './notifications.ts';
 import type { Manifest } from '../domain/manifest.ts';
@@ -124,6 +126,38 @@ export function createLiveApi(db: DataClient) {
   }
 
   return {
+    diagnostics(workspace:string,repository:string){
+      return run(ws(workspace)(db.from('import_diagnostics').select('repository_id,report,checked_at')).eq('repository_id',repository).limit(1) as Out<ReportRow[]>);
+    },
+    async setInspection(repo:RepoRow,enabled:boolean) {
+      const r=await run(db.from('repositories').update({content_inspection:enabled,version:repo.version}).eq('id',repo.id).select('id') as Out<Row[]>);
+      if(!r.ok)return r;
+      return r.data.length===1?ok(null):fail('Only a connection manager can change inspection.');
+    },
+    async teamBoard(workspace:string) {
+      const truncated:string[]=[];
+      const [cards,feedback]=await Promise.all([
+        all<Card>(()=>ws(workspace)(db.from('team_cards').select('id,version,title,detail,lane,priority,assignee,creator,resolution,updated_at')), 'team_cards',truncated),
+        run(ws(workspace)(db.from('fix_feedback').select('card_id,source_id,helpful')).limit(PAGE) as Out<Rating[]>),
+      ]);
+      if(!cards.ok)return cards;
+      if(!feedback.ok)return feedback;
+      return ok({cards:cards.data,ratings:feedback.data,truncated:truncated.length>0});
+    },
+    saveCard(workspace:string,card:Card) {
+      return run(db.rpc('save_team_card',{p_workspace:workspace,p_id:card.id||null,p_version:card.version,p_title:card.title,
+        p_detail:card.detail,p_assignee:card.assignee,p_priority:card.priority,p_resolution:card.resolution,p_lane:card.lane}) as Out<string>);
+    },
+    rateFix(workspace:string,card:string|null,source:string|null,helpful:boolean|null) {
+      return run(db.rpc('rate_fix',{p_workspace:workspace,p_card:card,p_source:source,p_helpful:helpful}) as Out<null>);
+    },
+    messages(workspace:string,limit:number) {
+      return run(ws(workspace)(db.from('team_messages').select('id,author,body,reply_to,created_at'))
+        .order('created_at',{ascending:false}).limit(limit) as Out<Message[]>);
+    },
+    sendMessage(workspace:string,body:string,reply:string|null) {
+      return run(db.rpc('send_team_message',{p_workspace:workspace,p_body:body,p_reply:reply}) as Out<string>);
+    },
     async configureNotifications(workspace: string, settings: AlertSettings): Promise<Res<null>> {
       return run(db.rpc('configure_notifications',{ p_workspace:workspace, p_changes:settings.changes,
         p_failures:settings.failures, p_activity:settings.activity, p_muted:settings.muted }) as Out<null>);

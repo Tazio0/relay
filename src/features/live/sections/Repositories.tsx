@@ -52,7 +52,7 @@ export function Repositories({ c, startImport }: { c: Ctx; startImport?: boolean
   }, [attempt]);
 
   const code = c.query.get('error');
-  const returned = c.query.get('connected') ? 'The repository is connected and its first read is queued. Press Sync now to run it.'
+  const returned = c.query.get('connected') ? 'The repository is connected. Relay checks the default branch and starts the first sync automatically.'
     : c.query.get('installed') ? 'The GitHub App is installed, but no repository was chosen yet. Enter the repository below to connect it.'
     : c.query.get('confirmed') ? tr('GitHub access checked. Only authorized repositories are shown.') : null;
 
@@ -155,8 +155,9 @@ export function Repositories({ c, startImport }: { c: Ctx; startImport?: boolean
       </Notice>}
       {snap.expiredAccess && github === 'available' && <div className="card">{renewal}</div>}
       {canConnect !== null && <RepoPicker query={c.query} workspace={snap.workspace.id} canConnect={canConnect} />}
+      {c.query.get('scan')==='retry'&&<Notice tone="warn" role="status">The repository connected, but the first scan could not finish. Open Inspect to run diagnostics again.</Notice>}
       {c.query.get('added') === 'gitlab' && <Notice tone="ok" role="status">GitLab project connected. Open Sources for the latest revision.</Notice>}
-      {c.query.get('added') === 'github' && <Notice tone="ok" role="status">GitHub repository connected. Use Sync now to refresh it.</Notice>}
+      {c.query.get('added') === 'github' && <Notice tone="ok" role="status">GitHub repository connected. Open the inspector to see diagnostics.</Notice>}
       {c.query.get('verified') === 'gitlab' && <Notice tone="ok" role="status">{tr("GitLab access confirmed for one hour.")}</Notice>}
       {syncNotice || (returned && !problem && !syncing) ? <Notice tone="ok" role="status">{syncNotice ?? returned}</Notice> : null}
       {code ? <Notice tone="err" role="alert">{tr(CONNECT_ERRORS[code] ?? 'The connection did not finish. Nothing was connected.')}</Notice> : null}
@@ -212,7 +213,7 @@ export function Repositories({ c, startImport }: { c: Ctx; startImport?: boolean
           </TableWrap>
         )}
         {snap.repositories.filter(r=>r.id===inspect && r.status==='active').map(r=>
-          <BranchInspector key={r.id+JSON.stringify(snap.monitors?.filter(m=>m.repository_id===r.id).map(m=>[m.branch,m.policy]))} c={c} repo={r}/>)}
+          <BranchInspector key={r.id+JSON.stringify(snap.monitors?.filter(m=>m.repository_id===r.id).map(m=>[m.branch,m.policy]))} c={c} repo={r} manage={!!canConnect}/>)}
         {confirmPurge ? (
           <div className="notice warn" role="alertdialog" aria-labelledby="purge-h">
             <b id="purge-h">{tr("Disconnect")} {snap.repositories.find((r) => r.id === confirmPurge)?.full_name}?</b>
