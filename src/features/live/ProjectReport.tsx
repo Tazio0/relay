@@ -15,6 +15,7 @@ const statusWords = {
   running: 'In progress',
   unknown: 'Unknown',
   skipped: 'Skipped',
+  cancelled: 'Cancelled',
 };
 export function CheckStatus({ state }: { state: Result }) {
   const t = useText();

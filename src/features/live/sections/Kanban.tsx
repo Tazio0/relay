@@ -119,9 +119,9 @@ export function Kanban({ c }: { c: Ctx }) {
       <details className="small muted">
         <summary>{t('Personal fix suggestions')}</summary>
         <p>
-          Relay matches your open cards against solved team cards with a “What fixed it?” note. The model learns
-          from shared work and your private feedback in this workspace. It runs in this browser. No messages or
-          code are sent to an AI service.
+          Relay matches cards assigned to you with similar problems the team solved. Write a “What fixed it?” note
+          on a Done card to share a solution. Your own fixes and private ratings help rank future suggestions.
+          Matching runs in this browser and uses no chat messages or external AI service.
         </p>
         <p>
           {cards.filter((k) => k.lane === 'done' && k.resolution).length} examples · {data?.ratings.length ?? 0}{' '}

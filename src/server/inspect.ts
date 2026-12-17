@@ -180,9 +180,9 @@ export async function inspect(
       const drawing = b.section === 'packages' || b.section === 'classes';
       async function draw() {
         const { head } = await readTip(provider, repo, options.branch, read);
-        const tree = await projectTree(options, head);
         const scope = typeof b.folder === 'string' ? b.folder : '';
-        const dirs = folders(tree);
+        const tree = await projectTree(options, head, scope);
+        const dirs = folders(tree, scope);
         if (scope && !dirs.includes(scope)) throw new Error('selection');
         const diagram =
           b.section === 'classes' ? await classes(tree, scope, provider, repo, read) : packages(tree, scope);

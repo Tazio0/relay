@@ -221,7 +221,13 @@ export function BranchInspector({ c, repo, manage }: { c: Ctx; repo: RepoRow; ma
       setBusy(false);
     }
   }
-  if (!branch) return <p className="muted">No default branch yet. Push a commit, then sync this repository.</p>;
+  if (!branch)
+    return (
+      <section className="stack branch-inspector" aria-label={'Inspect ' + repo.full_name}>
+        <ProjectReport c={c} repo={repo} />
+        <p className="muted">No default branch yet. Push a commit, then sync this repository.</p>
+      </section>
+    );
   return (
     <section className="stack branch-inspector" aria-label={'Inspect ' + repo.full_name}>
       <div className="row between">

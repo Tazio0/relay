@@ -7,26 +7,35 @@ import type { Read } from './providerRepos.ts';
 const source = /\.(?:[jt]sx?|mjs|py|java|cs|kt|php|rb|cpp|hpp|swift|dart|go|rs)$/i;
 const generated = /(^|\/)(?:node_modules|vendor|dist|build|coverage|\.next|target|__pycache__)\//i;
 const dirname = (path: string) => path.split('/').slice(0, -1).join('/');
-export function folders(tree: Tree) {
-  return [
-    ...new Set(
-      tree.files
-        .filter((f) => !generated.test(f.path))
-        .map((f) => dirname(f.path))
-        .filter(Boolean),
-    ),
-  ]
-    .sort()
-    .slice(0, 250);
+export function folders(tree: Tree, scope = '') {
+  const paths = new Set<string>();
+  function add(path: string) {
+    if (!path || generated.test(path + '/')) return;
+    const parts = path.split('/');
+    for (let i = 1; i <= parts.length; i++) paths.add(parts.slice(0, i).join('/'));
+  }
+  // Keep the active folder and its parents reachable when the provider pages a subtree.
+  if (
+    scope &&
+    (tree.files.some((f) => f.path.startsWith(scope + '/')) ||
+      tree.directories?.some((d) => d.startsWith(scope + '/')))
+  )
+    add(scope);
+  const candidates = [...(tree.directories ?? []), ...tree.files.map((f) => dirname(f.path))];
+  for (const dir of candidates.sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b))) {
+    add(dir);
+    if (paths.size >= 250) break;
+  }
+  return [...paths].slice(0, 250);
 }
 export function packages(tree: Tree, scope: string): Diagram {
   const names = new Map<string, string[]>();
   const edges: Diagram['edges'] = [];
   const prefix = scope ? scope + '/' : '';
-  for (const f of tree.files) {
-    if (!f.path.startsWith(prefix) || generated.test(f.path)) continue;
-    const parts = f.path.slice(prefix.length).split('/');
-    const file = parts.pop()!;
+  function add(path: string, directory: boolean) {
+    if (!path.startsWith(prefix) || generated.test(directory ? path + '/' : path)) return;
+    const parts = path.slice(prefix.length).split('/');
+    const file = directory ? null : parts.pop()!;
     let parent = '';
     for (let i = 0; i <= Math.min(parts.length, 2); i++) {
       const id = parts.slice(0, i).join('/') || '/';
@@ -34,10 +43,12 @@ export function packages(tree: Tree, scope: string): Diagram {
         names.set(id, []);
         if (parent) edges.push({ from: parent, to: id, kind: 'contains' });
       }
-      names.get(id)!.push(file);
+      if (file) names.get(id)!.push(file);
       parent = id;
     }
   }
+  for (const dir of tree.directories ?? []) add(dir, true);
+  for (const file of tree.files) add(file.path, false);
   const nodes = [...names]
     .sort(([a], [b]) => a.split('/').length - b.split('/').length || a.localeCompare(b))
     .slice(0, 32)
@@ -45,7 +56,10 @@ export function packages(tree: Tree, scope: string): Diagram {
       id,
       name: id === '/' ? scope || '/' : id.split('/').at(-1)!,
       kind: 'package',
-      items: [files.length + ' files', ...files.filter((p) => source.test(p)).slice(0, 2)],
+      items: [
+        files.length ? files.length + (tree.limited ? ' files seen' : ' files') : 'Folder',
+        ...files.filter((p) => source.test(p)).slice(0, 2),
+      ],
     }));
   const kept = new Set(nodes.map((n) => n.id));
   return {

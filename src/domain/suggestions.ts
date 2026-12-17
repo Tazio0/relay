@@ -34,7 +34,7 @@ export function train(cards: Card[], ratings: Rating[], me: string) {
   const corpus = solved.map((card) => {
     const words = tokens(card.title + ' ' + card.detail);
     for (const w of words) freq.set(w, 1 + (freq.get(w) ?? 0));
-    return { card, words };
+    return { card, words, fix: tokens(card.resolution) };
   });
   const weight = (w: string) => 1 + Math.log((1 + solved.length) / (1 + (freq.get(w) ?? 0)));
   const norm = (words: string[]) => Math.sqrt(words.reduce((sum, w) => sum + weight(w) ** 2, 0));
@@ -44,19 +44,44 @@ export function train(cards: Card[], ratings: Rating[], me: string) {
     prior.set(vote.source_id, (prior.get(vote.source_id) ?? 0) + (vote.helpful ? 1 : -1));
     votes.set(vote.card_id + vote.source_id, vote.helpful);
   }
-  const examples = corpus.map(({ card, words }) => ({
-    card,
-    words,
-    length: norm(words),
-    relevance: (card.assignee === me ? 1.1 : 1) * (1 + 0.35 * Math.tanh(prior.get(card.id) ?? 0)),
-  }));
+  // Build a personal vocabulary of approaches from this member's own completed
+  // work and private votes. This also ranks new examples the member hasn't seen.
+  const habits = new Map<string, number>();
+  const signals = corpus.map(({ card, fix }) => {
+    const signal = (card.assignee === me ? 0.5 : 0) + Math.tanh(prior.get(card.id) ?? 0);
+    if (signal) for (const w of fix) habits.set(w, (habits.get(w) ?? 0) + signal);
+    return signal;
+  });
+  const examples = corpus.map(({ card, words, fix }, index) => {
+    // Exclude this example's own signal. Personalization cannot bypass the
+    // minimum problem similarity, so a preferred fix alone is never enough.
+    const affinity =
+      fix.reduce((sum, w) => sum + Math.tanh((habits.get(w) ?? 0) - signals[index]!), 0) / Math.max(1, fix.length);
+    return {
+      card,
+      words,
+      length: norm(words),
+      relevance:
+        (card.assignee === me ? 1.1 : 1) * (1 + 0.35 * Math.tanh(prior.get(card.id) ?? 0) + 0.2 * affinity),
+    };
+  });
+  const byWord = new Map<string, number[]>();
+  examples.forEach(({ words }, i) => {
+    for (const w of words) {
+      const list = byWord.get(w);
+      if (list) list.push(i);
+      else byWord.set(w, [i]);
+    }
+  });
   return (task: Card) => {
     if (task.assignee !== me || task.lane === 'done' || task.lane === 'archived') return [];
     const words = tokens(task.title + ' ' + task.detail);
     const length = norm(words);
     const query = new Set(words);
-    return examples
-      .flatMap((ex) => {
+    const matches = new Set(words.flatMap((w) => byWord.get(w) ?? []));
+    return [...matches]
+      .flatMap((index) => {
+        const ex = examples[index]!;
         const vote = votes.get(task.id + ex.card.id);
         if (vote === false || !length || !ex.length) return [];
         const common = ex.words.filter((w) => query.has(w));

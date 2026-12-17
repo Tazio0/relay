@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import { diagnose, pipelineJobs, pushEvents, projectTree } from '../../src/server/project.ts';
-import { classes, packages, declarations } from '../../src/server/diagrams.ts';
+import { classes, packages, declarations, folders } from '../../src/server/diagrams.ts';
 import { inspect } from '../../src/server/inspect.ts';
+import { projectChecks, result } from '../../src/domain/project.ts';
 import { train, type Card } from '../../src/domain/suggestions.ts';
 import type { ServiceDb } from '../../src/server/serviceDb.ts';
 import type { Read } from '../../src/server/providerRepos.ts';
@@ -178,4 +179,86 @@ it('learns from solved cards, keeps feedback personal and abstains for unrelated
   const recommend = train([source, other], [{ card_id: 'earlier', source_id: 'other', helpful: true }], 'u');
   assert.equal(recommend(card)[0]?.source.id, 'other');
   assert.deepEqual(train([source], [{ card_id: 'task', source_id: 'source', helpful: false }], 'u')(card), []);
+});
+
+it('maps GitLab folders before any blobs and can descend into an independently paged subtree', async () => {
+  const calls: URL[] = [];
+  const options = {
+    ...opts,
+    provider: 'gitlab' as const,
+    read: async (query: string) => {
+      const url = new URL(query, 'https://gitlab.com');
+      calls.push(url);
+      assert.equal(url.searchParams.get('ref'), head);
+      if (url.searchParams.has('path')) {
+        assert.equal(url.searchParams.get('path'), 'source/lib #1');
+        return [{ type: 'blob', path: 'source/lib #1/unit.ts', id: head }];
+      }
+      if (url.searchParams.get('recursive'))
+        return Array.from({ length: 100 }, (_, i) => ({
+          path: 'docs/doc' + url.searchParams.get('page') + '-' + i,
+          type: 'tree',
+        }));
+      return [
+        { type: 'tree', path: 'source' },
+        { type: 'blob', id: head, path: 'README.md' },
+        { type: 'blob', id: head, path: '.gitlab-ci.yml' },
+      ];
+    },
+  };
+  const first = await projectTree(options, head);
+  assert.equal(calls.length, 5);
+  assert.ok(first.limited);
+  assert.ok(folders(first).includes('source'));
+  assert.ok(packages(first, '').nodes.some((n) => n.name === 'source'));
+  assert.deepEqual(
+    projectChecks(first).map((c) => c.state),
+    ['pass', 'unknown', 'pass', 'unknown'],
+  );
+  const nested = await projectTree(options, head, 'source/lib #1');
+  assert.ok(!nested.limited);
+  assert.deepEqual(folders(nested, 'source/lib #1'), ['source', 'source/lib #1']);
+  assert.equal(packages(nested, 'source/lib #1').nodes.length, 1);
+  await assert.rejects(projectTree(options, head, 'source/../hidden'), /selection/);
+  assert.equal(calls.length, 6);
+});
+it('distinguishes cancelled and skipped CI from passed, running and failed checks', () => {
+  assert.deepEqual(
+    ['canceled', 'cancelled', 'skipped', 'success', 'in_progress', 'failure', 'stale', 'error', 'timed_out'].map(
+      result,
+    ),
+    ['cancelled', 'cancelled', 'skipped', 'pass', 'running', 'fail', 'fail', 'fail', 'fail'],
+  );
+});
+
+it('learns individual preferences on unseen fixes while still requiring a matching problem', () => {
+  const task: Card = {
+    id: 'new',
+    version: 1,
+    lane: 'doing',
+    title: 'Queue timeout',
+    detail: '',
+    assignee: 'a',
+    creator: 'a',
+    priority: 'normal',
+    updated_at: '',
+    resolution: '',
+  };
+  function solved(id: string, title: string, resolution: string, assignee: string): Card {
+    return { ...task, id, title, assignee, resolution, lane: 'done' };
+  }
+  const cards = [
+    solved('first', task.title, 'Remove stale records', 'peer'),
+    solved('second', task.title, 'Use exponential backoff', 'peer'),
+    solved('own', 'Upstream outage', 'Configure exponential backoff', 'a'),
+    solved('other', 'Database latency', 'Delete stale records', 'b'),
+  ];
+  const mine = train(cards, [], 'a');
+  const theirs = train(cards, [], 'b');
+  assert.equal(mine(task)[0]?.source.id, 'second');
+  assert.equal(theirs({ ...task, assignee: 'b' })[0]?.source.id, 'first');
+  assert.deepEqual(mine({ ...task, title: 'Stylesheet rendering' }), []);
+  const feedback = [{ card_id: 'earlier', source_id: 'own', helpful: true }];
+  assert.equal(train(cards, feedback, 'c')({ ...task, assignee: 'c' })[0]?.source.id, 'second');
+  assert.equal(train(cards, [], 'c')({ ...task, assignee: 'c' })[0]?.source.id, 'first');
 });

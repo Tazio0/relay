@@ -4,34 +4,51 @@ import type { Choice, Provider } from '../live/providers.ts';
 import { basePath, readTip, row, rows, label } from './branchEvidence.ts';
 import { normalizeRepo, positive, type Read } from './providerRepos.ts';
 import { call, type ServiceDb } from './serviceDb.ts';
+import { normalizePath } from '../domain/glob.ts';
 import { UUID } from './http.ts';
 
 const enc = encodeURIComponent;
 const summary = (v: unknown) => (typeof v === 'string' ? v.split('\n')[0]!.slice(0, 180) : '');
 type Options = { provider: Provider; repo: Choice; branch: string; read: Read };
-export async function projectTree({ provider, repo, branch, read }: Options, head: string): Promise<Tree> {
-  if (!validHead(head) || !isBranch(branch)) throw new Error('selection');
+export async function projectTree(
+  { provider, repo, branch, read }: Options,
+  head: string,
+  scope = '',
+): Promise<Tree> {
+  if (!validHead(head) || !isBranch(branch) || (scope && (scope.length > 450 || normalizePath(scope) !== scope)))
+    throw new Error('selection');
   const base = basePath(provider, repo);
   const gh = provider === 'github';
-  const files: Tree['files'] = [];
+  const files = new Map<string, Tree['files'][number]>();
+  const directories = new Set<string>();
   let limited = false;
+  const path = scope ? '&path=' + enc(scope) : '';
+  const root = base + '/repository/tree?ref=' + head + path + '&per_page=100';
   for (let page = 1; page <= 5; page++) {
+    // GitLab orders directories before files. Reserve the last request for direct
+    // children so even a tree with thousands of directories exposes the README and CI.
+    const shallow = !gh && page === 5;
     const raw = await read(
-      base +
-        (gh
-          ? '/git/trees/' + head + '?recursive=1'
-          : '/repository/tree?ref=' + head + '&recursive=true&per_page=100&page=' + page),
+      gh ? base + '/git/trees/' + head + '?recursive=1' : root + (shallow ? '' : '&recursive=true&page=' + page),
     );
     const entries = rows(gh ? row(raw).tree : raw);
     for (const f of entries) {
-      if (f.type !== 'blob' || f.mode === '120000') continue;
-      const sha = gh ? f.sha : f.id;
-      if (!validHead(sha) || typeof f.path !== 'string' || f.path.length > 450) {
+      if (f.mode === '120000' || (f.type !== 'blob' && f.type !== 'tree')) continue;
+      if (typeof f.path !== 'string' || f.path.length > 450 || (!gh && scope && !f.path.startsWith(scope + '/'))) {
         limited = true;
         continue;
       }
-      files.push({ path: f.path, sha, size: typeof f.size === 'number' ? f.size : null });
-      if (files.length >= 3500) {
+      if (f.type === 'tree') {
+        if (!gh && normalizePath(f.path) === f.path) directories.add(f.path);
+        continue;
+      }
+      const sha = gh ? f.sha : f.id;
+      if (!validHead(sha)) {
+        limited = true;
+        continue;
+      }
+      files.set(f.path, { path: f.path, sha, size: typeof f.size === 'number' ? f.size : null });
+      if (files.size >= 3500) {
         limited = true;
         break;
       }
@@ -40,10 +57,10 @@ export async function projectTree({ provider, repo, branch, read }: Options, hea
       limited = limited || row(raw).truncated === true;
       break;
     }
+    if (shallow) limited = true;
     if (entries.length < 100) break;
-    if (page === 5) limited = true;
   }
-  return { head, files, limited };
+  return { head, files: [...files.values()], directories: [...directories], limited };
 }
 
 export async function diagnose(o: Options): Promise<Diagnosis> {

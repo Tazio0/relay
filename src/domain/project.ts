@@ -1,4 +1,4 @@
-export type Result = 'pass' | 'fail' | 'running' | 'unknown' | 'skipped';
+export type Result = 'pass' | 'fail' | 'running' | 'unknown' | 'skipped' | 'cancelled';
 export type Indicator = { name: string; state: Result; detail: string };
 export type Diagnosis = { branch: string; head: string; checks: Indicator[] };
 export type ReportRow = { repository_id: string; report: Diagnosis; checked_at: string };
@@ -17,7 +17,7 @@ export type Diagram = {
   note: string;
 };
 export type FileNode = { path: string; sha: string; size: number | null };
-export type Tree = { head: string; files: FileNode[]; limited: boolean };
+export type Tree = { head: string; files: FileNode[]; directories?: string[]; limited: boolean };
 
 export function result(value: unknown): Result {
   switch (value) {
@@ -25,6 +25,8 @@ export function result(value: unknown): Result {
     case 'passed':
       return 'pass';
     case 'failed':
+    case 'error':
+    case 'stale':
     case 'failure':
     case 'timed_out':
     case 'startup_failure':
@@ -40,6 +42,9 @@ export function result(value: unknown): Result {
     case 'requested':
     case 'waiting_for_resource':
       return 'running';
+    case 'cancelled':
+    case 'canceled':
+      return 'cancelled';
     case 'skipped':
     case 'neutral':
       return 'skipped';
