@@ -6,7 +6,7 @@ import { signBody } from '../../src/integrations/github/signature.ts';
 import { backendConfig, githubConfig, runtimeStatus } from '../../src/server/config.ts';
 import { grant, grantConfig } from '../../src/server/providerAuth.ts';
 import type { DbError, ServiceDb } from '../../src/server/serviceDb.ts';
-import { callbackRoute, startRoute, type ConnectDeps } from '../../src/server/handlers/connect.ts';
+import { callbackRoute, renewFromPicker, startRoute, type ConnectDeps } from '../../src/server/handlers/connect.ts';
 import { syncRoute } from '../../src/server/handlers/sync.ts';
 import { webhookRoute } from '../../src/server/handlers/webhook.ts';
 import { resourcesTouched } from '../../src/server/mapping.ts';
@@ -262,6 +262,24 @@ describe('connection routes', () => {
     assert.equal(grant(check, { ...ctx, user: 'other' }), undefined);
     assert.equal(w.gh.calls(/^\/login\/oauth\/access_token$/), 1);
     assert.equal(w.f.named('record_entitlements')[0]!.args.p_minutes, 19);
+  });
+  it('rechecks the picker user against GitHub and renews just the matched repositories for the remaining grant time', async () => {
+    const w = connectWorld();
+    const now = () => NOW.getTime();
+    const access = { token: 'fixture', expires: now() + 719000 };
+    const renew = () => renewFromPicker(w.f.db, 'test-member', WS, access, w.gh.fetch, now);
+    assert.equal(await renew(), true);
+    assert.deepEqual(w.f.named('record_entitlements')[0]!.args, { p_workspace: WS, p_user: 'test-member', p_repositories: ['repo-uuid'], p_minutes: 11 });
+    assert.deepEqual(w.gh.log.map(r => r.path), ['/user/installations', '/user/installations/9001/repositories']);
+    access.expires = now() + 299000;
+    await assert.rejects(renew, /authorize/);
+    assert.equal(w.f.named('record_entitlements').length, 1);
+    assert.equal(w.gh.log.length, 2);
+  });
+  it('revokes stale entitlements when the current picker has no matching GitHub access', async () => {
+    const w = connectWorld({ userRepos: [{ id: 99 }] });
+    assert.equal(await renewFromPicker(w.f.db, 'test-member', WS, { token: 'fixture', expires: Date.now()+900000 }, w.gh.fetch), false);
+    assert.deepEqual(w.f.named('record_entitlements')[0]!.args.p_repositories, []);
   });
   it('clears any older picker grant when a renewal fails or no access is recorded', async () => {
     for (const opts of [{ userRepos: [] }, { suspended: true }, { expires: 30 }, { expires: 340 }, { userInstallations: [] }, { recorded: 0 }, {}]) {

@@ -80,13 +80,31 @@ test('expired repository access stops sharing before another provider request', 
   await expect(dialog.getByLabel('API key', { exact: true })).toHaveValue('');
   expect(sent).toBe(1);
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.route('**/api/health', route => route.fulfill({ json: { ok: true, backend: true, github: true } }));
   await button('Review repository access').click();
   await expect(page.getByText('Confirm access to view private repositories.')).toBeVisible();
   await expect(page.getByText('team/internal')).toHaveCount(0);
-  await seed(request,
-    "update public.repo_entitlements set verified_at=now(),expires_at=now()+interval '10 minutes' where workspace_id=$1 and repository_id=$2",
-    [ws, repo]);
-  await page.reload();
+  const confirm = button('Confirm my own access on GitHub');
+  let attempts = 0;
+  await page.route('**/api/github/start', async route => {
+    expect(route.request().postDataJSON()).toEqual({ workspaceId: ws, purpose: 'confirm', includePicker: true });
+    await route.fulfill({ status: 503, json: { message: 'Test retry' } });
+  });
+  await page.route('**/api/providers/github', async route => {
+    expect(route.request().postDataJSON()).toEqual({ action: 'renew', workspace: ws });
+    attempts++;
+    if (attempts === 1) return route.fulfill({ status: 401, json: { error: 'authorize' } });
+    await seed(request,
+      "update public.repo_entitlements set verified_at=now(),expires_at=now()+interval '10 minutes' where workspace_id=$1 and repository_id=$2",
+      [ws, repo]);
+    await route.fulfill({ json: { confirmed: true } });
+  });
+  await confirm.click();
+  await expect(page.getByText('Test retry')).toBeVisible();
+  await expect(page.getByText('team/internal')).toHaveCount(0);
+  await confirm.click();
+  await expect(page).toHaveURL(/tab=repositories&confirmed=1/);
+  expect(attempts).toBe(2);
   await expect(page.getByRole('link', { name: 'team/internal', exact: true })).toBeVisible();
   await expect(page.getByText('Your repository access check expired.')).toHaveCount(0);
 });

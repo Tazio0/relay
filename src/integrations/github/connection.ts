@@ -195,6 +195,20 @@ export async function completeConnection(
   }
 }
 
+/** Intersect the person's active GitHub installations with the workspace selection. */
+export async function memberRepositories(transport: FetchLike, token: string, approvedInstallationIds: number[], sleep?: ConnectionDeps['sleep']) {
+  const client = new GitHubClient({ fetch: transport, token: async () => token, maxRetries: 2, ...(sleep ? { sleep } : {}) });
+  const mine = await client.paginate<J>('/user/installations', {}, (b) => (Array.isArray(obj(b).installations) ? (obj(b).installations as J[]) : []), 5);
+  const have = new Set(mine.items.filter(i => !i.suspended_at).map(i => i.id));
+  const reachable = new Map<number, Set<number>>();
+  for (const id of approvedInstallationIds) {
+    if (!have.has(id)) { reachable.set(id, new Set()); continue; }
+    const repos = await client.paginate<J>(`/user/installations/${id}/repositories`, {}, (b) => (Array.isArray(obj(b).repositories) ? (obj(b).repositories as J[]) : []), 10);
+    reachable.set(id, new Set(repos.items.map((r) => r.id).filter((x): x is number => typeof x === 'number')));
+  }
+  return reachable;
+}
+
 /**
  * For a member who needs to see a private repository: asks GitHub (with their own authorization) which
  * repositories of the approved installations they can reach. The answer replaces earlier entitlements.
@@ -215,15 +229,7 @@ export async function confirmMemberAccess(
     const issuedAt = deps.now().getTime();
     const grant = await exchangeGrant(deps, code, verifier(deps.stateSecret, read.intent.nonce));
     if (!grant) return fail('not-authorised', 'GitHub did not accept the authorisation.') as { ok: false; code: FailureCode; message: string };
-    const client = new GitHubClient({ fetch: deps.fetch, token: async () => grant.token, maxRetries: 2, ...(deps.sleep ? { sleep: deps.sleep } : {}) });
-    const mine = await client.paginate<J>('/user/installations', {}, (b) => (Array.isArray(obj(b).installations) ? (obj(b).installations as J[]) : []), 5);
-    const have = new Set(mine.items.filter(i => !i.suspended_at).map(i => i.id));
-    const reachable = new Map<number, Set<number>>();
-    for (const id of req.approvedInstallationIds) {
-      if (!have.has(id)) { reachable.set(id, new Set()); continue; }
-      const repos = await client.paginate<J>(`/user/installations/${id}/repositories`, {}, (b) => (Array.isArray(obj(b).repositories) ? (obj(b).repositories as J[]) : []), 10);
-      reachable.set(id, new Set(repos.items.map((r) => r.id).filter((x): x is number => typeof x === 'number')));
-    }
+    const reachable = await memberRepositories(deps.fetch, grant.token, req.approvedInstallationIds, deps.sleep);
     const elapsed = Math.max(0, Math.ceil((deps.now().getTime() - issuedAt) / 1000));
     const remaining = grant.lifetime - elapsed;
     // The database accepts whole minutes and requires at least five. Never round up.

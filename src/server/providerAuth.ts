@@ -45,7 +45,11 @@ function open(req: Request, ctx: Context, kind: string) {
     return Number(data.expires) > Date.now() ? data : null;
   } catch { return null; }
 }
-export function grant(req: Request, ctx: Context) { return open(req, ctx, 'grant')?.token; }
+export function currentGrant(req: Request, ctx: Context) {
+  const data = open(req, ctx, 'grant');
+  return data?.token ? { token: data.token, expires: Number(data.expires) } : null;
+}
+export function grant(req: Request, ctx: Context) { return currentGrant(req, ctx)?.token; }
 export function grantCookie(ctx: Context, token: string, lifetime: number) {
   if (!Number.isInteger(lifetime) || lifetime < 1 || lifetime > 3600) throw new Error('Invalid grant lifetime');
   return seal(ctx, 'grant', { token }, lifetime);

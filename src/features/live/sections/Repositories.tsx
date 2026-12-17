@@ -23,6 +23,7 @@ export function Repositories({ c, startImport }: { c: Ctx; startImport?: boolean
   const [attempt, setAttempt] = useState(0);
   const [syncing, setSyncing] = useState<string | null>(null);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const [repo, setRepo] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const [inspect,setInspect] = useState<string|null>(c.query.get('inspect'));
@@ -79,6 +80,26 @@ export function Repositories({ c, startImport }: { c: Ctx; startImport?: boolean
     }
   }
 
+  async function confirmAccess() {
+    if (confirming) return;
+    setProblem(null);
+    setConfirming(true);
+    try {
+      const result = await providerRequest('github', { action: 'renew', workspace: snap.workspace.id });
+      if (!result.confirmed) throw new Error('read-failed');
+      window.location.assign('/app/' + snap.workspace.id + '?tab=repositories&confirmed=1');
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : '';
+      if (reason === 'authorize') await start('confirm');
+      else if (reason === 'no-repository-access') {
+        await c.refresh();
+        setProblem(tr(CONNECT_ERRORS[reason]!));
+      } else setProblem(tr('Could not check the GitHub connection.'));
+    } finally {
+      setConfirming(false);
+    }
+  }
+
   async function syncNow(repoId: string) {
     setSyncing(repoId);
     setProblem(null);
@@ -120,6 +141,11 @@ export function Repositories({ c, startImport }: { c: Ctx; startImport?: boolean
     }
   }
 
+  const renewal = <div className="stack">
+    <p className="muted small" style={{ margin: 0 }}>{tr('Confirming lets Relay check your access and use the repository picker and branch inspector for up to one hour. Your workspace permissions still apply.')}</p>
+    <div className="btn-row"><button type="button" className={snap.expiredAccess ? 'btn btn-accent' : 'btn btn-small btn-quiet'} disabled={confirming} onClick={() => void confirmAccess()}>{confirming ? tr("Working…") : tr("Confirm my own access on GitHub")}</button></div>
+  </div>;
+
   return (
     <div className="stack">
       <h2 id="section-heading" tabIndex={-1}>{tr("Repositories")}</h2>
@@ -127,6 +153,7 @@ export function Repositories({ c, startImport }: { c: Ctx; startImport?: boolean
         <strong>{tr('Your repository access check expired.')}</strong>{' '}
         {tr('Private details are hidden. Confirm access with your provider to see them again.')}
       </Notice>}
+      {snap.expiredAccess && github === 'available' && <div className="card">{renewal}</div>}
       {canConnect !== null && <RepoPicker query={c.query} workspace={snap.workspace.id} canConnect={canConnect} />}
       {c.query.get('added') === 'gitlab' && <Notice tone="ok" role="status">GitLab project connected. Open Sources for the latest revision.</Notice>}
       {c.query.get('added') === 'github' && <Notice tone="ok" role="status">GitHub repository connected. Use Sync now to refresh it.</Notice>}
@@ -153,8 +180,7 @@ export function Repositories({ c, startImport }: { c: Ctx; startImport?: boolean
               <button type="submit" className="btn btn-accent" disabled={!repo.trim()}>{tr("Continue on GitHub")}</button>
             </form>
           ) : <p className="muted small" style={{ margin: 0 }}>{canConnect === null ? 'Checking what you may do…' : 'Only an owner, or a lead the owner has allowed, can connect a repository.'}</p>}
-          <p className="muted small" style={{ margin: 0 }}>{tr('Confirming lets Relay check your access and use the repository picker and branch inspector for up to one hour. Your workspace permissions still apply.')}</p>
-          <div className="btn-row"><button type="button" className={snap.expiredAccess ? 'btn btn-accent' : 'btn btn-small btn-quiet'} onClick={() => void start('confirm')}>{tr("Confirm my own access on GitHub")}</button></div>
+          {!snap.expiredAccess && renewal}
         </div>
       )}
 

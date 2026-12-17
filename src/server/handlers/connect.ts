@@ -1,7 +1,7 @@
 import { createAppJwt } from '../../integrations/github/appAuth.ts';
-import type { FetchLike } from '../../integrations/github/client.ts';
+import { ProviderError, type FetchLike } from '../../integrations/github/client.ts';
 import { CALLBACK_PATH } from '../../integrations/github/constants.ts';
-import { authorizeUrl, completeConnection, confirmMemberAccess, createIntent, INTENT_COOKIE, INTENT_TTL_SECONDS, installUrl, readIntent } from '../../integrations/github/connection.ts';
+import { authorizeUrl, completeConnection, confirmMemberAccess, createIntent, INTENT_COOKIE, INTENT_TTL_SECONDS, installUrl, memberRepositories, readIntent } from '../../integrations/github/connection.ts';
 import { parseRepositoryInput } from '../../domain/repository.ts';
 import { call, type ServiceDb } from '../serviceDb.ts';
 import { sameOrigin, type GitHubConfig } from '../config.ts';
@@ -63,6 +63,35 @@ export async function startRoute(req: Request, d: ConnectDeps): Promise<Response
 
 const FAIL_PATH = (ws: string | null, code: string) => (ws ? `/app/${ws}?tab=repositories&error=${encodeURIComponent(code)}` : `/app?error=${encodeURIComponent(code)}`);
 
+type Connection = { external_installation_id: number; repositories: { id: string; provider_repo_id: number }[] };
+async function connections(db: ServiceDb, workspace: string) {
+  return (await call<Connection[]>(db, 'workspace_connections', { p_workspace: workspace })) ?? [];
+}
+
+async function recordAccess(db: ServiceDb, conns: Connection[], workspace: string, user: string, reachable: Map<number, Set<number>>, minutes: number) {
+  const ids = conns.flatMap(c => c.repositories.filter(repo => reachable.get(Number(c.external_installation_id))?.has(Number(repo.provider_repo_id))).map(repo => repo.id));
+  // An empty list also matters. It revokes previous GitHub access in this workspace.
+  const count = await call<number>(db, 'record_entitlements', { p_workspace: workspace, p_user: user, p_repositories: ids, p_minutes: minutes });
+  return ids.length > 0 && count > 0;
+}
+
+/** Explicit member confirmation using an existing user-bound picker grant. Never extend its lifetime. */
+export async function renewFromPicker(db: ServiceDb, user: string, workspace: string, access: { token: string; expires: number }, transport: FetchLike, now = Date.now) {
+  const remaining = () => Math.min(60, Math.floor((access.expires - now()) / 60000));
+  if (remaining() < 5) throw new Error('authorize');
+  const conns = await connections(db, workspace);
+  try {
+    const reachable = await memberRepositories(transport, access.token, conns.map(c => Number(c.external_installation_id)));
+    const minutes = remaining();
+    if (minutes < 5) throw new Error('authorize');
+    return await recordAccess(db, conns, workspace, user, reachable, minutes);
+  } catch (e) {
+    if (e instanceof ProviderError && e.kind === 'unauthorized') throw new Error('authorize');
+    if (e instanceof ProviderError && e.kind === 'rate-limited') throw new Error('rate-limit');
+    throw e;
+  }
+}
+
 /** GET /api/github/callback: the return from GitHub, for both the install and the access-confirmation flows. */
 export async function callbackRoute(req: Request, d: ConnectDeps): Promise<Response> {
   if (!d.github || !d.db) return see(d, '/app?error=not-configured', [clearIntent(d)]);
@@ -90,7 +119,7 @@ export async function callbackRoute(req: Request, d: ConnectDeps): Promise<Respo
 
   try {
     if (peek.ok && peek.intent.kind === 'confirm') {
-      const conns = (await call<{ installation_id: string; external_installation_id: number; repositories: { id: string; provider_repo_id: number }[] }[]>(d.db, 'workspace_connections', { p_workspace: peek.intent.workspaceId })) ?? [];
+      const conns = await connections(d.db, peek.intent.workspaceId);
       let pickerCookie: string | undefined;
       const r = await confirmMemberAccess(deps, {
         sessionUserId: me?.userId ?? null, intentToken, query,
@@ -100,9 +129,8 @@ export async function callbackRoute(req: Request, d: ConnectDeps): Promise<Respo
         pickerCookie = grantCookie({ provider: 'github', origin: d.origin, user: peek.intent.userId, config }, token, seconds);
       });
       if (!r.ok) return see(d, FAIL_PATH(workspace, r.code), clear);
-      const reachable = conns.flatMap((c) => c.repositories.filter((x) => r.reachable.get(Number(c.external_installation_id))?.has(Number(x.provider_repo_id))).map((x) => x.id));
-      const recorded = await call<number>(d.db, 'record_entitlements', { p_workspace: r.workspaceId, p_user: r.userId, p_repositories: reachable, p_minutes: r.minutes });
-      if (!reachable.length || !recorded) return see(d, FAIL_PATH(workspace, 'no-repository-access'), clear);
+      const recorded = await recordAccess(d.db, conns, r.workspaceId, r.userId, r.reachable, r.minutes);
+      if (!recorded) return see(d, FAIL_PATH(workspace, 'no-repository-access'), clear);
       return see(d, `/app/${r.workspaceId}?tab=repositories&confirmed=1`, pickerCookie ? [clearIntent(d), pickerCookie] : clear);
     }
     const r = await completeConnection(deps, { sessionUserId: me?.userId ?? null, intentToken, query });

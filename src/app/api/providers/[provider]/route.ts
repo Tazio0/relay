@@ -5,7 +5,8 @@ import { createServiceDb } from '../../../../server/dataApi.ts';
 import { call, DataApiError } from '../../../../server/serviceDb.ts';
 import { requestLimits } from '../../../../server/requestLimits.ts';
 import { jsonResponse, readObject, sameSiteRequest, UUID } from '../../../../server/http.ts';
-import { finishGrant, grant, grantConfig, removeGrant, startGrant } from '../../../../server/providerAuth.ts';
+import { renewFromPicker } from '../../../../server/handlers/connect.ts';
+import { finishGrant, currentGrant, grantConfig, removeGrant, startGrant } from '../../../../server/providerAuth.ts';
 import { inspect } from '../../../../server/inspect.ts';
 import { attachGithub, attachGitlab, browse, positive, providerReader, RateLimit } from '../../../../server/providerRepos.ts';
 
@@ -40,7 +41,7 @@ export async function POST(req: Request, route: Route) {
   const b = await readObject(req);
   if (b instanceof Response) return b;
   if (typeof b.action !== 'string') return jsonResponse(400, {});
-  const admission = requestLimits.admit(me.userId, b.action === 'authorize' ? 'consent' : 'provider');
+  const admission = requestLimits.admit(me.userId, b.action === 'authorize' || b.action === 'renew' ? 'consent' : 'provider');
   if (admission instanceof Response) return admission;
   if (b.action === 'authorize') {
     const result = startGrant(ctx, b.workspace);
@@ -48,12 +49,19 @@ export async function POST(req: Request, route: Route) {
     response.headers.append('Set-Cookie', removeGrant(origin, provider));
     return response;
   }
-  const token = grant(req, ctx);
-  if (!token) return jsonResponse(401, { error: 'authorize' });
+  const access = currentGrant(req, ctx);
+  if (!access) return jsonResponse(401, { error: 'authorize' });
   const page = b.page ?? 1, accountPage = b.accountPage ?? 1;
   if (!positive(page) || !positive(accountPage)) return jsonResponse(400, {});
-  const read = providerReader(provider, token, fetch, JSON.stringify([ctx.user,b.workspace]));
+  const read = providerReader(provider, access.token, fetch, JSON.stringify([ctx.user,b.workspace]));
   try {
+    if (provider === 'github' && b.action === 'renew') {
+      if (typeof b.workspace !== 'string' || !UUID.test(b.workspace)) return jsonResponse(400, {});
+      const confirmed = await renewFromPicker(createServiceDb(be.url), ctx.user, b.workspace, access,
+        (url, init) => fetch(url, { ...init, cache: 'no-store', redirect: 'error', credentials: 'omit' }));
+      if (!confirmed) return jsonResponse(403, { error: 'no-repository-access' }, { 'Set-Cookie': removeGrant(origin, provider) });
+      return jsonResponse(200, { confirmed });
+    }
     if (['explore','monitor','refresh'].includes(b.action)) {
       return jsonResponse(200, await inspect(createServiceDb(be.url),ctx.user,provider,read,b));
     }
