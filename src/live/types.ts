@@ -37,6 +37,7 @@ export type Snapshot = {
   members: MemberRow[];
   joinLinks: JoinLinkRow[];
   installations: InstallationRow[];
+  expiredAccess?: boolean;
   repositories: RepoRow[];
   sources: SourceRow[];
   resources: ResourceRow[];
@@ -60,4 +61,4 @@ export type Snapshot = {
 };
 
 /** The part of a snapshot that changes while people work. */
-export type LivePart = Pick<Snapshot, 'monitors' | 'inbox' | 'members' | 'repositories' | 'sources' | 'changes' | 'changeReviews' | 'activity' | 'records' | 'findings' | 'signoffs' | 'plans' | 'tasks' | 'restricted' | 'truncated' | 'fetchedAt'>;
+export type LivePart = Pick<Snapshot, 'monitors' | 'inbox' | 'members' | 'expiredAccess' | 'repositories' | 'sources' | 'changes' | 'changeReviews' | 'activity' | 'records' | 'findings' | 'signoffs' | 'plans' | 'tasks' | 'restricted' | 'truncated' | 'fetchedAt'>;

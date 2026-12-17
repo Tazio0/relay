@@ -53,12 +53,12 @@ export function Repositories({ c, startImport }: { c: Ctx; startImport?: boolean
   const code = c.query.get('error');
   const returned = c.query.get('connected') ? 'The repository is connected and its first read is queued. Press Sync now to run it.'
     : c.query.get('installed') ? 'The GitHub App is installed, but no repository was chosen yet. Enter the repository below to connect it.'
-    : c.query.get('confirmed') ? 'Your GitHub access was confirmed. Private details you are entitled to are now visible to you for the next hour.' : null;
+    : c.query.get('confirmed') ? tr('GitHub access checked. Only authorized repositories are shown.') : null;
 
   async function start(purpose: 'connect' | 'confirm', e?: FormEvent) {
     e?.preventDefault();
     setProblem(null);
-    let body: Record<string, string> = { workspaceId: snap.workspace.id, purpose };
+    let body: Record<string, string | boolean> = { workspaceId: snap.workspace.id, purpose, includePicker: purpose === 'confirm' };
     if (purpose === 'connect') {
       const parsed = parseRepositoryInput(repo);
       if (!parsed.ok) return setProblem(parsed.reason);
@@ -123,12 +123,16 @@ export function Repositories({ c, startImport }: { c: Ctx; startImport?: boolean
   return (
     <div className="stack">
       <h2 id="section-heading" tabIndex={-1}>{tr("Repositories")}</h2>
+      {snap.expiredAccess && <Notice tone="warn" role="status">
+        <strong>{tr('Your repository access check expired.')}</strong>{' '}
+        {tr('Private details are hidden. Confirm access with your provider to see them again.')}
+      </Notice>}
       {canConnect !== null && <RepoPicker query={c.query} workspace={snap.workspace.id} canConnect={canConnect} />}
       {c.query.get('added') === 'gitlab' && <Notice tone="ok" role="status">GitLab project connected. Open Sources for the latest revision.</Notice>}
       {c.query.get('added') === 'github' && <Notice tone="ok" role="status">GitHub repository connected. Use Sync now to refresh it.</Notice>}
       {c.query.get('verified') === 'gitlab' && <Notice tone="ok" role="status">{tr("GitLab access confirmed for one hour.")}</Notice>}
       {syncNotice || (returned && !problem && !syncing) ? <Notice tone="ok" role="status">{syncNotice ?? returned}</Notice> : null}
-      {code ? <Notice tone="err" role="alert">{CONNECT_ERRORS[code] ?? 'The connection did not finish. Nothing was connected.'}</Notice> : null}
+      {code ? <Notice tone="err" role="alert">{tr(CONNECT_ERRORS[code] ?? 'The connection did not finish. Nothing was connected.')}</Notice> : null}
       {problem ? <Notice tone="err" role="alert">{problem}</Notice> : null}
 
       {github === 'checking' ? <p role="status">{tr("Checking the GitHub connection…")}</p> : github === 'failed' ? (
@@ -149,14 +153,14 @@ export function Repositories({ c, startImport }: { c: Ctx; startImport?: boolean
               <button type="submit" className="btn btn-accent" disabled={!repo.trim()}>{tr("Continue on GitHub")}</button>
             </form>
           ) : <p className="muted small" style={{ margin: 0 }}>{canConnect === null ? 'Checking what you may do…' : 'Only an owner, or a lead the owner has allowed, can connect a repository.'}</p>}
-          <div className="btn-row"><button type="button" className="btn btn-small btn-quiet" onClick={() => void start('confirm')}>{tr("Confirm my own access on GitHub")}</button></div>
-          <p className="muted small" style={{ margin: 0 }}>Private details need two things: a role in this workspace that covers the repository, and GitHub confirming that you can see it. Confirming lasts an hour.</p>
+          <p className="muted small" style={{ margin: 0 }}>{tr('Confirming lets Relay check your access and use the repository picker and branch inspector for up to one hour. Your workspace permissions still apply.')}</p>
+          <div className="btn-row"><button type="button" className={snap.expiredAccess ? 'btn btn-accent' : 'btn btn-small btn-quiet'} onClick={() => void start('confirm')}>{tr("Confirm my own access on GitHub")}</button></div>
         </div>
       )}
 
       <div className="card stack">
         <h3 style={{ margin: 0 }}>{tr("Connected repositories")}</h3>
-        {rows.length === 0 ? <p className="muted">{tr("None yet.")}</p> : (
+        {rows.length === 0 ? <p className="muted">{snap.expiredAccess ? tr('Confirm access to view private repositories.') : tr("None yet.")}</p> : (
           <TableWrap label={tr("Connected repositories")}>
             <table>
               <thead><tr><th scope="col">{tr("Repository")}</th><th scope="col">{tr("Visibility")}</th><th scope="col">{tr("Sources")}</th><th scope="col">{tr("Last read")}</th><th scope="col">{tr("Actions")}</th></tr></thead>

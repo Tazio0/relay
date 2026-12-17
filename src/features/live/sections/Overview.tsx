@@ -24,9 +24,16 @@ export function Overview({ c, openTool, startImport }: { c: Ctx; startImport: ()
       <div className="row between overview-title">
         <h2 id="section-heading" tabIndex={-1}>{tr("Overview")}</h2>
       </div>
+      {snap.expiredAccess && <section className="card stack" role="status">
+        <h3>{tr('Your repository access check expired.')}</h3>
+        <p className="muted">{tr('Private details are hidden. Confirm access with your provider to see them again.')}</p>
+        <div className="btn-row">
+          <button type="button" className="btn btn-accent" onClick={() => c.go('repositories')}>{tr('Review repository access')}</button>
+        </div>
+      </section>}
       <div className="overview-columns">
       <div className="overview-primary">
-      {empty ? (
+      {empty && snap.expiredAccess ? null : empty ? (
         <section className="start-here">
           <Icon name="branch" size={29}/>
           <div>

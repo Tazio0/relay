@@ -122,7 +122,7 @@ export async function readRepository(client: GitHubClient, t: SyncTarget, now: D
         detail: `${resources.length} path(s) classified${tree.truncated === true ? '; GitHub truncated the file tree, so some paths are missing' : ''}${capped ? `; capped at ${limits.resources}` : ''}${unsupported.length ? `; ${unsupported.length} schema file(s) in formats Relay cannot read` : ''}`,
       });
     }
-    coverage.push({ kind: 'git', label: 'Branches, tags and commits', status: 'limited', counted: 1, detail: `Default branch ${defaultBranch} read at its head. Paths of later changes arrive with each push.` });
+    coverage.push({ kind: 'git', label: 'Branches, tags and commits', status: 'limited', counted: 1, detail: `Default branch ${defaultBranch} read at its head. Changed paths require push events from an active webhook.` });
   } else {
     coverage.push({ kind: 'git', label: 'Branches, tags and commits', status: 'unsupported', counted: 0, detail: 'There is no default branch with a commit to read yet.' });
   }
@@ -235,7 +235,7 @@ export async function readRepository(client: GitHubClient, t: SyncTarget, now: D
     if (!blocked.has('projects')) coverage.push({ kind: 'projects', label: 'GitHub Projects', status: 'covered', counted: kept, detail: `${kept} item(s) read; ${dropped} item(s) linked to other repositories or redacted were left out` });
   }
 
-  coverage.push({ kind: 'wiki', label: 'Wiki', status: 'limited', counted: null, detail: 'Updates since connection only. Earlier wiki history cannot be read, and deleted pages are not reported.' });
+  coverage.push({ kind: 'wiki', label: 'Wiki', status: 'limited', counted: null, detail: 'Updates since connection only. Page edits require an active webhook. Earlier history and deletions are unavailable.' });
 
   // One row per source: anything refused is folded into that source's row, so each state has one cause.
   const LABEL = new Map(COVERAGE_TABLE.map((r) => [r.kind, r.label]));

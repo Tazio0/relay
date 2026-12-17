@@ -71,12 +71,24 @@ test('expired repository access stops sharing before another provider request', 
   );
   await button('Ask').click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByText('This workspace is empty.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Your repository access check expired.', { exact: true })).toBeVisible();
+  await expect(page.getByText('This workspace is empty.', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('team/internal')).toHaveCount(0);
   await button('AI assistant').click();
   await dialog.getByText('Preview shared data').click();
   await expect(dialog.locator('pre')).not.toContainText('team/internal');
   await expect(dialog.getByLabel('API key', { exact: true })).toHaveValue('');
   expect(sent).toBe(1);
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await button('Review repository access').click();
+  await expect(page.getByText('Confirm access to view private repositories.')).toBeVisible();
+  await expect(page.getByText('team/internal')).toHaveCount(0);
+  await seed(request,
+    "update public.repo_entitlements set verified_at=now(),expires_at=now()+interval '10 minutes' where workspace_id=$1 and repository_id=$2",
+    [ws, repo]);
+  await page.reload();
+  await expect(page.getByRole('link', { name: 'team/internal', exact: true })).toBeVisible();
+  await expect(page.getByText('Your repository access check expired.')).toHaveCount(0);
 });
 
 test('reset tokens leave the URL and sign-in errors do not echo provider details', async ({ page }) => {

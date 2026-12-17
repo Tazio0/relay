@@ -82,11 +82,14 @@ export function createLiveApi(db: DataClient) {
 
   async function liveTables(workspaceId: string, truncated: string[]) {
     const scope = ws(workspaceId);
-    const [monitors, inbox, members, repositories, sources, changes, changeReviews, activity, records, findings, signoffs, plans, tasks] = await Promise.all([
+    const [monitors, inbox, members, repositories, access, sources, changes, changeReviews, activity, records, findings, signoffs, plans, tasks] = await Promise.all([
       all<Monitor>(() => scope(db.from('branch_monitors').select('repository_id,branch,version,policy,evidence,observed_at')), 'branch_monitors', truncated,'repository_id'),
       run(scope(db.from('workspace_notifications').select('changes,failures,activity,muted,seen')).limit(1) as Out<InboxState[]>),
       all<MemberRow>(() => scope(db.from('memberships').select(COLS.member)), 'memberships', truncated, 'user_id'),
       all<RepoRow>(() => scope(db.from('repositories').select(COLS.repo)), 'repositories', truncated),
+      // Row policies only return this person's checks. Never attach hidden IDs to the snapshot.
+      run(scope(db.from('repo_entitlements').select('repository_id,expires_at'))
+        .order('expires_at', { ascending: true }).limit(PAGE) as Out<{repository_id: string; expires_at: string}[]>),
       all<SourceRow>(() => scope(db.from('sources').select(COLS.source)), 'sources', truncated),
       all<ChangeRow>(() => scope(db.from('change_events').select(COLS.change)), 'change_events', truncated),
       all<ChangeReviewRow>(() => scope(db.from('release_change_reviews').select(COLS.changeReview)), 'release_change_reviews', truncated),
@@ -98,10 +101,16 @@ export function createLiveApi(db: DataClient) {
       all<TaskRow>(() => scope(db.from('plan_tasks').select(COLS.task)), 'plan_tasks', truncated),
     ]);
     for (const r of [monitors, members, repositories, sources, changes, changeReviews, activity, records, findings, signoffs, plans, tasks]) if (!r.ok) return r;
+    const visibleRepos = (repositories as { data: RepoRow[] }).data;
+    const visibleIds = new Set(visibleRepos.map(repo => repo.id));
+    const now = Date.now();
+    const expiredAccess = access.ok && !!access.data?.some(row =>
+      !visibleIds.has(row.repository_id) && Date.parse(row.expires_at) <= now);
     return ok({
+      expiredAccess,
       monitors: (monitors as {data: Monitor[]}).data,
       inbox: inbox.ok ? (inbox.data?.[0] ?? initialInbox) : null,
-      members: (members as { data: MemberRow[] }).data, repositories: (repositories as { data: RepoRow[] }).data, sources: (sources as { data: SourceRow[] }).data,
+      members: (members as { data: MemberRow[] }).data, repositories: visibleRepos, sources: (sources as { data: SourceRow[] }).data,
       changes: (changes as { data: ChangeRow[] }).data, changeReviews: (changeReviews as { data: ChangeReviewRow[] }).data, activity: ((activity as { data: Row[] | null }).data ?? []) as unknown as ActivityRow[],
       records: (records as { data: RecordRow[] }).data, findings: (findings as { data: FindingRow[] }).data, signoffs: (signoffs as { data: SignoffRow[] }).data,
       plans: (plans as { data: PlanRow[] }).data, tasks: (tasks as { data: TaskRow[] }).data,
@@ -183,7 +192,7 @@ export function createLiveApi(db: DataClient) {
         workspace: { id: w.id, name: w.name }, meId, me, monitors:l.monitors, members: l.members, inbox: l.inbox,
         joinLinks: me.role === 'owner' ? ((links as { data: JoinLinkRow[] | null }).data ?? []) : [],
         installations: (installs as { data: InstallationRow[] | null }).data ?? [],
-        repositories: l.repositories, sources: l.sources, resources: (resources as { data: ResourceRow[] }).data, dependencies: (deps as { data: DependencyRow[] }).data,
+        expiredAccess: l.expiredAccess, repositories: l.repositories, sources: l.sources, resources: (resources as { data: ResourceRow[] }).data, dependencies: (deps as { data: DependencyRow[] }).data,
         changes: l.changes, changeReviews: l.changeReviews, activity: l.activity, releases: releaseRows, releaseRepos: (releaseRepos as { data: ReleaseRepoRow[] | null }).data ?? [],
         gates: (gates as { data: GateRow[] }).data, records: l.records, findings: l.findings, signoffs: l.signoffs, plans: l.plans, tasks: l.tasks,
         restricted: await restrictedReleases(workspaceId, releaseRows.map((r) => r.id)), truncated, fetchedAt: new Date().toISOString(),

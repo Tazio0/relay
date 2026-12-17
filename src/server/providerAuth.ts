@@ -46,6 +46,10 @@ function open(req: Request, ctx: Context, kind: string) {
   } catch { return null; }
 }
 export function grant(req: Request, ctx: Context) { return open(req, ctx, 'grant')?.token; }
+export function grantCookie(ctx: Context, token: string, lifetime: number) {
+  if (!Number.isInteger(lifetime) || lifetime < 1 || lifetime > 3600) throw new Error('Invalid grant lifetime');
+  return seal(ctx, 'grant', { token }, lifetime);
+}
 export function startGrant(ctx: Context, workspace: unknown) {
   const state = random(), verifier = random();
   const url = new URL(ctx.provider === 'github' ? 'https://github.com/login/oauth/authorize' : 'https://gitlab.com/oauth/authorize');
@@ -79,7 +83,7 @@ export async function finishGrant(req: Request, ctx: Context, transport: typeof 
       if (typeof token === 'string' && /^[\x21-\x7e]{1,2400}$/.test(token) && !reply.error &&
           (reply.token_type === undefined || String(reply.token_type).toLowerCase() === 'bearer') &&
           Number.isFinite(lifetime) && lifetime >= 1) {
-        headers.append('Set-Cookie', seal(ctx, 'grant', { token }, Math.floor(lifetime)));
+        headers.append('Set-Cookie', grantCookie(ctx, token, Math.floor(lifetime)));
         ok = true;
       }
     } catch { /* Never forward the provider's token response or raw failure. */ }

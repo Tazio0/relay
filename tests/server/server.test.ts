@@ -4,6 +4,7 @@ import { describe, it } from 'node:test';
 import { INTENT_COOKIE } from '../../src/integrations/github/connection.ts';
 import { signBody } from '../../src/integrations/github/signature.ts';
 import { backendConfig, githubConfig, runtimeStatus } from '../../src/server/config.ts';
+import { grant, grantConfig } from '../../src/server/providerAuth.ts';
 import type { DbError, ServiceDb } from '../../src/server/serviceDb.ts';
 import { callbackRoute, startRoute, type ConnectDeps } from '../../src/server/handlers/connect.ts';
 import { syncRoute } from '../../src/server/handlers/sync.ts';
@@ -140,17 +141,17 @@ const GH_CFG = githubConfig(GOOD_ENV) as Extract<ReturnType<typeof githubConfig>
 const WS = '11111111-1111-4111-8111-111111111111';
 const ORIGIN = 'https://relay.example';
 
-function connectWorld(o: { user?: string | null; can?: boolean; userInstallations?: number[]; userRepos?: unknown[] } = {}) {
+function connectWorld(o: { user?: string | null; can?: boolean; userInstallations?: number[]; userRepos?: unknown[]; expires?: number; suspended?: boolean; recorded?: number } = {}) {
   const gh = fakeGitHub([
-    { method: 'POST', path: /^github\.com\/login\/oauth\/access_token$/, reply: () => ok({ access_token: 'ghu_tok' }) },
-    { path: /^\/user\/installations$/, reply: () => ok({ installations: (o.userInstallations ?? [9001]).map((id) => ({ id })) }) },
+    { method: 'POST', path: /^github\.com\/login\/oauth\/access_token$/, reply: () => ok({ access_token: 'ghu_tok', expires_in: o.expires }) },
+    { path: /^\/user\/installations$/, reply: () => ok({ installations: (o.userInstallations ?? [9001]).map((id) => ({ id, suspended_at: o.suspended ? NOW.toISOString() : null })) }) },
     { path: /^\/user\/installations\/9001\/repositories$/, reply: () => ok({ repositories: o.userRepos ?? [{ id: 4242, full_name: 'parcelroom/orders-api', private: true, visibility: 'private', default_branch: 'main' }] }) },
     { path: /^\/app\/installations\/9001$/, reply: () => ok({ account: { login: 'parcelroom' }, repository_selection: 'selected', permissions: { contents: 'read' } }) },
   ]);
   const f = fakeDb({
     user_can_connect: () => o.can ?? true, connect_installation: () => 'inst-uuid', connect_repository: () => 'repo-uuid',
     workspace_connections: () => [{ installation_id: 'inst-uuid', external_installation_id: 9001, repositories: [{ id: 'repo-uuid', provider_repo_id: 4242 }, { id: 'repo-other', provider_repo_id: 5555 }] }],
-    record_entitlements: () => 1,
+    record_entitlements: () => o.recorded ?? 1,
   });
   const deps: ConnectDeps = { github: GH_CFG, db: f.db, session: async () => (o.user === null ? null : { userId: o.user ?? 'user-alice' }), fetch: gh.fetch, now: () => NOW, nonce: () => 'nonce-for-tests-0123456789', origin: ORIGIN };
   return { gh, f, deps };
@@ -245,6 +246,37 @@ describe('connection routes', () => {
     assert.equal(res.headers.get('location'), `${ORIGIN}/app/${WS}?tab=repositories&confirmed=1`);
     assert.deepEqual(w.f.named('record_entitlements')[0]!.args, { p_workspace: WS, p_user: 'user-sam', p_repositories: ['repo-uuid'], p_minutes: 60 });
     assert.equal(w.f.named('connect_installation').length, 0);
+    assert.ok(!res.headers.get('set-cookie')?.includes('relay_github_grant'));
+  });
+  it('uses the same confirmed grant for inspection, only for the requesting user and within the provider lifetime', async () => {
+    const w = connectWorld({ user: 'user-sam', expires: 1200 });
+    const req = startReq({ workspaceId: WS, purpose: 'confirm', includePicker: true });
+    const intent = cookieOf(await startRoute(req, w.deps));
+    const res = await callbackRoute(callbackReq(intent, 'code=abc&state=nonce-for-tests-0123456789'), w.deps);
+    const cookie = res.headers.getSetCookie().find(s => s.startsWith('relay_github_grant='))!;
+    assert.match(cookie, /HttpOnly; SameSite=Lax; Path=\/api\/providers\/github; Max-Age=1140; Secure/);
+    assert.ok(!cookie.includes('ghu_tok') && !res.headers.get('location')!.includes('ghu_tok'));
+    const check = new Request(ORIGIN + '/api/providers/github', { headers: { cookie: cookie.split(';')[0]! } });
+    const ctx = { user: 'user-sam', provider: 'github' as const, origin: ORIGIN, config: grantConfig('github', GOOD_ENV)! };
+    assert.equal(grant(check, ctx), 'ghu_tok');
+    assert.equal(grant(check, { ...ctx, user: 'other' }), undefined);
+    assert.equal(w.gh.calls(/^\/login\/oauth\/access_token$/), 1);
+    assert.equal(w.f.named('record_entitlements')[0]!.args.p_minutes, 19);
+  });
+  it('clears any older picker grant when a renewal fails or no access is recorded', async () => {
+    for (const opts of [{ userRepos: [] }, { suspended: true }, { expires: 30 }, { expires: 340 }, { userInstallations: [] }, { recorded: 0 }, {}]) {
+      const w = connectWorld({ ...opts, user: 'renewal-test' });
+      const start = await startRoute(startReq({ workspaceId: WS, purpose: 'confirm', includePicker: true }), w.deps);
+      assert.equal(start.status, 200);
+      const intent = cookieOf(start);
+      const query = Object.keys(opts).length ? 'code=abc&state=nonce-for-tests-0123456789' : 'code=abc&state=wrong';
+      const res = await callbackRoute(callbackReq(intent, query), w.deps);
+      const cookies = res.headers.getSetCookie().filter(s => s.startsWith('relay_github_grant='));
+      assert.equal(cookies.length, 1);
+      assert.match(cookies[0]!, /^relay_github_grant=;.*Max-Age=0/);
+      if ('recorded' in opts || 'suspended' in opts) assert.match(res.headers.get('location')!, /error=no-repository-access$/);
+      if ('suspended' in opts) assert.deepEqual(w.f.named('record_entitlements')[0]!.args.p_repositories, []);
+    }
   });
 });
 

@@ -5,6 +5,7 @@ import { authorizeUrl, completeConnection, confirmMemberAccess, createIntent, IN
 import { parseRepositoryInput } from '../../domain/repository.ts';
 import { call, type ServiceDb } from '../serviceDb.ts';
 import { sameOrigin, type GitHubConfig } from '../config.ts';
+import { grantCookie, removeGrant } from '../providerAuth.ts';
 import { requestLimits } from '../requestLimits.ts';
 import { jsonResponse, readObject, sameSiteRequest, readCookie, setCookie, UUID } from '../http.ts';
 
@@ -55,7 +56,7 @@ export async function startRoute(req: Request, d: ConnectDeps): Promise<Response
     if (allowed !== true) return jsonResponse(403, { error: 'not-allowed', message: 'Only an owner, or a lead the owner has allowed to connect repositories, can do this.' });
   }
   const nonce = d.nonce();
-  const token = createIntent(d.github.stateSecret, { kind: confirm ? 'confirm' : 'connect', userId: me.userId, workspaceId: body.workspaceId, nonce, ...(repo ? { repo } : {}) }, d.now());
+  const token = createIntent(d.github.stateSecret, { kind: confirm ? 'confirm' : 'connect', userId: me.userId, workspaceId: body.workspaceId, nonce, ...(confirm && body.includePicker === true ? { includePicker: true } : {}), ...(repo ? { repo } : {}) }, d.now());
   const url = confirm ? authorizeUrl(d.github.clientId, `${d.origin}${CALLBACK_PATH}`, nonce, d.github.stateSecret) : installUrl(d.github.appSlug, nonce);
   return jsonResponse(200, { url, ...(repo ? { repository: repo } : {}) }, { 'Set-Cookie': setCookie(INTENT_COOKIE, token, { origin: d.origin, path: '/api/github', maxAge: INTENT_TTL_SECONDS }) });
 }
@@ -70,27 +71,39 @@ export async function callbackRoute(req: Request, d: ConnectDeps): Promise<Respo
   const peek = readIntent(d.github.stateSecret, intentToken, d.now());
   const workspace = peek.ok ? peek.intent.workspaceId : null;
   const query = new URL(req.url).searchParams;
+  const clear = [clearIntent(d)];
+  // A failed or cancelled renewal must not leave a previous picker grant in use.
+  if (peek.ok && peek.intent.includePicker && peek.intent.userId === me?.userId) {
+    clear.push(removeGrant(d.origin, 'github'));
+  }
   // An installation started on GitHub has no signed workspace intent. Discard all
   // callback data and return to the picker, which checks access independently.
   if (me && !intentToken && !query.has('state') && query.get('setup_action') === 'install' && query.has('installation_id')) return see(d, '/app?pick=github');
   if (query.has('error') || ['state', 'code', 'installation_id'].some(key => query.getAll(key).length > 1))
-    return see(d, FAIL_PATH(workspace, 'bad-intent'), [clearIntent(d)]);
+    return see(d, FAIL_PATH(workspace, 'bad-intent'), clear);
   const gh = d.github;
   const deps = {
     stateSecret: gh.stateSecret, clientId: gh.clientId, clientSecret: gh.clientSecret, redirectUri: `${d.origin}${CALLBACK_PATH}`, fetch: d.fetch, now: d.now,
     appJwt: () => createAppJwt({ appId: gh.appId, privateKeyPem: gh.privateKey, nowSeconds: Math.floor(d.now().getTime() / 1000) }),
     ...(gh.apiVersion ? { apiVersion: gh.apiVersion } : {}),
   };
-  const clear = [clearIntent(d)];
 
   try {
     if (peek.ok && peek.intent.kind === 'confirm') {
       const conns = (await call<{ installation_id: string; external_installation_id: number; repositories: { id: string; provider_repo_id: number }[] }[]>(d.db, 'workspace_connections', { p_workspace: peek.intent.workspaceId })) ?? [];
-      const r = await confirmMemberAccess(deps, { sessionUserId: me?.userId ?? null, intentToken, query, approvedInstallationIds: conns.map((c) => Number(c.external_installation_id)) });
+      let pickerCookie: string | undefined;
+      const r = await confirmMemberAccess(deps, {
+        sessionUserId: me?.userId ?? null, intentToken, query,
+        approvedInstallationIds: conns.map((c) => Number(c.external_installation_id)),
+      }, (token, seconds) => {
+        const config = { clientId: gh.clientId, clientSecret: gh.clientSecret, key: gh.stateSecret };
+        pickerCookie = grantCookie({ provider: 'github', origin: d.origin, user: peek.intent.userId, config }, token, seconds);
+      });
       if (!r.ok) return see(d, FAIL_PATH(workspace, r.code), clear);
       const reachable = conns.flatMap((c) => c.repositories.filter((x) => r.reachable.get(Number(c.external_installation_id))?.has(Number(x.provider_repo_id))).map((x) => x.id));
-      await call(d.db, 'record_entitlements', { p_workspace: r.workspaceId, p_user: r.userId, p_repositories: reachable, p_minutes: 60 });
-      return see(d, `/app/${r.workspaceId}?tab=repositories&confirmed=1`, clear);
+      const recorded = await call<number>(d.db, 'record_entitlements', { p_workspace: r.workspaceId, p_user: r.userId, p_repositories: reachable, p_minutes: r.minutes });
+      if (!reachable.length || !recorded) return see(d, FAIL_PATH(workspace, 'no-repository-access'), clear);
+      return see(d, `/app/${r.workspaceId}?tab=repositories&confirmed=1`, pickerCookie ? [clearIntent(d), pickerCookie] : clear);
     }
     const r = await completeConnection(deps, { sessionUserId: me?.userId ?? null, intentToken, query });
     if (!r.ok) return see(d, FAIL_PATH(workspace, r.code), clear);

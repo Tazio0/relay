@@ -106,7 +106,9 @@ The [provider setup guide](docs/preview.md#sign-in-and-repository-access) covers
 
 The [preview guide](docs/preview.md) describes server credentials, deployment and rollback. The GitHub App only requests read access. Relay never pushes code to monitored repositories. A workspace role and a recent GitHub entitlement are both required to read private details.
 
-Sync covers the default branch and up to four additional active release branches per read. It can collect pull requests, issues, milestones, release metadata and workflow evidence. Link organization Projects by number if authorized. Wiki coverage starts with new page events after connection. Open **Sources** for gaps or stale data.
+Sync covers the default branch and up to four additional active release branches per read. It can collect pull requests, issues, milestones, release metadata and workflow evidence. Link organization Projects by number if authorized. Wiki coverage starts with new page events received through an active webhook. Open **Sources** for gaps or stale data.
+
+If private details are hidden after an access check expires, open **Repositories → Confirm my own access on GitHub**. One confirmation renews access to eligible repositories, the picker and branch inspection for up to one hour.
 
 ## Sessions and request limits
 
@@ -138,7 +140,7 @@ Verification runs lint, type checks, automated tests, a production build and bro
 
 ## Release status
 
-The local Amplify backend has been exercised with three independent accounts. Read-only probes reached a private GitHub repository with an existing CLI session and a public GitLab project anonymously. Hosted Amplify permissions, GitHub and GitLab OAuth sign-in and grant exchanges, private access through the registered apps, signed GitHub delivery and rollback remain open. A passing CI run alone does not establish release readiness. Run `npm run release:check -- https://your-host` against the target origin, then complete the [authenticated preview checks](docs/preview.md).
+The local Amplify backend has been exercised with three independent accounts. Local GitHub sign-in, repository selection and two reads of a private repository succeeded with the registered apps. A read-only probe reached a public GitLab project anonymously. Hosted Amplify permissions, hosted GitHub sign-in and access, GitLab sign-in and private project access, signed GitHub delivery and rollback remain open. A passing CI run alone does not establish release readiness. Run `npm run release:check -- https://your-host` against the target origin, then complete the [authenticated preview checks](docs/preview.md).
 
 ## Competition materials
 

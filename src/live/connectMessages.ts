@@ -1,5 +1,6 @@
 /** What the person is told when the GitHub flow sends them back with `?error=<code>`. Codes only travel in the URL, never details. */
 export const CONNECT_ERRORS: Record<string, string> = {
+  'no-repository-access': 'No connected repository matched your GitHub access. Check the GitHub account and the repositories selected for the app.',
   'repository-not-selected': 'That repository was not selected for the Relay app, or your GitHub account cannot reach it. In GitHub, add it to the Relay app installation, then connect again.',
   'no-session': 'Your Relay session ended during the connection. Sign in and start again.',
   'missing-intent': 'The connection did not start from Relay (or took longer than ten minutes). Start again from this page.',

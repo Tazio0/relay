@@ -19,6 +19,8 @@ Set the [GitHub App](github-app.manifest.json) URLs to the preview origin, inclu
 
 ## Sign-in and repository access
 
+For local GitHub App settings, run `node scripts/github-manifest.ts http://localhost:3150`. Use the actual port if different. The local manifest keeps the homepage and both callbacks, omits `hook_attributes` entirely and subscribes to no events. Leave webhooks disabled on GitHub. The server still validates `GITHUB_WEBHOOK_SECRET`, so set a separate random value of at least 32 characters locally if the registration returned none. Use **Sync now** to read the latest snapshot. Wiki page events and push notifications require a reachable webhook on the hosted site.
+
 Use separate registrations per environment. For account-free local work, run `PORT=3150 npm run local` first. Use `http://localhost:3150` for SITE and the exact local backend printed by `aws amplifygen3 local status` for BACKEND. Generate a separate high-entropy state secret for each environment. Configure the local server values in the ignored `.env.local` and backend secrets only in the ignored file described below. Do not put GitHub CLI tokens, GitLab personal tokens, AWS account credentials or real production secrets in these files. In this table, `BACKEND` is the Amplify backend origin and `SITE` is the Next.js origin. Register the full URLs with the correct scheme and port. Configure a trusted origin for a separately hosted site. Never use a wildcard.
 
 | Registration | Redirects | Purpose |
@@ -32,6 +34,8 @@ Use separate registrations per environment. For account-free local work, run `PO
 3. The Next.js server also needs `GITLAB_CLIENT_ID`, `GITLAB_CLIENT_SECRET`, the GitHub App configuration above and a random `RELAY_STATE_SECRET` of at least 32 characters. Use server-only environment storage. Keep GitHub login and App credentials separate. Redeploy after configuration changes.
 4. For a local setup, run `npm run auth:check`. It reads local configuration and secret references without printing their values. Check `/api/providers` for two true repository flags and separately verify that Amplify enables both sign-in buttons. These local checks cannot validate registered secrets or callbacks. Sign in with each provider in a clean browser, finish the tutorial and authorize the repository picker. Verify both a new workspace and an existing one. Test cancellation, revoked permission and the expiry path. Verify member scope with a second account. For a user with an existing password, sign in first and use **Settings → Sign-in methods**.
 5. Verify the selected repository and default branch against the provider. For GitLab check path changes, missing permissions and limited pipeline coverage. For GitHub verify private installation scope and a signed delivery. An installation without a workspace selection must never connect a repository.
+
+If a private repository disappears after an hour, open **Repositories → Confirm my own access on GitHub**. Relay checks the connected repositories against your GitHub account. The same confirmation enables the repository picker and branch inspection for up to an hour. Check **Inspect** and **Sync now** without installing the app again.
 
 Picker access is encrypted in a provider-specific HttpOnly cookie, bound to the signed-in user and origin for at most one hour. Sign-out clears local grants. Private repository access also requires a current workspace entitlement. Use the provider's authorized applications page to revoke consent permanently.
 

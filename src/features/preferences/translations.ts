@@ -1,5 +1,12 @@
 // Catalog keys are authored interface strings only. Never translate workspace data.
 const catalog: Record<string, [string, string]> = {
+  "Your repository access check expired.": ["Jou toegangskontrole vir die bewaarplek het verval.","Caducó la verificación de acceso al repositorio."],
+  "Private details are hidden. Confirm access with your provider to see them again.": ["Privaat besonderhede is versteek. Bevestig toegang by jou verskaffer om dit weer te sien.","Los datos privados están ocultos. Confirma el acceso con tu proveedor para volver a verlos."],
+  "Review repository access": ["Gaan toegang tot bewaarplekke na","Revisar acceso a repositorios"],
+  "Confirm access to view private repositories.": ["Bevestig toegang om private bewaarplekke te sien.","Confirma el acceso para ver repositorios privados."],
+  "No connected repository matched your GitHub access. Check the GitHub account and the repositories selected for the app.": ["Geen gekoppelde bewaarplek stem met jou GitHub-toegang ooreen nie. Gaan die GitHub-rekening en die bewaarplekke wat vir die toepassing gekies is na.","Tu cuenta de GitHub no tiene acceso a ningún repositorio conectado. Comprueba la cuenta y los repositorios seleccionados para la aplicación."],
+  "GitHub access checked. Only authorized repositories are shown.": ["GitHub-toegang is nagegaan. Jy sien slegs bewaarplekke waartoe jy toegang het.","Acceso a GitHub verificado. Solo se muestran los repositorios autorizados."],
+  "Confirming lets Relay check your access and use the repository picker and branch inspector for up to one hour. Your workspace permissions still apply.": ["Bevestig toegang om tot ’n uur lank bewaarplekke te kies en takke te ondersoek. Jou werkruimtetoestemmings geld steeds.","Al confirmar, Relay verifica tu acceso y habilita el selector de repositorios y el inspector de ramas durante una hora como máximo. Se mantienen los permisos del espacio de trabajo."],
   "Too many attempts. Wait a moment before retrying.": ["Te veel pogings. Wag ’n oomblik en probeer weer.","Demasiados intentos. Espera un momento antes de volver a intentarlo."],
   "Request a new password reset link.": ["Vra vir ’n nuwe skakel om jou wagwoord te herstel.","Solicita otro enlace para restablecer la contraseña."],
   "Sign-in failed. Check your email and password.": ["Aanmelding het misluk. Gaan jou e-posadres en wagwoord na.","No se pudo iniciar sesión. Comprueba tu correo y contraseña."],

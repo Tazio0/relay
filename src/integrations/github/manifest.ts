@@ -19,10 +19,11 @@ export function buildAppManifest(baseUrl: string, name = 'Relay release readines
     url: origin,
     description: 'Read-only. Relay compares what changed after work was marked done with the evidence recorded for a release. It never writes to a repository.',
     public: external,
-    hook_attributes: { url: `${origin}${WEBHOOK_PATH}`, active: true },
+    // GitHub cannot deliver to loopback. Even a disabled hook object requires a URL.
+    ...(local ? {} : { hook_attributes: { url: `${origin}${WEBHOOK_PATH}`, active: true } }),
     callback_urls: [`${origin}${CALLBACK_PATH}`, `${origin}/api/providers/github`],
     request_oauth_on_install: true,
-    default_events: [...EVENTS],
+    default_events: local ? [] : [...EVENTS],
     default_permissions: Object.fromEntries(Object.entries(PERMISSIONS).map(([k, v]) => [k, v.access])),
   };
 }

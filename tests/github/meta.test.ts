@@ -25,6 +25,17 @@ describe('GitHub App settings template', () => {
     assert.deepEqual(m.default_events, [...EVENTS]);
     assert.ok(MAX_PAYLOAD_BYTES <= 25 * 1024 * 1024, 'we never accept more than the provider would send');
   });
+  it('keeps the local homepage and both callbacks without registering a webhook', () => {
+    for (const origin of ['http://localhost:3150', 'http://127.0.0.1:3000']) {
+      const local = buildAppManifest(origin);
+      assert.equal(local.url, origin);
+      assert.equal(local.public, false);
+      assert.equal('hook_attributes' in local, false);
+      assert.deepEqual(local.default_events, []);
+      assert.deepEqual(local.callback_urls, [origin + CALLBACK_PATH, origin + '/api/providers/github']);
+      assert.deepEqual(local.default_permissions, m.default_permissions);
+    }
+  });
   it('supports installation on other accounts without changing read permissions', () => {
     const external = buildAppManifest('https://relay.example.org', undefined, true);
     assert.equal(external.public, true);
