@@ -101,7 +101,17 @@ function Report({ monitor, now }: { monitor?: Monitor; now: Date }) {
   );
 }
 
-export function BranchInspector({ c, repo, manage }: { c: Ctx; repo: RepoRow; manage?: boolean }) {
+export function BranchInspector({
+  c,
+  repo,
+  manage,
+  focusPage,
+}: {
+  focusPage?: string;
+  c: Ctx;
+  repo: RepoRow;
+  manage?: boolean;
+}) {
   const t = useText();
   const [branches, setBranches] = useState<string[]>([]);
   const [nextBranchPage, setNextBranchPage] = useState(0);
@@ -113,8 +123,8 @@ export function BranchInspector({ c, repo, manage }: { c: Ctx; repo: RepoRow; ma
   const url = 'https://' + provider + '.com/' + repo.full_name + '/';
   const monitor = c.snap.monitors?.find((m) => m.repository_id === repo.id);
   const lead = canLead(c.snap.me.role);
-  const [branch, setBranch] = useState(monitor?.branch ?? repo.default_branch ?? '');
-  const [section, setSection] = useState('branches');
+  const [branch, setBranch] = useState(c.selectedBranch || monitor?.branch || repo.default_branch || '');
+  const [section, setSection] = useState(focusPage ?? 'branches');
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
   const [data, setData] = useState<Detail | null>(null);
@@ -137,11 +147,6 @@ export function BranchInspector({ c, repo, manage }: { c: Ctx; repo: RepoRow; ma
     branches: 'Branches',
     commits: 'Commits',
     pushes: 'Pushes',
-    packages: 'Diagrams',
-    contributors: 'Contributors',
-    requests: gh ? 'Pull requests' : 'Merge requests',
-    issues: 'Issues',
-    pipelines: 'Pipelines',
     ...(!gh ? { boards: 'Boards', wiki: 'Wiki' } : {}),
   };
   useEffect(() => {
@@ -191,6 +196,7 @@ export function BranchInspector({ c, repo, manage }: { c: Ctx; repo: RepoRow; ma
     setFolder('');
     setRun(null);
     setBranch(name);
+    c.browse(repo.id, name);
     setMessage('');
     choose(section === 'branches' ? 'commits' : section === 'jobs' ? 'pipelines' : section);
   }
@@ -238,68 +244,81 @@ export function BranchInspector({ c, repo, manage }: { c: Ctx; repo: RepoRow; ma
             .join(' / ')}
         </span>
       </div>
-      {data?.description && <p>{data.description}</p>}
-      <ProjectReport c={c} repo={repo} />
-      {monitor?.branch === branch || !monitor ? (
-        <Report monitor={monitor} now={c.now} />
-      ) : (
-        <p className="muted small">
-          Monitoring {monitor.branch}. Browsing another branch keeps those requirements unchanged.
-        </p>
-      )}
-      {lead && monitor?.branch === branch && (
-        <div className="btn-row">
-          <button type="button" className="btn btn-small" disabled={busy} onClick={() => void update('refresh')}>
-            Refresh evidence
-          </button>
-        </div>
+      {!focusPage && (
+        <>
+          {data?.description && <p>{data.description}</p>}
+          <ProjectReport c={c} repo={repo} />
+          {monitor?.branch === branch || !monitor ? (
+            <Report monitor={monitor} now={c.now} />
+          ) : (
+            <p className="muted small">
+              Monitoring {monitor.branch}. Browsing another branch keeps those requirements unchanged.
+            </p>
+          )}
+          {lead && monitor?.branch === branch && (
+            <div className="btn-row">
+              <button
+                type="button"
+                className="btn btn-small"
+                disabled={busy}
+                onClick={() => void update('refresh')}
+              >
+                Refresh evidence
+              </button>
+            </div>
+          )}
+        </>
       )}
       {busy && <p role="status">Synchronising…</p>}
       {message && <p role="status">{message}</p>}
       <div className="row between">
-        <label className="branch-switch">
-          {t('Branch')}{' '}
-          <select
-            value={branch}
-            aria-label={t('Branch')}
-            onChange={(e) => {
-              if (e.target.value === '') {
-                setSection('branches');
-                setPage(nextBranchPage);
-              } else changeBranch(e.target.value);
-            }}
-          >
-            {[...new Set([branch, repo.default_branch, ...branches])].filter(isBranch).map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-            {!!nextBranchPage && <option value="">More branches…</option>}
-          </select>
-        </label>
+        {!focusPage && (
+          <label className="branch-switch">
+            {t('Branch')}{' '}
+            <select
+              value={branch}
+              aria-label={t('Branch')}
+              onChange={(e) => {
+                if (e.target.value === '') {
+                  setSection('branches');
+                  setPage(nextBranchPage);
+                } else changeBranch(e.target.value);
+              }}
+            >
+              {[...new Set([branch, repo.default_branch, ...branches])].filter(isBranch).map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+              {!!nextBranchPage && <option value="">More branches…</option>}
+            </select>
+          </label>
+        )}
         {gh && data?.wiki && (
           <a href={url + 'wiki'} target="_blank" rel="noreferrer">
             Open wiki ↗
           </a>
         )}
       </div>
-      <div className="btn-row">
-        {Object.entries(sections).map(([key, title]) => (
-          <button
-            type="button"
-            key={key}
-            className="btn btn-small"
-            aria-pressed={
-              key === section ||
-              (section === 'classes' && key === 'packages') ||
-              (section === 'jobs' && key === 'pipelines')
-            }
-            onClick={() => choose(key)}
-          >
-            {t(title)}
-          </button>
-        ))}
-      </div>
+      {(!focusPage || focusPage === 'commits') && (
+        <div className="btn-row">
+          {Object.entries(sections).map(([key, title]) => (
+            <button
+              type="button"
+              key={key}
+              className="btn btn-small"
+              aria-pressed={
+                key === section ||
+                (section === 'classes' && key === 'packages') ||
+                (section === 'jobs' && key === 'pipelines')
+              }
+              onClick={() => choose(key)}
+            >
+              {t(title)}
+            </button>
+          ))}
+        </div>
+      )}
       {section === 'commits' && (
         <p className="small muted">
           Commit authors can differ from the people who pushed them. Open Pushes for the account and revision
@@ -464,7 +483,7 @@ export function BranchInspector({ c, repo, manage }: { c: Ctx; repo: RepoRow; ma
           Renew read access
         </button>
       )}
-      {lead ? (
+      {focusPage ? null : lead ? (
         <details open={!monitor || branch !== monitor.branch}>
           <summary>Release requirements for {branch}</summary>
           <div className="stack branch-form">

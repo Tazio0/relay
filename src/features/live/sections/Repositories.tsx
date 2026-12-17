@@ -200,7 +200,7 @@ export function Repositories({ c, startImport }: { c: Ctx; startImport?: boolean
                     <td>{when(r.last_sync_at)}</td>
                     <td>
                       <div className="row" style={{ flexWrap: 'wrap', gap: '0.4rem' }}>
-                        {r.status==='active' && <button type="button" className="btn btn-small" aria-expanded={inspect===r.id} onClick={()=>setInspect(inspect===r.id?null:r.id)}>{inspect===r.id?'Close inspector':'Inspect'}</button>}
+                        {r.status==='active' && <button type="button" className="btn btn-small" aria-expanded={c.selectedId===r.id&&inspect===r.id} onClick={()=>{if(c.selectedId!==r.id)c.browse(r.id);setInspect(inspect===r.id&&c.selectedId===r.id?null:r.id)}}>{c.selectedId===r.id&&inspect===r.id?'Close inspector':'Inspect'}</button>}
                         <button type="button" className="btn btn-small btn-quiet" aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? null : r.id)}>{open === r.id ? 'Hide sources' : `Sources (${sources.length})`}</button>
                         {lead && r.status === 'active' ? <button type="button" className="btn btn-small" disabled={c.busy || !!syncing} onClick={() => void syncNow(r.id)}>{syncing === r.id ? 'Syncing…' : tr('Sync now')}</button> : null}
                         {canConnect && r.status !== 'disconnected' ? <button type="button" className="btn btn-small btn-quiet" onClick={() => setConfirmPurge(r.id)}>{tr("Disconnect")}</button> : null}
@@ -212,7 +212,7 @@ export function Repositories({ c, startImport }: { c: Ctx; startImport?: boolean
             </table>
           </TableWrap>
         )}
-        {snap.repositories.filter(r=>r.id===inspect && r.status==='active').map(r=>
+        {snap.repositories.filter(r=>r.id===inspect && r.id===c.selectedId && r.status==='active').map(r=>
           <BranchInspector key={r.id+JSON.stringify(snap.monitors?.filter(m=>m.repository_id===r.id).map(m=>[m.branch,m.policy]))} c={c} repo={r} manage={!!canConnect}/>)}
         {confirmPurge ? (
           <div className="notice warn" role="alertdialog" aria-labelledby="purge-h">

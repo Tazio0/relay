@@ -7,7 +7,7 @@ import type { DomainModel } from '../../live/derive.ts';
 import type { Res } from '../../live/errors.ts';
 import type { ChangeRow, Snapshot } from '../../live/types.ts';
 
-export type Section = 'overview' | 'repositories' | 'graph' | 'impact' | 'recovery' | 'workboard' | 'chat' | 'releases' | 'members';
+export type Section = 'overview' | 'repositories' | 'graph' | 'impact' | 'recovery' | 'workboard' | 'chat' | 'releases' | 'members' | 'changes' | 'reviews' | 'issues' | 'contributors' | 'diagrams' | 'pipelines';
 
 export const SECTIONS: { id: Section; label: string }[] = [
   { id: 'overview', label: 'Overview' },
@@ -19,9 +19,16 @@ export const SECTIONS: { id: Section; label: string }[] = [
   { id: 'chat', label: 'Team chat' },
   { id: 'releases', label: 'Releases' },
   { id: 'members', label: 'Members' },
+  { id: 'changes', label: 'Changes' },
+  { id: 'reviews', label: 'Reviews' },
+  { id: 'issues', label: 'Issues' },
+  { id: 'contributors', label: 'Contributors' },
+  { id: 'diagrams', label: 'Diagrams' },
+  { id: 'pipelines', label: 'Pipelines' },
 ];
 
 export type Ctx = {
+  selectedBranch:string; selectedId?:string; browse:(id:string,branch?:string)=>void;
   snap: Snapshot;
   api: LiveApi;
   now: Date;

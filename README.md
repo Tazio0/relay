@@ -40,7 +40,7 @@ Choose **Ask with API key**, select OpenAI or Anthropic, enter an API model ID a
 
 ## Appearance and language
 
-Change themes and accent colours in **Settings → Appearance**. You can also choose your language on the home and sign-in pages. Midnight is navy, Graphite is charcoal and OLED uses a black canvas. Light and System are also available. Choose one of six accents, compact spacing and reduced motion. These preferences stay in this browser and apply across workspaces.
+Use Customize sidebar to pin, reorder or hide pages and choose a starting page per workspace. Ctrl+K opens all pages. Settings offers OLED black, warm off-white (Light) or the system preference, languages, compact spacing and reduced motion. Preferences stay in this browser.
 
 The sign-in pages, tutorial, settings, picker and core workspace controls support English, Afrikaans and Spanish. Some advanced descriptions and errors remain in English. Relay leaves user content and repository names as written.
 

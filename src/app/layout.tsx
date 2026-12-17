@@ -5,10 +5,11 @@ import './globals.css';
 import './repository.css';
 import './workspace.css';
 import './team.css';
+import './relay.css';
 
 // Set only known cosmetic attributes before the first paint, including on a cold load.
 const init = `try{const p=JSON.parse(localStorage.getItem('relay.appearance.v1')||'{}'),d=document.documentElement;
-for(const k of ['theme','accent','compact','reduce'])if(typeof p[k]==='string'||typeof p[k]==='boolean')d.dataset[k]=p[k];
+d.dataset.theme=['Light','System'].includes(p.theme)?p.theme:'OLED';for(const k of ['compact','reduce'])if(typeof p[k]==='string'||typeof p[k]==='boolean')d.dataset[k]=p[k];
 if(['en','af','es'].includes(p.lang))d.lang=p.lang}catch{}`;
 
 export const metadata: Metadata = {
@@ -23,7 +24,7 @@ export const metadata: Metadata = {
   },
 };
 
-export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#0d1117' };
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#000000' };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

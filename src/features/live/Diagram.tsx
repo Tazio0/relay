@@ -148,11 +148,11 @@ export function Diagram({ drawing: d }: { drawing: Drawing }) {
           <title>{d.title}</title>
           <defs>
             <marker id={id} markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto">
-              <path d="M1 1 L9 5 L1 9 Z" fill="#101824" stroke="#91b8ef" />
+              <path d="M1 1 L9 5 L1 9 Z" fill="#000000" stroke="#f7f6f2" />
             </marker>
           </defs>
-          <rect width={w} height={h} fill="#101824" />
-          <text x="26" y="34" fill="#e6edf3" fontSize="17" fontWeight="600">
+          <rect width={w} height={h} fill="#000000" />
+          <text x="26" y="34" fill="#f7f6f2" fontSize="17" fontWeight="600">
             {'relay  /  ' + d.title}
           </text>
           <g transform="translate(0,44)">
@@ -161,7 +161,7 @@ export function Diagram({ drawing: d }: { drawing: Drawing }) {
                 key={e.id}
                 d={e.path}
                 fill="none"
-                stroke="#91b8ef"
+                stroke="#f7f6f2"
                 strokeWidth="1.6"
                 markerEnd={'url(#' + id + ')'}
               >
@@ -173,15 +173,15 @@ export function Diagram({ drawing: d }: { drawing: Drawing }) {
               return (
                 <g transform={'translate(' + n.x + ',' + n.y + ')'} key={n.id}>
                   <title>{node.name + ' · ' + node.items.join(', ')}</title>
-                  <rect width={n.w} height={n.h} rx="5" stroke="#566b89" fill="#192638" />
-                  {node.kind === 'package' && <path d="M0 0v-8h54l8 8" fill="#192638" stroke="#566b89" />}
-                  <text x="12" y="18" fontSize="11" fill="#8fc9ff">
+                  <rect width={n.w} height={n.h} rx="5" stroke="#727272" fill="#151515" />
+                  {node.kind === 'package' && <path d="M0 0v-8h54l8 8" fill="#151515" stroke="#727272" />}
+                  <text x="12" y="18" fontSize="11" fill="#f7f6f2">
                     {'«' + node.kind + '»'}
                   </text>
-                  <text x="12" y="39" fontSize="13" fill="#f2f6ff" fontWeight="600">
+                  <text x="12" y="39" fontSize="13" fill="#f7f6f2" fontWeight="600">
                     {clip(node.name)}
                   </text>
-                  <path d="M0 51h240" stroke="#566b89" />
+                  <path d="M0 51h240" stroke="#727272" />
                   {node.items.slice(0, 6).map((m, i) => (
                     <text key={i} x="12" y={70 + i * 18} fill="#cdd9e5" fontFamily="monospace" fontSize="12">
                       {clip(m)}

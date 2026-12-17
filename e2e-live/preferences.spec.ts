@@ -18,10 +18,10 @@ for (const width of [360, 768, 1440]) {
     const panel = page.locator('.appearance');
     const button = (name: string) => panel.getByRole('button', { name, exact: true });
     await expect(panel).toHaveAccessibleName('Appearance');
-    await button('Graphite').click();
-    await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(17, 18, 20)');
+    await button('Light').click();
+    await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(247, 246, 242)');
     await button('OLED').click();
-    await button('Mint').click();
+    await expect(panel.locator('.colours')).toHaveCount(0);
     await panel.getByLabel('Compact layout').check();
     await panel.getByLabel('Reduce motion').check();
     await panel.getByRole('combobox', { name: 'Language' }).selectOption('af');
@@ -31,7 +31,7 @@ for (const width of [360, 768, 1440]) {
     expect(await pageScrollsSideways(page)).toBe(false);
     await page.reload();
     await expect(page.locator('h1')).toHaveText('Instellings');
-    for (const [key, value] of Object.entries({ accent: 'Mint', compact: 'true', reduce: 'true', theme: 'OLED' })) {
+    for (const [key, value] of Object.entries({ compact: 'true', reduce: 'true', theme: 'OLED' })) {
       await expect(html).toHaveAttribute('data-' + key, value);
     }
 
@@ -40,8 +40,7 @@ for (const width of [360, 768, 1440]) {
     await page.emulateMedia({ colorScheme: 'light' });
     await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(247, 246, 242)');
     await button('Restore defaults').click();
-    await expect(html).toHaveAttribute('data-theme', 'Midnight');
-    await expect(html).toHaveAttribute('data-accent', 'Orange');
+    await expect(html).toHaveAttribute('data-theme', 'OLED');
 
     await button('OLED').click();
     await page.getByRole('button', { name: 'Sign out' }).click();

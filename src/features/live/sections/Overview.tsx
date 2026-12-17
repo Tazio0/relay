@@ -8,7 +8,7 @@ import { Icon } from '../../ui/Icon.tsx';
 import { StatePill } from '../../ui/primitives.tsx';
 import { when, type Ctx } from '../common.tsx';
 
-export function Overview({ c, openTool, startImport }: { c: Ctx; startImport: () => void; openTool: (tool: 'palette' | 'shortcuts') => void }) {
+export function Overview({ c, startImport }: { c: Ctx; startImport: () => void; openTool: (tool: 'palette' | 'shortcuts') => void }) {
   const tr = useText();
   const { snap, analysis, openChanges } = c;
   const repos = effectiveSources(snap, c.now);
@@ -75,7 +75,7 @@ export function Overview({ c, openTool, startImport }: { c: Ctx; startImport: ()
         <h3 id="ov-activity" style={{ marginTop: 0 }}>{tr("Recent activity")}</h3>
         {snap.activity.length === 0 ? <p className="muted">{tr("Nothing yet.")}</p> : (
           <ul className="timeline">
-            {snap.activity.slice(0, 10).map((a) => <li key={a.id}><time>{when(a.created_at)}</time> {a.summary} {a.actor ? <span className="muted small">{tr("by")} {memberName(snap, a.actor)}</span> : null}</li>)}
+            {snap.activity.slice(0, 5).map((a) => <li key={a.id}><time>{when(a.created_at)}</time> {a.summary} {a.actor ? <span className="muted small">{tr("by")} {memberName(snap, a.actor)}</span> : null}</li>)}
           </ul>
         )}
       </section>
@@ -107,13 +107,7 @@ export function Overview({ c, openTool, startImport }: { c: Ctx; startImport: ()
           <p style={{ margin: 0 }}>{openTasks} {tr("open")} {openTasks === 1 ? 'task' : 'tasks'}, {currentTasks.filter((t) => t.status === 'done').length} {tr("done.")}</p>
           <div className="btn-row"><button type="button" className="btn btn-small btn-quiet" onClick={() => c.go('workboard')}>{tr("Open the workboard")}</button></div>
         </section>}
-        <section className="personal-tools">
-          <h3>{tr('Workspace tools')}</h3>
-          {snap.me.role === 'owner' && <button className="rowbtn" onClick={()=>c.go('members')}><Icon name="link"/>{tr('Invite teammates')}</button>}
-          <button className="rowbtn" onClick={()=>openTool('palette')}><Icon name="search"/>{tr('Command palette')}</button>
-          <button className="rowbtn" onClick={()=>openTool('shortcuts')}><Icon name="keys"/>{tr('Keyboard shortcuts')}</button>
-          <a href={`/app/settings?workspace=${snap.workspace.id}`}><Icon name="tune"/>{tr('Workspace preferences')}</a>
-        </section>
+        {empty&&snap.me.role==='owner'&&<button className="rowbtn" onClick={()=>c.go('members')}><Icon name="link"/>{tr('Invite teammates')}</button>}
       </aside>
       </div>
     </div>

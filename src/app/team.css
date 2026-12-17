@@ -255,7 +255,7 @@
   overflow: auto;
   max-height: 60vh;
   border-radius: 6px;
-  background: #101824;
+  background: #000000;
 }
 .diagram-scroll svg {
   display: block;

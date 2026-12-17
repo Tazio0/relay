@@ -11,7 +11,7 @@ import { Inbox } from './Inbox.tsx';
 type Panel = 'palette' | 'shortcuts' | 'inbox' | 'manage' | null;
 type Command = { id: string; title: string; icon: IconName; keys?: string; run: () => void };
 type Props = { controls?: ReturnType<typeof useCommandPanel>; c?: Ctx; spaces?: {id: string; name: string}[] | null; settings?: boolean };
-const codes: Record<Section,string> = {overview:'O',repositories:'R',graph:'D',impact:'I',recovery:'P',workboard:'W',chat:'C',releases:'L',members:'M'};
+const codes: Partial<Record<Section,string>> = {overview:'O',repositories:'R',graph:'D',impact:'I',recovery:'P',workboard:'W',chat:'C',releases:'L',members:'M'};
 const navigate = (url: string) => window.location.assign(url);
 
 export function useCommandPanel(query?: URLSearchParams) {
@@ -31,7 +31,7 @@ export function Commands({c,spaces,settings,controls}: Props) {
   const commands: Command[] = [];
   if (c) {
     for (const s of SECTIONS) commands.push({id:s.id,title:t(s.label),icon:s.id==='repositories'?'repo':s.id==='impact'?'signal':'arrow',
-      keys:'G '+codes[s.id],run:()=>c.go(s.id)});
+      keys:codes[s.id]?'G '+codes[s.id]:undefined,run:()=>c.go(s.id)});
     commands.push({id:'inbox',title:t('Notifications'),icon:'bell',keys:'N',run:()=>setPanel('inbox')},
       {id:'manage',title:t('Notification settings'),icon:'tune',run:()=>setPanel('manage')},
       {id:'refresh',title:t('Refresh'),icon:'refresh',run:()=>void c.refresh()});
