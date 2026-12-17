@@ -57,7 +57,9 @@ export function packages(tree: Tree, scope: string): Diagram {
       name: id === '/' ? scope || '/' : id.split('/').at(-1)!,
       kind: 'package',
       items: [
-        files.length ? files.length + (tree.limited ? ' files seen' : ' files') : 'Folder',
+        files.length
+          ? files.length + (files.length === 1 ? ' file' : ' files') + (tree.limited ? ' seen' : '')
+          : 'Folder',
         ...files.filter((p) => source.test(p)).slice(0, 2),
       ],
     }));

@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Diagram as Drawing } from '../../domain/project.ts';
 import { layoutGraph } from '../graph/layout.ts';
 
@@ -45,6 +45,14 @@ export function Diagram({ drawing: d }: { drawing: Drawing }) {
   const [error, setError] = useState(false);
   const [zoom, setZoom] = useState(1);
   const id = 'arrow' + useId().replace(/[^a-zA-Z0-9]/g, '');
+  const viewport = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const container = viewport.current;
+    // In a tall package tree the root is halfway down the first column.
+    if (!container || d.title !== 'UML packages') return;
+    container.scrollTop = (container.scrollHeight - container.clientHeight) / 2;
+    container.scrollLeft = 0;
+  }, [d.title, d.note, zoom]);
   if (!d.nodes.length) return <p role="status">No matching declarations or files. {d.note}</p>;
   const height = 68 + Math.max(1, ...d.nodes.map((n) => Math.min(6, n.items.length))) * 18;
   const g = layoutGraph(
@@ -102,6 +110,7 @@ export function Diagram({ drawing: d }: { drawing: Drawing }) {
         <strong>{d.title}</strong>
         <div className="btn-row">
           <select value={zoom} onChange={(e) => setZoom(Number(e.target.value))} aria-label="Diagram zoom">
+            <option value={0}>Fit</option>
             {[0.5, 0.75, 1, 1.25, 1.5].map((v) => (
               <option key={v} value={v}>
                 {v * 100}%
@@ -117,15 +126,22 @@ export function Diagram({ drawing: d }: { drawing: Drawing }) {
       </div>
       {error && <p role="alert">Could not export PNG. Download SVG instead.</p>}
       <p className="small muted">{d.note}</p>
-      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Give keyboard users a scroll target for wide drawings. */}
-      <div className="diagram-scroll" tabIndex={0} role="region" aria-label="Scrollable diagram">
+      <div
+        ref={viewport}
+        className="diagram-scroll"
+        data-fit={zoom === 0}
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Give keyboard users a scroll target for wide drawings.
+        tabIndex={0}
+        role="region"
+        aria-label="Scrollable diagram"
+      >
         <svg
           xmlns="http://www.w3.org/2000/svg"
           ref={svg}
           role="img"
           aria-label={d.title}
-          width={w * zoom}
-          height={h * zoom}
+          width={w * (zoom || 1)}
+          height={h * (zoom || 1)}
           viewBox={'0 0 ' + w + ' ' + h}
           fontFamily="system-ui, sans-serif"
         >

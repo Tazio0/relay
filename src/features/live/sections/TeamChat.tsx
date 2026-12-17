@@ -19,10 +19,16 @@ export function TeamChat({ c }: { c: Ctx }) {
     input = useRef<HTMLTextAreaElement>(null);
   const stick = useRef(true);
   const draft = c.drafts.teamChat ?? '';
-  const { data, error, reload } = useTeamFeed(
-    useCallback(() => api.messages(workspace, limit), [api, workspace, limit]),
+  const {
+    data: feed,
+    error,
+    reload,
+  } = useTeamFeed(
+    useCallback(() => api.messages(workspace, limit, snap.members), [api, workspace, limit, snap.members]),
     2500,
   );
+  const data = feed?.messages;
+  const roster = feed ?? snap;
   const latest = data?.[0]?.id;
   useEffect(() => {
     if (log.current && stick.current) log.current.scrollTop = log.current.scrollHeight;
@@ -50,7 +56,7 @@ export function TeamChat({ c }: { c: Ctx }) {
           {t('Team chat')}
         </h2>
         <span className="small muted">
-          {snap.members.length} {t('members')} · {t('Visible to everyone in this workspace')}
+          {roster.members.length} {t('members')} · {t('Visible to everyone in this workspace')}
         </span>
       </div>
       <div className="team-chat">
@@ -82,7 +88,7 @@ export function TeamChat({ c }: { c: Ctx }) {
             ?.slice()
             .reverse()
             .map((m) => {
-              const name = memberName(snap, m.author);
+              const name = memberName(roster, m.author);
               const parent = m.reply_to ? messages.get(m.reply_to) : null;
               return (
                 <article key={m.id} className="team-message">
@@ -111,7 +117,7 @@ export function TeamChat({ c }: { c: Ctx }) {
                     {m.reply_to && (
                       <blockquote>
                         {parent
-                          ? memberName(snap, parent.author) + ' · ' + parent.body.slice(0, 130)
+                          ? memberName(roster, parent.author) + ' · ' + parent.body.slice(0, 130)
                           : t('Earlier message')}
                       </blockquote>
                     )}
@@ -136,7 +142,7 @@ export function TeamChat({ c }: { c: Ctx }) {
             {reply && (
               <div className="row between">
                 <span>
-                  {t('Reply')} · {memberName(snap, reply.author)} · {reply.body.slice(0, 80)}
+                  {t('Reply')} · {memberName(roster, reply.author)} · {reply.body.slice(0, 80)}
                 </span>
                 <button className="rowbtn" type="button" onClick={() => setReply(null)}>
                   {t('Cancel')}

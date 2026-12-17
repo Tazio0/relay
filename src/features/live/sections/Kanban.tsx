@@ -26,7 +26,7 @@ export function Kanban({ c }: { c: Ctx }) {
   const lead = canLead(snap.me.role),
     writer = snap.me.role !== 'viewer';
   const { data, error, reload } = useTeamFeed(
-    useCallback(() => api.teamBoard(workspace), [api, workspace]),
+    useCallback(() => api.teamBoard(workspace, snap.members), [api, workspace, snap.members]),
     5000,
   );
   const [editor, setEditor] = useState<Card | null>(null);
@@ -239,7 +239,7 @@ export function Kanban({ c }: { c: Ctx }) {
                         </details>
                       ))}
                       <span className="small muted">
-                        {card.assignee ? memberName(snap, card.assignee) : t('Unassigned')}
+                        {card.assignee ? memberName(data, card.assignee) : t('Unassigned')}
                       </span>
                       {edit && (
                         <select
@@ -324,7 +324,7 @@ export function Kanban({ c }: { c: Ctx }) {
                   <option value="" disabled={!lead && !!editor.id && !!editor.assignee}>
                     {t('Unassigned')}
                   </option>
-                  {snap.members
+                  {(data ?? snap).members
                     .filter(
                       (m) => m.role !== 'viewer' && (lead || m.user_id === me || m.user_id === editor.assignee),
                     )

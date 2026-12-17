@@ -65,7 +65,9 @@ test('team cards, learned fixes and a two-person conversation survive refresh', 
     await other.getByLabel('Message the team').fill('Yes, confirmed.');
     await other.getByRole('button', { name: 'Send', exact: true }).click();
     await expect(page.getByRole('log')).toContainText('Yes, confirmed.');
-    await expect(page.locator('blockquote')).toContainText('Did the cache clear?');
+    const reply = page.getByRole('article').filter({ hasText: 'Yes, confirmed.' });
+    await expect(reply.locator('b')).toHaveText('Bob', { timeout: 2500 });
+    await expect(reply.locator('blockquote')).toContainText('Alice · Did the cache clear?');
     await page.reload();
     await open(page, 'Team chat');
     await expect(page.getByRole('log')).toContainText('Yes, confirmed.');
@@ -152,6 +154,7 @@ test('inspect a different branch, review jobs and pushes, export diagrams', asyn
   await expect(page.locator('.pipeline-jobs')).toContainText('LintFailed');
   await btn('Diagrams').click();
   await expect(btn('UML classes')).toBeDisabled();
+  await page.getByLabel('Diagram zoom').selectOption({ label: 'Fit' });
   for (const ext of ['SVG', 'PNG', 'PlantUML']) {
     const wait = page.waitForEvent('download', { timeout: 10000 });
     await btn('Download ' + ext).click();

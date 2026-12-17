@@ -82,6 +82,13 @@ export type ManifestImportResult = { resources: number; dependencies: number };
 export function createLiveApi(db: DataClient) {
   const ws = (id: string) => (q: Query) => q.eq('workspace_id', id);
 
+  // Team feeds can get a new member's contribution before the next workspace refresh.
+  async function rosterFor(workspace: string, members: MemberRow[], ids: (string | null)[]) {
+    const known = new Set(members.map(m => m.user_id));
+    if (ids.every(id => !id || known.has(id))) return ok(members);
+    return all<MemberRow>(() => ws(workspace)(db.from('memberships').select(COLS.member)), 'memberships', [], 'user_id');
+  }
+
   async function liveTables(workspaceId: string, truncated: string[]) {
     const scope = ws(workspaceId);
     const [monitors, inbox, members, repositories, access, sources, changes, changeReviews, activity, records, findings, signoffs, plans, tasks] = await Promise.all([
@@ -134,7 +141,7 @@ export function createLiveApi(db: DataClient) {
       if(!r.ok)return r;
       return r.data.length===1?ok(null):fail('Only a connection manager can change inspection.');
     },
-    async teamBoard(workspace:string) {
+    async teamBoard(workspace:string,members:MemberRow[]) {
       const truncated:string[]=[];
       const [cards,feedback]=await Promise.all([
         all<Card>(()=>ws(workspace)(db.from('team_cards').select('id,version,title,detail,lane,priority,assignee,creator,resolution,updated_at')), 'team_cards',truncated),
@@ -142,7 +149,9 @@ export function createLiveApi(db: DataClient) {
       ]);
       if(!cards.ok)return cards;
       if(!feedback.ok)return feedback;
-      return ok({cards:cards.data,ratings:feedback.data,truncated:truncated.length>0});
+      const roster = await rosterFor(workspace, members, cards.data.map(card => card.assignee));
+      if (!roster.ok) return roster;
+      return ok({cards:cards.data,ratings:feedback.data,truncated:truncated.length>0,members:roster.data});
     },
     saveCard(workspace:string,card:Card) {
       return run(db.rpc('save_team_card',{p_workspace:workspace,p_id:card.id||null,p_version:card.version,p_title:card.title,
@@ -151,9 +160,13 @@ export function createLiveApi(db: DataClient) {
     rateFix(workspace:string,card:string|null,source:string|null,helpful:boolean|null) {
       return run(db.rpc('rate_fix',{p_workspace:workspace,p_card:card,p_source:source,p_helpful:helpful}) as Out<null>);
     },
-    messages(workspace:string,limit:number) {
-      return run(ws(workspace)(db.from('team_messages').select('id,author,body,reply_to,created_at'))
+    async messages(workspace:string,limit:number,members:MemberRow[]) {
+      const messages = await run(ws(workspace)(db.from('team_messages').select('id,author,body,reply_to,created_at'))
         .order('created_at',{ascending:false}).limit(limit) as Out<Message[]>);
+      if (!messages.ok) return messages;
+      const roster = await rosterFor(workspace, members, messages.data.map(m => m.author));
+      if (!roster.ok) return roster;
+      return ok({messages:messages.data,members:roster.data});
     },
     sendMessage(workspace:string,body:string,reply:string|null) {
       return run(db.rpc('send_team_message',{p_workspace:workspace,p_body:body,p_reply:reply}) as Out<string>);
