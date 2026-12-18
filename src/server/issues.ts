@@ -63,6 +63,7 @@ export async function issueBoard(
   const ctx = await context();
   const write = b.action !== 'issueList';
   if (!ctx || (write && !ctx.lead) || !positive(ctx.id)) throw new Error('role');
+  if (!token && (write || ctx.visibility !== 'public')) throw new Error('authorize');
   async function api(path: string, method = 'GET', body?: object) {
     const result = await transport(API_BASE + '/repositories/' + ctx!.id + path, {
       method,
@@ -72,7 +73,7 @@ export async function issueBoard(
       cache: 'no-store',
       signal: AbortSignal.timeout(12000),
       headers: {
-        Authorization: 'Bearer ' + token,
+        ...(token ? { Authorization: 'Bearer ' + token } : {}),
         Accept: 'application/vnd.github+json',
         'Content-Type': 'application/json',
       },
@@ -97,7 +98,12 @@ export async function issueBoard(
     const page = b.page ?? 1;
     if (!positive(page) || page > 10000) throw new Error('selection');
     const raw = rows(await api('/issues?state=all&sort=updated&direction=desc&per_page=50&page=' + page));
-    return { items: raw.filter((i) => !i.pull_request).map(card), more: raw.length === 50, lead: ctx.lead };
+    return {
+      items: raw.filter((i) => !i.pull_request).map(card),
+      more: raw.length === 50,
+      lead: ctx.lead,
+      needsGrant: !token,
+    };
   }
   async function guard() {
     const now = await context();
@@ -108,7 +114,9 @@ export async function issueBoard(
     const title = typeof b.title === 'string' ? b.title.trim() : '';
     if (!title || title.length > 200 || /[\r\n]/.test(title)) throw new Error('selection');
     await guard();
-    return card(await api('/issues', 'POST', { title }));
+    const body = typeof b.body === 'string' ? b.body.trim() : '';
+    if (body.length > 2000) throw new Error('selection');
+    return card(await api('/issues', 'POST', { title, ...(body ? { body } : {}) }));
   }
   if (b.action !== 'issueMove' || !positive(b.number) || typeof b.lane !== 'string' || !lanes.includes(b.lane))
     throw new Error('selection');

@@ -54,3 +54,32 @@ test('GitHub cards refresh, require confirmation, and expose a rejected write', 
   await page.setViewportSize({ width: 360, height: 800 });
   expect(await pageScrollsSideways(page)).toBe(false);
 });
+
+test('drafting stays available without a provider grant and never posts automatically', async ({
+  page,
+  request,
+}) => {
+  const email = uniqueEmail('drafts');
+  await signUp(page, email);
+  const ws = await createWorkspace(page, 'Drafts', 'Owner');
+  await seedRepository(request, ws, await userId(request, email));
+  const actions: string[] = [];
+  await page.route('**/api/providers/github', (route) => {
+    actions.push(route.request().postDataJSON().action);
+    return route.fulfill({ status: 401, json: { error: 'authorize' } });
+  });
+  await page.reload();
+  await open(page, 'Workboard');
+  await page.getByRole('button', { name: 'GitHub Issues' }).click();
+  await expect(page.getByText(/Unable to load GitHub Issues/)).toBeVisible();
+  await page.getByText('Generate from a checklist').click();
+  await page.getByLabel('Issue checklist').fill('- [ ] Add retry tests\n- [x] Finished\nAdd retry tests');
+  await page.getByRole('button', { name: 'Generate issues' }).click();
+  await page.getByRole('button', { name: 'Use draft' }).click();
+  await expect(page.getByLabel('New GitHub issue title')).toHaveValue('Add retry tests');
+  await expect(page.getByRole('link', { name: /Review on GitHub/ })).toHaveAttribute(
+    'href',
+    /Add%20retry%20tests/,
+  );
+  expect(actions).toEqual(['issueList']);
+});

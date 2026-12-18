@@ -157,3 +157,22 @@ it('tracks one CI incident, closes it on recovery and reopens on regression', as
   assert.match((await simulate('main', 'failure', '', 'closed'))[0]!, /"open"/);
   assert.deepEqual(await simulate('main', 'cancelled', ''), []);
 });
+
+it('public fallback never sends credentials or allows private reads or writes', async () => {
+  const db = (visibility: string) =>
+    ({ rpc: async () => ({ data: { ...ctx, visibility }, error: null }) }) as unknown as ServiceDb;
+  let calls = 0;
+  const read: typeof fetch = async (url, init) => {
+    calls++;
+    assert.equal(new Headers(init?.headers).has('Authorization'), false);
+    return Response.json(
+      String(url).includes('?') ? [issue] : { id: 123, full_name: 'team/app', visibility: 'public' },
+    );
+  };
+  const list = { ...input, action: 'issueList' };
+  const board = await issueBoard(db('public'), id, '', list, read);
+  assert.ok('needsGrant' in board && board.needsGrant);
+  await assert.rejects(issueBoard(db('private'), id, '', list, read), /authorize/);
+  await assert.rejects(issueBoard(db('public'), id, '', input, read), /authorize/);
+  assert.equal(calls, 2);
+});

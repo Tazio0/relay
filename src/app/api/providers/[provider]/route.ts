@@ -52,13 +52,24 @@ export async function POST(req: Request, route: Route) {
     return response;
   }
   const access = currentGrant(req, ctx);
+  if (!access && provider==='github' && b.action==='issueList'){
+    try{return jsonResponse(200,await issueBoard(createServiceDb(be.url),ctx.user,'',b))}
+    catch(e){return e instanceof Error&&e.message==='authorize'?jsonResponse(401,{error:'authorize'}):jsonResponse(403,{error:'access'})}
+  }
   if (!access) return jsonResponse(401, { error: 'authorize' });
   const page = b.page ?? 1, accountPage = b.accountPage ?? 1;
   if (!positive(page) || !positive(accountPage)) return jsonResponse(400, {});
   const read = providerReader(provider, access.token, fetch, JSON.stringify([ctx.user,b.workspace]));
   try {
     if(provider==='github'&&['issueList','issueCreate','issueMove'].includes(b.action)){
-      return jsonResponse(200,await issueBoard(createServiceDb(be.url),ctx.user,access.token,b));
+      const db=createServiceDb(be.url);
+      try { return jsonResponse(200,await issueBoard(db,ctx.user,access.token,b)); }
+      catch(error){
+        if(b.action==='issueList' && error instanceof Error && ['access','authorize'].includes(error.message)){
+          return jsonResponse(200,await issueBoard(db,ctx.user,'',b));
+        }
+        throw error;
+      }
     }
     if (provider === 'github' && b.action === 'renew') {
       if (typeof b.workspace !== 'string' || !UUID.test(b.workspace)) return jsonResponse(400, {});
