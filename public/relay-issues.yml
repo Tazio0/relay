@@ -1,0 +1,120 @@
+# Install on the default branch. RELAY_CI names ONE trusted workflow covering
+# all required checks. It must run on push to the default branch and on PRs.
+# Only same-repo work is eligible. No checkout or execution of project code.
+name: Relay Issues
+on:
+  workflow_dispatch:
+  workflow_run:
+    types: [requested, completed]
+permissions:
+  actions: read
+  contents: read
+  pull-requests: read
+  issues: write
+jobs:
+  reconcile:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.name == vars.RELAY_CI && github.event.workflow_run.name != 'Relay Issues')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: relay-issues-${{ github.event.workflow_run.head_branch || 'setup' }}
+      cancel-in-progress: false
+    steps:
+      - name: Update linked issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUIRED: ${{ vars.RELAY_CI }}
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs';
+          const event=JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH,'utf8'));
+          const repo=event.repository;
+          const base='https://api.github.com/repos/'+repo.full_name;
+          async function api(path,method='GET',body){
+            const res=await fetch(base+path,{method,redirect:'error',headers:{Authorization:'Bearer '+process.env.GH_TOKEN,Accept:'application/vnd.github+json','Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+            if(!res.ok)throw Error(method+' '+path.split('?')[0]+' returned '+res.status);
+            return res.json();
+          }
+          const doing='relay:doing',review='relay:review',failure='relay:ci';
+          const required=process.env.REQUIRED;
+          if(!required||required==='Relay Issues')throw Error('Set RELAY_CI to the name of your CI workflow');
+          if(!event.workflow_run){
+            const labels=await api('/labels?per_page=100');
+            for(const name of [doing,review,failure])if(!labels.some(l=>l.name===name)&&!await api('/labels/'+encodeURIComponent(name)).catch(()=>null))await api('/labels','POST',{name,color:'696969'});
+            console.log('Relay labels ready');
+          }else await reconcile(event.workflow_run);
+          function references(text){
+            return Array.from((text||'').matchAll(/(?:^|\s)Relay #([1-9][0-9]{0,8})\b/g),m=>Number(m[1]));
+          }
+          async function reconcile(run){
+            if(run.name!==required||run.head_repository?.id!==repo.id||!['push','pull_request'].includes(run.event))return;
+            const branch=run.head_branch,sha=run.head_sha;
+            const main=branch===repo.default_branch&&run.event==='push';
+            if(main&&event.action!=='completed')return;
+            if(run.event==='pull_request'&&branch===repo.default_branch)return;
+            const tip=await api('/branches/'+encodeURIComponent(branch));
+            if(tip.commit.sha!==sha)return;
+            const fresh=await api('/actions/runs/'+run.id);
+            if(fresh.head_sha!==sha||fresh.run_attempt!==run.run_attempt)return;
+            const pulls=await api('/commits/'+sha+'/pulls?per_page=100');
+            const relevant=pulls.filter(p=>p.base.repo.id===repo.id&&p.base.ref===repo.default_branch&&
+              (main?p.merge_commit_sha===sha&&p.merged_at:p.head.repo?.id===repo.id&&p.head.sha===sha&&p.state==='open'));
+            const refs=new Set();
+            for(const text of [run.head_commit?.message,...relevant.map(p=>p.body)]){
+              for(const number of references(text))refs.add(number);
+            }
+            if(refs.size>10)throw Error('Too many linked issues');
+            const passed=fresh.conclusion==='success';
+            const failed=['failure','timed_out'].includes(fresh.conclusion);
+            if(main){
+              if(!passed&&!failed)return;
+              const recent=await api('/actions/workflows/'+run.workflow_id+'/runs?event=push&branch='+encodeURIComponent(branch)+'&per_page=1');
+              if(recent.workflow_runs[0]?.id!==run.id)return;
+              await incident(run,failed);
+              if(!passed)return;
+            }
+            for(const n of refs){
+              const path='/issues/'+n;
+              const issue=await api(path);
+              const labels=issue.labels.map(l=>l.name);
+              if(issue.pull_request||issue.state==='closed'||labels.includes('relay:manual')||labels.includes(failure))continue;
+              const keep=labels.filter(l=>l!==doing&&l!==review);
+              if(main){
+                if(!relevant.some(p=>references(p.body).includes(n)))continue;
+                await api(path,'PATCH',{state:'closed',state_reason:'completed',labels:keep});
+              }else{
+                const stage=relevant.length?review:doing;
+                if(labels.includes(stage)||(!relevant.length&&labels.includes(review)))continue;
+                await api(path,'PATCH',{labels:[...keep,stage]});
+              }
+            }
+          }
+          async function incident(run,failed){
+            const marker='<!-- relay:workflow:'+run.workflow_id+' -->';
+            let found;
+            for(let page=1;page<=20;page++){
+              const batch=await api('/issues?state=all&labels=relay%3Aci&per_page=100&page='+page);
+              found=batch.find(i=>!i.pull_request&&i.user.login==='github-actions[bot]'&&i.body?.startsWith(marker));
+              if(found||batch.length<100)break;
+              if(page===20)throw Error('Too many tracked incidents to deduplicate safely');
+            }
+            if(found?.labels.some(l=>l.name==='relay:manual'))return;
+            const url='https://github.com/'+repo.full_name+'/actions/runs/'+run.id;
+            if(!found){
+              if(!failed)return;
+              const author=run.head_commit?.author;
+              const login=run.triggering_actor?.login;
+              const issue=await api('/issues','POST',{title:'CI failed on '+repo.default_branch+' · '+run.name,body:marker+'\n\n[Failed run]('+url+') · '+run.head_sha,labels:[failure]});
+              if(login&&author&&!login.endsWith('[bot]')){
+                const permission=await api('/collaborators/'+encodeURIComponent(login)+'/permission').catch(()=>null);
+                if(['admin','write'].includes(permission?.permission))await api('/issues/'+issue.number+'/assignees','POST',{assignees:[login]});
+              }
+              return;
+            }
+            const state=failed?'open':'closed';
+            if(found.state===state)return;
+            await api('/issues/'+found.number,'PATCH',{state});
+            await api('/issues/'+found.number+'/comments','POST',{body:(failed?'Regression':'Recovered')+' · [CI run]('+url+') · '+run.head_sha});
+          }
+          NODE

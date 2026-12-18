@@ -161,3 +161,16 @@ The local Amplify backend has been exercised with three independent accounts. Lo
 ## Competition materials
 
 Start with the [submission checklist](submission/checklist.md), [article](submission/article.md) and [The Green Check](submission/the-green-check.md). Run `npm run submission:prepare` for an offline draft check. On Linux with the verification prerequisites, `npm run submission:record` records the signed-in story with simulated provider events in an isolated test workspace. The WebM stays under `test-results/film/`. Run `npm run submission:check` to check public links and outstanding reviews before entry. None of these commands publishes anything.
+
+### GitHub Issues on the Workboard
+
+Select a GitHub repository and open **Workboard → GitHub Issues**. The board reads GitHub directly, with up to 50 entries per page before filtering pull requests. It refreshes once a minute while visible. Team cards and release tasks stay separate. A closed issue does not override release requirements.
+
+Owners and leads can create issues and confirm moves using their own GitHub access. For writes, an administrator must grant the GitHub App **Issues → Read and write**, approve the updated installation and reconnect access. Relay requests read access by default. Moving to Done closes the issue. Other columns reopen it and use the labels relay:doing and relay:review. GitHub needs to allow the user to edit labels. Relay checks the latest timestamp and lane before writing. Concurrent changes during the GitHub request can still conflict. Check GitHub before retrying an unconfirmed creation.
+
+**Optional automation** runs in the connected repository while Relay is closed.
+
+1. Review [relay-issues.yml](public/relay-issues.yml) and install it as .github/workflows/relay-issues.yml on the repository's default branch. Enable Actions and Issues. The workflow uses the repository token and needs Issues write access. No personal token is needed.
+2. Set the repository Actions variable RELAY_CI to the unique workflow name of a trusted CI pipeline that covers all required checks. It should run on branch pushes, pull requests and pushes to the default branch. Run Relay Issues manually once to prepare labels.
+3. Write Relay #42 in the commit message to mark an issue in progress and in the same-repository PR body to mark it in review. Use this explicit syntax instead of GitHub's built-in closing keywords to wait for CI. The PR must merge into the default branch and its merge SHA must be the current tip when CI passes. If changes are batched or superseded, check the issue manually. Fork workflows are ignored.
+4. A failed or timed-out default-branch run creates one tracked incident per workflow and attempts to assign the triggering account if it has write access. Success closes the incident. Another failure reopens it. Relay does not guess which unrelated product issues have regressed. Keep the relay:ci label and marker for deduplication. Add relay:manual to exclude an issue from automation. Disable Relay Issues to stop automatic writes.

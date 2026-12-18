@@ -468,7 +468,7 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
                 value={repo.id}
                 onChange={(e) => {
                   ctx.browse(e.target.value);
-                  if (!scoped) go('changes');
+                  if (!scoped && section !== 'workboard') go('changes');
                 }}
               >
                 {repos.map((r) => (

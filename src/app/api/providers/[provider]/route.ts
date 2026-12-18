@@ -1,3 +1,4 @@
+import { issueBoard } from '../../../../server/issues.ts';
 import { scanImport } from '../../../../server/project.ts';
 import { isProvider } from '../../../../live/providers.ts';
 import { sessionOf } from '../../../../server/runtime.ts';
@@ -56,6 +57,9 @@ export async function POST(req: Request, route: Route) {
   if (!positive(page) || !positive(accountPage)) return jsonResponse(400, {});
   const read = providerReader(provider, access.token, fetch, JSON.stringify([ctx.user,b.workspace]));
   try {
+    if(provider==='github'&&['issueList','issueCreate','issueMove'].includes(b.action)){
+      return jsonResponse(200,await issueBoard(createServiceDb(be.url),ctx.user,access.token,b));
+    }
     if (provider === 'github' && b.action === 'renew') {
       if (typeof b.workspace !== 'string' || !UUID.test(b.workspace)) return jsonResponse(400, {});
       const confirmed = await renewFromPicker(createServiceDb(be.url), ctx.user, b.workspace, access,
