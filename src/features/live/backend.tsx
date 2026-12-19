@@ -48,9 +48,9 @@ export function BackendProvider({ children }: { children: ReactNode }) {
   const built = useMemo(() => {
     if (!config.configured) return null;
     try {
-      // Social redirects cross the hosted site and backend origins. Memory mode lets the
-      // SDK exchange the redirect result and keeps the app session out of cross-site cookies.
-      const client = createClient(config.url, config.key, { auth: { sessionStore: 'memory' } });
+      // Cookie mode keeps the OAuth state and authenticated session on the app origin so
+      // Amplify can complete social callbacks and server routes can verify it.
+      const client = createClient(config.url, config.key, { auth: { sessionStore: 'cookie' } });
       return { auth: client.auth as unknown as AuthPort, api: createLiveApi(client as unknown as DataClient), error: null as string | null };
     } catch (e) {
       return { auth: null, api: null, error: e instanceof Error ? e.message : 'The backend address is not valid.' };
