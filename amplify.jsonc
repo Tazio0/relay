@@ -23,6 +23,12 @@
         "accountLinking": {
           "enabled": true
         }
+      },
+      "socialProviders": {
+        "github": {
+          "clientId": "Ov23liXZDlNOmFp4lVL3",
+          "clientSecret": "${env:GITHUB_LOGIN_CLIENT_SECRET}"
+        }
       }
     }
   }
