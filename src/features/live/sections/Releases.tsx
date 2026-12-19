@@ -8,6 +8,7 @@ import type { Plan, StrategyId, Task } from '../../../domain/types.ts';
 import { canLead, effectiveSources, memberName, releaseModel, repoName } from '../../../live/derive.ts';
 import { Notice, Progress, StatePill, TableWrap } from '../../ui/primitives.tsx';
 import { copyText, Field, short, type Ctx } from '../common.tsx';
+import { GreenCheckPanel } from './SpecSections.tsx';
 
 const KIND_LABEL = { check: 'Automated check from the repository', manual: 'Manual sign-off' } as const;
 const SHA = /^[0-9a-f]{40,64}$/;
@@ -119,6 +120,7 @@ function ReleaseBody({ c, rm, owner, lead, copied, setCopied }: Body) {
         {rm.truncated ? <Notice tone="warn" role="status">Relay loaded only part of this release&apos;s evidence. Treat the verdict above as incomplete.</Notice> : null}
       </section>
 
+      <GreenCheckPanel c={c} />
       <ChangeCoverage c={c} rm={rm} lead={lead} />
       <Candidate c={c} rm={rm} lead={lead} />
 

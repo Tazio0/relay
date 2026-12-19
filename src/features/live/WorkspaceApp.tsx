@@ -22,6 +22,13 @@ import { ReleasesSection } from './sections/Releases.tsx';
 import { Repositories } from './sections/Repositories.tsx';
 import { TeamChat } from './sections/TeamChat.tsx';
 import { WorkboardSection } from './sections/Workboard.tsx';
+import { roleLabel } from '../../domain/roles.ts';
+import {
+  DocumentationSection,
+  IntegrationsSection,
+  SecuritySection,
+  SuggestionsSection,
+} from './sections/SpecSections.tsx';
 
 import { Sidebar, useSidebar, isSection, focusPages } from './Sidebar.tsx';
 import { BranchPicker } from './BranchPicker.tsx';
@@ -567,6 +574,10 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
             {section === 'workboard' ? <WorkboardSection c={ctx} /> : null}
             {section === 'releases' ? <ReleasesSection c={ctx} /> : null}
             {section === 'members' ? <MembersSection c={ctx} /> : null}
+            {section === 'security' ? <SecuritySection c={ctx} /> : null}
+            {section === 'documentation' ? <DocumentationSection c={ctx} /> : null}
+            {section === 'suggestions' ? <SuggestionsSection c={ctx} /> : null}
+            {section === 'integrations' ? <IntegrationsSection c={ctx} /> : null}
             {scoped && (
               <div className="stack">
                 <h2 id="section-heading" tabIndex={-1}>
@@ -602,7 +613,7 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
               <Icon name="refresh" />
             </button>
             <span>
-              {snap.me.display_name}, {tr(snap.me.role)}
+              {snap.me.display_name}, {tr(roleLabel(snap.me.role))}
             </span>
             <SignOut />
           </footer>

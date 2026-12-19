@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { ROLES, type MemberRow, type Role } from '../../../live/types.ts';
 import { Notice, TableWrap } from '../../ui/primitives.tsx';
 import { copyText, Field, when, type Ctx } from '../common.tsx';
+import { roleLabel } from '../../../domain/roles.ts';
 
 const ROLE_HELP: Record<Role, string> = {
   owner: 'Everything: members, join links, required checks, repository connections.',
@@ -49,7 +50,7 @@ export function MembersSection({ c }: { c: Ctx }) {
               {snap.members.map((m) => (
                 <tr key={m.user_id}>
                   <th scope="row">{m.display_name}{m.user_id === snap.meId ? ' (you)' : ''}</th>
-                  <td>{m.role}</td>
+                  <td>{roleLabel(m.role)}</td>
                   <td>{m.scope_all ? 'Every repository' : 'Only repositories granted to them'}</td>
                   <td>{m.can_connect_repos ? 'Yes' : 'No'}</td>
                   {owner ? <td><button type="button" className="btn btn-small btn-quiet" aria-expanded={editing === m.user_id} onClick={() => setEditing(editing === m.user_id ? null : m.user_id)}>{editing === m.user_id ? tr('Close') : 'Change access'}</button></td> : null}

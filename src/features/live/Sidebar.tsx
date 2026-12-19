@@ -13,10 +13,15 @@ export const focusPages: Partial<Record<Section, string>> = {
   contributors: 'contributors',
   diagrams: 'packages',
   pipelines: 'pipelines',
+  security: 'security',
+  documentation: 'documentation',
+  suggestions: 'suggestions',
+  integrations: 'integrations',
 };
 const groups: [string, Section[]][] = [
   ['Workspace', ['overview', 'workboard', 'chat', 'repositories', 'members']],
-  ['Code', ['changes', 'reviews', 'issues', 'contributors', 'graph', 'diagrams']],
+  ['Code', ['changes', 'reviews', 'issues', 'contributors', 'graph', 'diagrams', 'documentation']],
+  ['Quality', ['security', 'suggestions', 'integrations']],
   ['Release', ['pipelines', 'impact', 'releases', 'recovery']],
 ];
 type Layout = { pinned: Section[]; hidden: Section[]; start: Section; remember: boolean; expanded: boolean };
@@ -290,6 +295,10 @@ const sectionPaths: Record<Section, string> = {
   workboard: 'M2 3h12v10H2zM6 3v10m4-10v10',
   releases: 'M2 3h6l6 6-5 5-7-7V3zM5 6h.1',
   members: 'M6 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm-5 6v-1a5 5 0 0 1 10 0v1M11 3a3 3 0 0 1 0 5m1 2a4 4 0 0 1 3 4',
+  security: 'M8 2l5 2v3c0 3-2 5-5 7-3-2-5-4-5-7V4l5-2zm-2 6l2 2 4-4',
+  documentation: 'M3 2h10v12H3zM5 5h6M5 8h6M5 11h4',
+  suggestions: 'M8 2a4 4 0 0 1 4 4c0 2-1 3-2 4v2H6v-2c-1-1-2-2-2-4a4 4 0 0 1 4-4zM6 14h4',
+  integrations: 'M3 5h4v4H3zM9 7h4v4H9zM7 7h2',
 };
 function SectionIcon({ section }: { section: Section }) {
   return (

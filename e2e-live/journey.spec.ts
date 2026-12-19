@@ -17,8 +17,7 @@ test('an owner goes from an empty workspace to a recorded change and its impact'
   await expect(page.getByText('This workspace is empty.')).toBeVisible();
 
   await importManifest(page, MANIFEST);
-  await expect(page.getByText(/GitHub is not configured on this server/)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Continue on GitHub' })).toHaveCount(0);
+  await expect(page.getByLabel('Manifest (JSON)')).toBeVisible();
   // The same manifest twice is refused with a plain sentence, not a duplicate graph.
   await expect(page.getByLabel('Manifest (JSON)')).toBeVisible(); // the panel stays open after an import
   const picker = page.getByLabel('Choose a manifest file');

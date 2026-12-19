@@ -7,7 +7,26 @@ import type { DomainModel } from '../../live/derive.ts';
 import type { Res } from '../../live/errors.ts';
 import type { ChangeRow, Snapshot } from '../../live/types.ts';
 
-export type Section = 'overview' | 'repositories' | 'graph' | 'impact' | 'recovery' | 'workboard' | 'chat' | 'releases' | 'members' | 'changes' | 'reviews' | 'issues' | 'contributors' | 'diagrams' | 'pipelines';
+export type Section =
+  | 'overview'
+  | 'repositories'
+  | 'graph'
+  | 'impact'
+  | 'recovery'
+  | 'workboard'
+  | 'chat'
+  | 'releases'
+  | 'members'
+  | 'changes'
+  | 'reviews'
+  | 'issues'
+  | 'contributors'
+  | 'diagrams'
+  | 'pipelines'
+  | 'security'
+  | 'documentation'
+  | 'suggestions'
+  | 'integrations';
 
 export const SECTIONS: { id: Section; label: string }[] = [
   { id: 'overview', label: 'Overview' },
@@ -25,6 +44,10 @@ export const SECTIONS: { id: Section; label: string }[] = [
   { id: 'contributors', label: 'Contributors' },
   { id: 'diagrams', label: 'Diagrams' },
   { id: 'pipelines', label: 'Pipelines' },
+  { id: 'security', label: 'Security' },
+  { id: 'documentation', label: 'Documentation' },
+  { id: 'suggestions', label: 'Suggestions' },
+  { id: 'integrations', label: 'Integrations' },
 ];
 
 export type Ctx = {

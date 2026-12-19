@@ -99,10 +99,10 @@ test('a stale edit loses, viewer access is read-only and removal clears the work
     const editor = page.getByRole('group', { name: 'Change access for Bob' });
     await editor.getByRole('combobox', { name: 'Role', exact: true }).selectOption('viewer');
     await editor.getByRole('button', { name: 'Save access' }).click();
-    await expect(bobRow).toContainText('viewer');
+    await expect(bobRow).toContainText('Viewer');
     const refresh = member.getByRole('button', { name: 'Refresh', exact: true });
     await refresh.click();
-    await expect(member.getByText(/Bob, viewer/)).toBeVisible();
+    await expect(member.getByText(/Bob, Viewer/)).toBeVisible();
     await expect(task.getByRole('button', { name: 'Mark done' })).toHaveCount(0);
     await expect(task.getByLabel('Add a comment')).toHaveCount(0);
     await expect(task).toContainText('Viewers can read comments');

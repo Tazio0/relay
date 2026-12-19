@@ -57,6 +57,20 @@ it('draws folders from metadata and types from bounded source without returning 
   assert.ok(!JSON.stringify(c).includes('not-for-clients'));
   assert.ok(c.nodes[0]?.items.includes('check()'));
   assert.equal(declarations('class Queue(Worker):\n    def take(self):', 'src/worker.py')[0]?.parent, 'Worker');
+  const java = declarations(
+    'package example;\npublic abstract class Robot implements Actable, Named {\n  private Position position;\n  protected int shields;\n  public void move(Position target) {}\n  public Robot(String name) {}\n}',
+    'src/Robot.java',
+  );
+  assert.equal(java[0]?.kind, 'abstract');
+  assert.ok(java[0]?.items.some((item) => item.includes('position')));
+  assert.ok(java[0]?.items.some((item) => item.includes('move')));
+  assert.ok((java[0] as { implemented?: string[] }).implemented?.includes('Actable'));
+  const enumTypes = declarations(
+    'public enum Direction { NORTH, EAST, SOUTH, WEST }',
+    'src/Direction.java',
+  );
+  assert.equal(enumTypes[0]?.kind, 'enum');
+  assert.deepEqual(enumTypes[0]?.items, ['NORTH', 'EAST', 'SOUTH', 'WEST']);
 });
 it('denies class reading without opt in and checks membership again before returning details', async () => {
   const ws = '11111111-1111-4111-8111-111111111111';

@@ -40,6 +40,29 @@ function plantUml(d: Drawing) {
   ].join('\n');
 }
 
+export function mermaid(d: Drawing) {
+  const ids = new Map(d.nodes.map((n, i) => [n.id, 'N' + i]));
+  const safe = (s: string) => s.replace(/[{}[\]#"`]/g, '_').replace(/\r?\n/g, ' ').slice(0, 170);
+  return [
+    'classDiagram',
+    ...d.nodes.map((n, i) => {
+      if (n.kind === 'package') return `  class N${i}["${safe(n.name)}"] {\n    <<package>>\n  }`;
+      if (n.kind === 'component') return `  class N${i}["${safe(n.name)}"]`;
+      if (n.kind === 'step') return `  class N${i}["${safe(n.name)}"]`;
+      const stereotype = ['interface', 'enum', 'annotation', 'record', 'abstract'].includes(n.kind)
+        ? `    <<${n.kind}>>\n`
+        : '';
+      return `  class N${i}["${safe(n.name)}"] {\n${stereotype}${n.items.map((m) => '    ' + safe(m)).join('\n')}${n.items.length ? '' : ''}\n  }`;
+    }),
+    ...d.edges
+      .filter((e) => ids.has(e.from) && ids.has(e.to))
+      .map((e) => {
+        const arrow = e.kind === 'extends' ? '--|>' : e.kind === 'implements' ? '..|>' : '-->';
+        return `  ${ids.get(e.from)} ${arrow} ${ids.get(e.to)}${e.kind !== 'extends' && e.kind !== 'implements' ? ' : ' + safe(e.kind) : ''}`;
+      }),
+  ].join('\n') + '\n';
+}
+
 export function Diagram({ drawing: d }: { drawing: Drawing }) {
   const svg = useRef<SVGSVGElement>(null);
   const [error, setError] = useState(false);
@@ -77,6 +100,7 @@ export function Diagram({ drawing: d }: { drawing: Drawing }) {
     const name = 'relay-' + d.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.' + format;
     setError(false);
     if (format === 'puml') return download(new Blob([plantUml(d)], { type: 'text/plain' }), name);
+    if (format === 'mmd') return download(new Blob([mermaid(d)], { type: 'text/plain;charset=utf-8' }), name);
     const image = svg.current.cloneNode(true) as SVGSVGElement;
     image.setAttribute('width', String(w));
     image.setAttribute('height', String(h));
@@ -117,9 +141,9 @@ export function Diagram({ drawing: d }: { drawing: Drawing }) {
               </option>
             ))}
           </select>
-          {['svg', 'png', 'puml'].map((f) => (
+          {['svg', 'png', 'puml', 'mmd'].map((f) => (
             <button type="button" key={f} className="btn btn-small" onClick={() => void save(f)}>
-              Download {f === 'puml' ? 'PlantUML' : f.toUpperCase()}
+              Download {f === 'puml' ? 'PlantUML' : f === 'mmd' ? 'Mermaid' : f.toUpperCase()}
             </button>
           ))}
         </div>

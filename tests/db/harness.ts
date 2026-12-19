@@ -22,6 +22,21 @@ export type Db = {
   stop(): Promise<void>;
 };
 
+// Cluster-wide test roles are created by emulation.sql. Serialise migration setup
+// so parallel test files cannot observe and create the same role concurrently.
+let setupQueue: Promise<void> = Promise.resolve();
+async function serialized<T>(work: () => Promise<T>): Promise<T> {
+  let release!: () => void;
+  const previous = setupQueue;
+  setupQueue = new Promise<void>((resolve) => { release = resolve; });
+  await previous;
+  try {
+    return await work();
+  } finally {
+    release();
+  }
+}
+
 function findBinDir(): string | null {
   const fromEnv = process.env.PG_BIN;
   if (fromEnv && existsSync(join(fromEnv, 'pg_ctl'))) return fromEnv;
@@ -109,7 +124,7 @@ export async function startDb(): Promise<Db> {
         await root.end();
       }
     });
-    await apply(db.admin);
+    await serialized(() => apply(db.admin));
     return db;
   }
 
@@ -136,7 +151,7 @@ export async function startDb(): Promise<Db> {
     rmSync(dir, { recursive: true, force: true });
   });
   try {
-    await apply(db.admin);
+    await serialized(() => apply(db.admin));
   } catch (e) {
     await db.stop();
     throw e;

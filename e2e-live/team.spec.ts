@@ -155,7 +155,7 @@ test('inspect a different branch, review jobs and pushes, export diagrams', asyn
   await btn('Diagrams').click();
   await expect(btn('UML classes')).toBeDisabled();
   await page.getByLabel('Diagram zoom').selectOption({ label: 'Fit' });
-  for (const ext of ['SVG', 'PNG', 'PlantUML']) {
+  for (const ext of ['SVG', 'PNG', 'PlantUML', 'Mermaid']) {
     const wait = page.waitForEvent('download', { timeout: 10000 });
     await btn('Download ' + ext).click();
     const file = await wait;
