@@ -16,7 +16,7 @@ function local(path) {
   catch { throw new Error('Cannot read ' + path + '. Check its format and permissions.'); }
 }
 const env = { ...local('.env.local'), ...process.env };
-const { GITHUB_LOGIN_CLIENT_ID: github, GITLAB_CLIENT_ID: gitlab } = env;
+const { GITHUB_LOGIN_CLIENT_ID: github } = env;
 const auth = config.backend.auth;
 if (process.argv.length > 2) {
   if (process.argv.length !== 3 || process.argv[2] !== '--check') throw new Error('Expected --check or no arguments.');
@@ -33,7 +33,6 @@ if (process.argv.length > 2) {
     report(provider + ' sign-in', issues);
   }
   login('GitHub', github, auth.socialProviders?.github, 'GITHUB_LOGIN_CLIENT_SECRET');
-  login('GitLab', gitlab, auth.plugins?.genericOAuth?.providers?.find(p => p.providerId === 'gitlab'), 'GITLAB_CLIENT_SECRET');
   const gh = githubConfig(env);
   const gitlabIssues = ['GITLAB_CLIENT_ID','GITLAB_CLIENT_SECRET'].filter(key => !env[key]?.trim());
   if ((env.RELAY_STATE_SECRET?.trim().length ?? 0) < 32) gitlabIssues.push('RELAY_STATE_SECRET');
@@ -44,23 +43,14 @@ if (process.argv.length > 2) {
   console.log('Local settings only. Verify the live callbacks and repository grants separately.');
   process.exit(process.exitCode ?? 0);
 }
-if (!github && !gitlab) throw new Error('Set GITHUB_LOGIN_CLIENT_ID or GITLAB_CLIENT_ID to the registered public client ID.');
-for (const id of [github,gitlab]) if (id && !/^[a-zA-Z0-9._-]{4,256}$/.test(id)) throw new Error('Client ID has an unexpected format.');
+if (!github) throw new Error('Set GITHUB_LOGIN_CLIENT_ID to the registered public GitHub client ID.');
+if (!/^[a-zA-Z0-9._-]{4,256}$/.test(github)) throw new Error('Client ID has an unexpected format.');
 // Let existing users add a login in Settings. Never mark an unverified provider as trusted.
 auth.account ??= {};
 auth.account.accountLinking ??= { enabled: true };
 if (github) {
   auth.socialProviders ??= {};
   auth.socialProviders.github = { clientId:github, clientSecret:'${env:GITHUB_LOGIN_CLIENT_SECRET}' };
-}
-if (gitlab) {
-  auth.plugins ??= {};
-  auth.plugins.genericOAuth ??= { providers:[] };
-  const rest = auth.plugins.genericOAuth.providers.filter(p=>p.providerId!=='gitlab');
-  auth.plugins.genericOAuth.providers = [...rest, {
-    providerId:'gitlab', clientId:gitlab, clientSecret:'${env:GITLAB_CLIENT_SECRET}',
-    discoveryUrl:'https://gitlab.com/.well-known/openid-configuration', scopes:['openid','email','profile'],
-  }];
 }
 // Keep comments and settings outside the auth object intact.
 const ast = ts.parseJsonText(file,source);

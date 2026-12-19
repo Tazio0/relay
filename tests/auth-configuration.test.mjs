@@ -21,7 +21,7 @@ test('local provider setup writes public IDs only and diagnoses login and consen
   assert.equal(config.status,0,config.stderr);
   const saved = readFileSync(file,'utf8');
   assert.match(saved,/public-login/);
-  assert.match(saved,/public-project/);
+  assert.doesNotMatch(saved,/public-project|genericOAuth|gitlab/);
   assert.doesNotMatch(saved,/private-test-value/);
   assert.equal(run().status,0);
   assert.equal(readFileSync(file,'utf8'),saved);
@@ -32,7 +32,6 @@ test('local provider setup writes public IDs only and diagnoses login and consen
   const report = run('--check');
   assert.equal(report.status,1);
   assert.match(report.stdout,/PASS +GitHub sign-in/);
-  assert.match(report.stdout,/PASS +GitLab sign-in/);
   assert.match(report.stdout,/PASS +GitLab repository access/);
   assert.match(report.stdout,/OPEN +GitHub repository access/);
   assert.doesNotMatch(report.stdout+report.stderr,/private-test-value|local-test-value|public-login/);

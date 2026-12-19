@@ -2,6 +2,7 @@ import { safeNext } from './nav.ts';
 
 export const providers = ['github', 'gitlab'] as const;
 export type Provider = typeof providers[number];
+export const signInProviders = ['github'] as const;
 export function isProvider(s: unknown): s is Provider { return s === 'github' || s === 'gitlab'; }
 export const names = { github: 'GitHub', gitlab: 'GitLab' };
 export type Choice = { id: number; name: string; visibility: 'public' | 'internal' | 'private'; branch: string | null };

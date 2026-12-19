@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { createClient } from '@aws-amplifygen3/backend-client-js';
 import { liveConfig } from '../../live/config.ts';
-import { afterSocialLogin, consentUrl, names, providers, type Provider } from '../../live/providers.ts';
+import { afterSocialLogin, consentUrl, names, signInProviders, type Provider } from '../../live/providers.ts';
 import { useText } from '../preferences/Preferences.tsx';
 import { useBackend } from './backend.tsx';
 
@@ -38,7 +38,7 @@ function useMethods(withAccounts: boolean) {
       if (!active) return;
       if (!data) throw new Error('methods');
       const entries = [...data.social, ...data.oauth];
-      const enabled = providers.filter(p => entries.some(item => item.id === p));
+      const enabled = signInProviders.filter(p => entries.some(item => item.id === p));
       let linked: string[] = [];
       if (withAccounts && enabled.length) {
         const result = await auth.listAccounts();
@@ -81,13 +81,13 @@ export function SocialLogin({ next, disabled }: { next: string; disabled: boolea
     setPending(null); setFailed(true);
   }
   return <div className="social">
-    {providers.map(p => <button type="button" className="btn btn-quiet" key={p} disabled={disabled || !!pending || !enabled?.includes(p)}
+    {signInProviders.map(p => <button type="button" className="btn btn-quiet" key={p} disabled={disabled || !!pending || !enabled?.includes(p)}
       onClick={() => void login(p)}>
       <ProviderMark provider={p} />
       {t(pending === p ? 'Connecting…' : 'Continue with ' + names[p])}
     </button>)}
     {unavailable && <MethodsRetry retry={retry} />}
-    {enabled && providers.some(p => !enabled.includes(p)) && <small className="muted">{providers.filter(p=>!enabled.includes(p)).map(p=>names[p]).join(' / ')} · {t('Sign-in unavailable on this server')}</small>}
+    {enabled && signInProviders.some(p => !enabled.includes(p)) && <small className="muted">{signInProviders.filter(p=>!enabled.includes(p)).map(p=>names[p]).join(' / ')} · {t('Sign-in unavailable on this server')}</small>}
     {failed && <p className="notice err" role="alert">{t('Unable to start sign-in. Try again or use email.')}</p>}
     <div className="separator">{t('or use email')}</div>
   </div>;

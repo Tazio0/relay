@@ -2,13 +2,14 @@ import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import { startGrant, finishGrant, grant, grantConfig } from '../../src/server/providerAuth.ts';
 import { browse, normalizeRepo, gitlabSnapshot, gitlabAffectedResources, providerReader, publicProviderReader } from '../../src/server/providerRepos.ts';
-import { afterSocialLogin, consentUrl } from '../../src/live/providers.ts';
+import { afterSocialLogin, consentUrl, signInProviders } from '../../src/live/providers.ts';
 
 const origin = 'https://relay.example';
 const ctx = { origin, user:'test-account', provider:'gitlab' as const, config:{clientId:'client',clientSecret:'private-value',key:'x'.repeat(40)} };
 const request = (state:string,cookie:string) => new Request(origin+'/api/providers/gitlab?code=returned&state='+state,{ headers:{ cookie:cookie.split(';')[0]! } });
 
 it('limits authorization URLs and preserves invitation and workspace destinations',()=>{
+  assert.deepEqual([...signInProviders], ['github']);
   assert.equal(afterSocialLogin('gitlab','/join'),'/join');
   assert.equal(afterSocialLogin('github','//other.example/'),'/app?pick=github');
   assert.equal(afterSocialLogin('gitlab','/app'),'/app?pick=gitlab');
