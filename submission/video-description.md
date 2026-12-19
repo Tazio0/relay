@@ -13,7 +13,7 @@ A developer renames one column after the team signs off. Which commit was green?
 
 Parcelroom and its team are fictional. The recording uses Relay’s interface and PostgreSQL with test accounts and simulated repository events.
 
-Try Relay at {{APP_URL}}
+Try Relay at https://relay-q8jfpo.amplify.app
 Read the source at https://github.com/Tazio0/relay
 
 Built by Tazio Petersen with coding assistance from Claude and ChatGPT.

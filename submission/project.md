@@ -6,7 +6,7 @@ A team signs off on a release. Then somebody changes one line. Relay traces what
 
 Built by Tazio Petersen, solo, with coding assistance from Claude and ChatGPT. Relay uses AWS Amplify for authentication and shared PostgreSQL data.
 
-[Try Relay]({{APP_URL}}) · [Read the source](https://github.com/Tazio0/relay) · [Watch the demo]({{VIDEO_URL}})
+[Try Relay](https://relay-q8jfpo.amplify.app) · [Read the source](https://github.com/Tazio0/relay) · [Watch the demo]({{VIDEO_URL}})
 
 ## Try it without signing in
 

@@ -48,4 +48,4 @@ I built Relay with coding assistance from Claude and ChatGPT.
 
 #workplace-efficiency
 
-[Try Relay]({{APP_URL}}) · [Read the source](https://github.com/Tazio0/relay) · [Watch the demo]({{VIDEO_URL}})
+[Try Relay](https://relay-q8jfpo.amplify.app) · [Read the source](https://github.com/Tazio0/relay) · [Watch the demo]({{VIDEO_URL}})
