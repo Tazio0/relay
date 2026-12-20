@@ -74,3 +74,9 @@ test.describe('deployment status and headers', () => {
     expect([401, 403, 503]).toContain(sync.status());
   });
 });
+
+test('only GitHub is advertised and unrecognized providers have no callback or actions', async ({ request }) => {
+  expect(await (await request.get('/api/providers')).json()).toEqual({ github: false });
+  expect((await request.get('/api/providers/unsupported')).status()).toBe(404);
+  expect((await request.post('/api/providers/unsupported', { data: { action: 'authorize' } })).status()).toBe(404);
+});

@@ -66,7 +66,7 @@ test('inspect a branch, save requirements, reopen and lose green on invalidation
 
 test('filtering across repository pages keeps the correct provider selection', async ({ page }) => {
   await signUp(page, uniqueEmail('cross-page'));
-  await page.route('**/api/providers', (r) => r.fulfill({ json: { github: true, gitlab: false } }));
+  await page.route('**/api/providers', (r) => r.fulfill({ json: { github: true } }));
   await page.route('**/api/providers/github', (r) => {
     const { page: n } = r.request().postDataJSON();
     return r.fulfill({

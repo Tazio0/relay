@@ -18,54 +18,26 @@ export async function projectTree(
   if (!validHead(head) || !isBranch(branch) || (scope && (scope.length > 450 || normalizePath(scope) !== scope)))
     throw new Error('selection');
   const base = basePath(provider, repo);
-  const gh = provider === 'github';
+  const raw = row(await read(base + '/git/trees/' + head + '?recursive=1'));
   const files = new Map<string, Tree['files'][number]>();
-  const directories = new Set<string>();
-  let limited = false;
-  const path = scope ? '&path=' + enc(scope) : '';
-  const root = base + '/repository/tree?ref=' + head + path + '&per_page=100';
-  for (let page = 1; page <= 5; page++) {
-    // GitLab orders directories before files. Reserve the last request for direct
-    // children so even a tree with thousands of directories exposes the README and CI.
-    const shallow = !gh && page === 5;
-    const raw = await read(
-      gh ? base + '/git/trees/' + head + '?recursive=1' : root + (shallow ? '' : '&recursive=true&page=' + page),
-    );
-    const entries = rows(gh ? row(raw).tree : raw);
-    for (const f of entries) {
-      if (f.mode === '120000' || (f.type !== 'blob' && f.type !== 'tree')) continue;
-      if (typeof f.path !== 'string' || f.path.length > 450 || (!gh && scope && !f.path.startsWith(scope + '/'))) {
-        limited = true;
-        continue;
-      }
-      if (f.type === 'tree') {
-        if (!gh && normalizePath(f.path) === f.path) directories.add(f.path);
-        continue;
-      }
-      const sha = gh ? f.sha : f.id;
-      if (!validHead(sha)) {
-        limited = true;
-        continue;
-      }
-      files.set(f.path, { path: f.path, sha, size: typeof f.size === 'number' ? f.size : null });
-      if (files.size >= 3500) {
-        limited = true;
-        break;
-      }
+  let limited = raw.truncated === true;
+  for (const f of rows(raw.tree)) {
+    if (f.mode === '120000' || f.type !== 'blob') continue;
+    if (typeof f.path !== 'string' || f.path.length > 450 || !validHead(f.sha)) {
+      limited = true;
+      continue;
     }
-    if (gh) {
-      limited = limited || row(raw).truncated === true;
+    files.set(f.path, { path: f.path, sha: f.sha, size: typeof f.size === 'number' ? f.size : null });
+    if (files.size >= 3500) {
+      limited = true;
       break;
     }
-    if (shallow) limited = true;
-    if (entries.length < 100) break;
   }
-  return { head, files: [...files.values()], directories: [...directories], limited };
+  return { head, files: [...files.values()], directories: [], limited };
 }
 
 export async function diagnose(o: Options): Promise<Diagnosis> {
   const { provider, repo, read, branch } = o;
-  const gh = provider === 'github';
   const { head, protected: locked } = await readTip(provider, repo, branch, read);
   const checks: Indicator[] = [
     { name: 'Default branch', state: 'pass', detail: branch + ' · ' + head.slice(0, 10) },
@@ -83,9 +55,9 @@ export async function diagnose(o: Options): Promise<Diagnosis> {
     projectTree(o, head),
     read(
       basePath(provider, repo) +
-        (gh ? '/actions/runs?head_sha=' : '/pipelines?sha=') +
+        '/actions/runs?head_sha=' +
         head +
-        (gh ? '&branch=' : '&ref=') +
+        '&branch=' +
         enc(branch) +
         '&per_page=50',
     ),
@@ -98,12 +70,12 @@ export async function diagnose(o: Options): Promise<Diagnosis> {
       detail: 'File tree unavailable. Check read permissions and retry.',
     });
   if (runs.status === 'fulfilled') {
-    const list = rows(gh ? row(runs.value).workflow_runs : runs.value);
+    const list = rows(row(runs.value).workflow_runs);
     const seen = new Set<string>();
     const observed: Indicator[] = [];
     for (const run of list) {
-      if ((gh ? run.head_sha : run.sha) !== head || (gh ? run.head_branch : run.ref) !== branch) continue;
-      const key = gh ? String(run.workflow_id ?? run.id) : 'pipeline';
+      if (run.head_sha !== head || run.head_branch !== branch) continue;
+      const key = String(run.workflow_id ?? run.id);
       if (seen.has(key)) continue;
       seen.add(key);
       const status = run.conclusion ?? run.status;
@@ -141,7 +113,7 @@ export async function scanImport(
   );
   if (!ctx?.lead) throw new Error('role');
   const repo = normalizeRepo(
-    await read(provider === 'github' ? '/repos/' + ctx.name : '/projects/' + ctx.id),
+    await read('/repos/' + ctx.name),
     provider,
   );
   if (!repo || repo.id !== ctx.id || repo.name !== ctx.name || repo.visibility !== ctx.visibility)
@@ -167,32 +139,31 @@ export async function scanImport(
 
 export async function pipelineJobs({ repo, provider, read, branch }: Options, id: unknown, page: number) {
   if (!positive(id) || !positive(page) || page > 1000 || !isBranch(branch)) throw new Error('selection');
-  const gh = provider === 'github';
-  const path = basePath(provider, repo) + (gh ? '/actions/runs/' : '/pipelines/') + id;
+  const path = basePath(provider, repo) + '/actions/runs/' + id;
   const run = row(await read(path));
-  const head = gh ? run.head_sha : run.sha;
-  if (run.id !== id || !validHead(head) || (gh ? run.head_branch : run.ref) !== branch)
+  const head = run.head_sha;
+  if (run.id !== id || !validHead(head) || run.head_branch !== branch)
     throw new Error('selection');
-  const attempt = gh && positive(run.run_attempt) ? '/attempts/' + run.run_attempt : '';
+  const attempt = positive(run.run_attempt) ? '/attempts/' + run.run_attempt : '';
   const data = await read(path + attempt + '/jobs?per_page=50&page=' + page);
-  const jobs: Job[] = rows(gh ? row(data).jobs : data).map((j) => {
+  const jobs: Job[] = rows(row(data).jobs).map((j) => {
     if (
       !positive(j.id) ||
-      (gh ? j.run_id : row(j.pipeline).id) !== id ||
-      (gh ? j.head_sha : row(j.commit).id) !== head
+      j.run_id !== id ||
+      j.head_sha !== head
     )
       throw new Error('provider-format');
     return {
       name: label(j.name),
-      stage: gh ? '' : summary(j.stage),
+      stage: '',
       state: result(j.conclusion ?? j.status),
       steps:
-        gh && Array.isArray(j.steps)
+        Array.isArray(j.steps)
           ? rows(j.steps)
               .slice(0, 100)
               .map((s) => ({ name: label(s.name), state: result(s.conclusion ?? s.status) }))
           : [],
-      path: gh ? 'actions/runs/' + id + '/job/' + j.id : '-/jobs/' + j.id,
+      path: 'actions/runs/' + id + '/job/' + j.id,
     };
   });
   return { jobs, head, more: jobs.length === 50, items: [] };
@@ -200,13 +171,12 @@ export async function pipelineJobs({ repo, provider, read, branch }: Options, id
 
 export async function pushEvents({ repo, provider, read, branch }: Options, page: number) {
   if (!positive(page) || page > 10 || !isBranch(branch)) throw new Error('selection');
-  const gh = provider === 'github',
-    base = basePath(provider, repo);
-  const list = rows(await read(base + (gh ? '/events?' : '/events?action=pushed&') + 'per_page=30&page=' + page));
+  const base = basePath(provider, repo);
+  const list = rows(await read(base + '/events?per_page=30&page=' + page));
   // New GitHub event payloads can contain only the two revision IDs.
   // Join against a bounded branch log. Never substitute the commit author for the pusher.
   const titles = new Map<string, string>();
-  if (gh && list.some((e) => e.type === 'PushEvent' && row(e.payload).ref === 'refs/heads/' + branch)) {
+  if (list.some((e) => e.type === 'PushEvent' && row(e.payload).ref === 'refs/heads/' + branch)) {
     try {
       const commits = rows(await read(base + '/commits?sha=' + enc(branch) + '&per_page=50'));
       for (const c of commits) if (validHead(c.sha)) titles.set(c.sha, summary(row(c.commit).message));
@@ -216,20 +186,20 @@ export async function pushEvents({ repo, provider, read, branch }: Options, page
     }
   }
   const items = list.flatMap((event) => {
-    if (gh ? event.type !== 'PushEvent' : !event.push_data) return [];
-    const p = row(gh ? event.payload : event.push_data);
-    if (gh ? p.ref !== 'refs/heads/' + branch : p.ref_type !== 'branch' || p.ref !== branch) return [];
-    const actor = summary(gh ? row(event.actor).login : event.author_username) || 'Unknown account';
-    const head = gh ? p.head : p.commit_to;
-    const before = gh ? p.before : p.commit_from;
+    if (event.type !== 'PushEvent') return [];
+    const p = row(event.payload);
+    if (p.ref !== 'refs/heads/' + branch) return [];
+    const actor = summary(row(event.actor).login) || 'Unknown account';
+    const head = p.head;
+    const before = p.before;
     const valid = validHead(head) && !/^0+$/.test(head);
     const previous = validHead(before) && !/^0+$/.test(before);
     const commits = Array.isArray(p.commits) ? rows(p.commits) : [];
-    const name = summary(p.commit_title ?? commits.at(-1)?.message) || (valid ? titles.get(head) : '');
+    const name = summary(commits.at(-1)?.message) || (valid ? titles.get(head) : '');
     const path = valid
       ? previous
-        ? (gh ? 'compare/' : '-/compare/') + before + '...' + head
-        : (gh ? 'commit/' : '-/commit/') + head
+        ? 'compare/' + before + '...' + head
+        : 'commit/' + head
       : '';
     return [
       {

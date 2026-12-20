@@ -24,7 +24,7 @@ const chapters = [
     label: 'Repositories',
     body: 'Open Repositories in your workspace. Owners and authorised leads can connect repositories.',
     steps: [
-      'Choose GitHub or GitLab, allow read access and select a repository. Pick an existing workspace or create one.',
+      'Choose GitHub, allow read access and select a repository. Pick an existing workspace or create one.',
       'Run Sync now. Open Sources to check what Relay could read and which permissions are missing.',
       'To describe dependencies yourself, use Add resources from a manifest. Choose the repository whose file paths it describes.',
     ],

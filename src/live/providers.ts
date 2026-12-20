@@ -1,10 +1,10 @@
 import { safeNext } from './nav.ts';
 
-export const providers = ['github', 'gitlab'] as const;
+export const providers = ['github'] as const;
 export type Provider = typeof providers[number];
-export const signInProviders = ['github'] as const;
-export function isProvider(s: unknown): s is Provider { return s === 'github' || s === 'gitlab'; }
-export const names = { github: 'GitHub', gitlab: 'GitLab' };
+export const signInProviders = providers;
+export function isProvider(s: unknown): s is Provider { return s === 'github'; }
+export const names = { github: 'GitHub' };
 export type Choice = { id: number; name: string; visibility: 'public' | 'internal' | 'private'; branch: string | null };
 export type Listing = { repos: Choice[]; more: boolean; accounts?: { id: number; login: string }[]; installation?: number; installUrl?: string; moreAccounts?: boolean };
 export type ProviderStatus = Record<Provider, boolean>;
@@ -17,10 +17,10 @@ export function afterSocialLogin(provider: Provider, next: string): string {
 }
 
 export function consentUrl(provider: Provider, url: unknown): string | null {
-  if (typeof url !== 'string') return null;
+  if (!isProvider(provider) || typeof url !== 'string') return null;
   try {
     const u = new URL(url);
-    const prefix = provider === 'github' ? 'https://github.com/login/oauth/authorize' : 'https://gitlab.com/oauth/authorize';
+    const prefix = 'https://github.com/login/oauth/authorize';
     return !u.username && !u.password && u.origin + u.pathname === prefix ? u.href : null;
   } catch { return null; }
 }

@@ -105,17 +105,6 @@ export function Repositories({ c, startImport }: { c: Ctx; startImport?: boolean
     setProblem(null);
     setSyncNotice(null);
     try {
-      const gitlab = snap.repositories.find(r => r.id === repoId && r.provider === 'gitlab');
-      if (gitlab) {
-        try {
-          await providerRequest('gitlab', {action:'sync', workspace:snap.workspace.id, id:Number(gitlab.provider_repo_id)});
-          await c.refresh();
-          setSyncNotice('GitLab sync complete. Open Sources for coverage.');
-        } catch {
-          setProblem('Could not read the project. Select GitLab above and confirm your access, then retry.');
-        }
-        return;
-      }
       const queued = await c.act('Sync requested.', c.api.requestSync(repoId));
       if (!queued.ok) return;
       const res = await fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repositoryId: repoId }) });
@@ -156,9 +145,7 @@ export function Repositories({ c, startImport }: { c: Ctx; startImport?: boolean
       {snap.expiredAccess && github === 'available' && <div className="card">{renewal}</div>}
       {canConnect !== null && <RepoPicker query={c.query} workspace={snap.workspace.id} canConnect={canConnect} />}
       {c.query.get('scan')==='retry'&&<Notice tone="warn" role="status">The repository connected, but the first scan could not finish. Open Inspect to run diagnostics again.</Notice>}
-      {c.query.get('added') === 'gitlab' && <Notice tone="ok" role="status">GitLab project connected. Open Sources for the latest revision.</Notice>}
       {c.query.get('added') === 'github' && <Notice tone="ok" role="status">GitHub repository connected. Open the inspector to see diagnostics.</Notice>}
-      {c.query.get('verified') === 'gitlab' && <Notice tone="ok" role="status">{tr("GitLab access confirmed for one hour.")}</Notice>}
       {syncNotice || (returned && !problem && !syncing) ? <Notice tone="ok" role="status">{syncNotice ?? returned}</Notice> : null}
       {code ? <Notice tone="err" role="alert">{tr(CONNECT_ERRORS[code] ?? 'The connection did not finish. Nothing was connected.')}</Notice> : null}
       {problem ? <Notice tone="err" role="alert">{problem}</Notice> : null}
@@ -194,7 +181,7 @@ export function Repositories({ c, startImport }: { c: Ctx; startImport?: boolean
               <tbody>
                 {rows.map(({ repo: r, summary, sources }) => (
                   <tr key={r.id} id={'repo-'+r.id} tabIndex={-1}>
-                    <th scope="row"><a className="mono" rel="noreferrer" href={`https://${r.provider === 'gitlab' ? 'gitlab' : 'github'}.com/${r.full_name}`}>{r.full_name}</a><br/>{r.status==='active' && <BranchBadge monitor={snap.monitors?.find(m=>m.repository_id===r.id)} now={c.now}/>} <small className="muted">{r.provider === 'gitlab' ? 'GitLab' : 'GitHub'}</small></th>
+                    <th scope="row"><a className="mono" rel="noreferrer" href={`https://github.com/${r.full_name}`}>{r.full_name}</a><br/>{r.status==='active' && <BranchBadge monitor={snap.monitors?.find(m=>m.repository_id===r.id)} now={c.now}/>} <small className="muted">GitHub</small></th>
                     <td>{r.visibility}</td>
                     <td><span data-testid={`source-summary-${r.full_name}`}>{STATE_WORDS[summary].shape} {STATE_WORDS[summary].label}</span></td>
                     <td>{when(r.last_sync_at)}</td>
@@ -228,8 +215,8 @@ export function Repositories({ c, startImport }: { c: Ctx; startImport?: boolean
         {rows.filter((r) => r.repo.id === open).map(({ repo: r, sources }) => (
           <div key={r.id} className="stack" role="region" aria-label={`Sources for ${r.full_name}`}>
             <h4 style={{ margin: 0 }}>{tr("Sources for")} <span className="mono">{r.full_name}</span></h4>
-            <p className="muted small">{r.provider === 'gitlab' ? 'GitLab uses the default branch and your current read access. Pipeline summaries do not approve release checks.' : 'Sync reads the default branch and up to four additional branches chosen in Releases. The candidate stays pinned until a lead changes it.'}</p>
-            {canConnect && r.provider !== 'gitlab' && r.status === 'active' ? <ProjectLinks c={c} repoId={r.id} installationId={r.installation_id} owner={r.full_name.split('/')[0] ?? ''} /> : null}
+            <p className="muted small">Sync reads the default branch and up to four additional branches chosen in Releases. The candidate stays pinned until a lead changes it.</p>
+            {canConnect && r.status === 'active' ? <ProjectLinks c={c} repoId={r.id} installationId={r.installation_id} owner={r.full_name.split('/')[0] ?? ''} /> : null}
             {sources.length === 0 ? <p className="muted">{tr("Not read yet.")} {lead ? 'Press Sync now.' : 'A lead can press Sync now.'}</p> : (
               <TableWrap label={`Sources for ${r.full_name}`}>
                 <table>

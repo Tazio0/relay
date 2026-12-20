@@ -116,13 +116,7 @@ export function SuggestionsSection({ c }: { c: Ctx }) {
 }
 
 export function IntegrationsSection({ c }: { c: Ctx }) {
-  const counts = c.snap.repositories.reduce(
-    (out, repo) => {
-      out[repo.provider ?? 'github']++;
-      return out;
-    },
-    { github: 0, gitlab: 0 },
-  );
+  const connected = c.snap.repositories.filter(r => r.status === 'active' || r.status === 'paused').length;
   return (
     <div className="stack">
       <h2 id="section-heading" tabIndex={-1}>Integrations</h2>
@@ -131,8 +125,7 @@ export function IntegrationsSection({ c }: { c: Ctx }) {
         <table>
           <thead><tr><th>Provider</th><th>Connected repositories</th><th>Write scope</th></tr></thead>
           <tbody>
-            <tr><th scope="row">GitHub</th><td>{counts.github}</td><td>Read-only unless a separate write grant is configured</td></tr>
-            <tr><th scope="row">GitLab</th><td>{counts.gitlab}</td><td>Read-only unless explicit write scope is granted</td></tr>
+            <tr><th scope="row">GitHub</th><td>{connected}</td><td>Read-only unless a separate write grant is configured</td></tr>
           </tbody>
         </table>
       </TableWrap>

@@ -1,0 +1,39 @@
+import { createClient } from '@aws-amplifygen3/backend-client-js';
+import type { LiveConfig } from './config.ts';
+
+export function browserClient(config: Extract<LiveConfig, { configured: true }>) {
+  return createClient(config.url, config.key, {
+    // Keep the session and OAuth state on the app origin across page loads.
+    auth: { sessionStore: 'cookie' },
+    global: {
+      fetch(input, init) {
+        const url = new URL(input instanceof Request ? input.url : String(input));
+        if (!url.pathname.startsWith('/auth/')) return fetch(input, init);
+
+        // Better Auth otherwise navigates before the SDK finishes saving the
+        // OAuth flow. Let Relay validate the GitHub URL and navigate once.
+        let body = init?.body;
+        if ((url.pathname === '/auth/sign-in/social' || url.pathname === '/auth/link-social') &&
+            typeof body === 'string') {
+          body = JSON.stringify({ ...JSON.parse(body), disableRedirect: true });
+        }
+        const timeout = AbortSignal.timeout(30_000);
+        const signal = init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+        return fetch(input, { ...init, body, signal });
+      },
+    },
+  });
+}
+
+// The SDK falls back to in-memory storage when cookies are blocked. A redirect
+// would then lose the session even though getSession succeeded on this page.
+export function canSaveSession() {
+  try {
+    document.cookie = 'relay_cookie_test=1; Path=/; SameSite=Lax';
+    const saved = document.cookie.split(';').some(c => c.trim() === 'relay_cookie_test=1');
+    document.cookie = 'relay_cookie_test=; Path=/; SameSite=Lax; Max-Age=0';
+    return saved;
+  } catch {
+    return false;
+  }
+}

@@ -235,7 +235,7 @@ export async function classes(
   const chosen = files.filter((f) => f.size === null || f.size < 96000).slice(0, 18);
   const found: Declaration[] = [];
   let inspected = 0;
-  const base = basePath(provider, repo) + (provider === 'github' ? '/git/blobs/' : '/repository/blobs/');
+  const base = basePath(provider, repo) + '/git/blobs/';
   for (let start = 0; start < chosen.length; start += 3) {
     const batch = await Promise.all(
       chosen.slice(start, start + 3).map(async (f) => {
@@ -394,7 +394,7 @@ export function systemArchitecture(head: string): Diagram {
   const nodes: Shape[] = [
     { id: 'browser', name: 'Browser', kind: 'component', items: ['Next.js UI'] },
     { id: 'app', name: 'Relay application', kind: 'component', items: ['Next.js server'] },
-    { id: 'provider', name: 'Repository providers', kind: 'component', items: ['GitHub / GitLab'] },
+    { id: 'provider', name: 'Repository providers', kind: 'component', items: ['GitHub'] },
     { id: 'db', name: 'PostgreSQL', kind: 'component', items: ['Amplify Data API'] },
   ];
   return {

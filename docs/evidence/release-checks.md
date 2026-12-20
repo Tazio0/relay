@@ -11,8 +11,7 @@ Starting revision `0f28492`. Anonymous API reads and a separate read-only GitHub
 | [Portfolio](https://github.com/Tazio0/portfolio) at `4503e3f57d12` | Three successful check runs and one successful workflow result. No blocking issues or review gaps under the default branch policy. |
 | Real revision change | Replayed [run 47396140814](https://github.com/Tazio0/portfolio/actions/runs/47396140814) on `a0263c5e1b73`, then selected `4503e3f57d12` with only that old evidence. The workflow gate became stale. [Run 48799307867](https://github.com/Tazio0/portfolio/actions/runs/48799307867) restored it. |
 | Dependency mapping | The real change touched `index.html` and `public/index.html`. A temporary reviewed manifest linked the entry to the browser tests and the public copy to the workflow’s distribution comparison. Both the test suite and workflow came up for review. |
-| [GitLab CLI](https://gitlab.com/gitlab-org/cli) at `34f3cf69f9ad` | The project-wide latest pipeline belonged to a merge request. The corrected default-branch summary matched the successful pipeline at the exact main branch commit. |
-| Candidate control | Both live branch checks returned Ready for the observed commit and Unknown for a different candidate in memory. |
+| Candidate control | The GitHub branch check returned Ready for the observed commit and Unknown for a different candidate in memory. |
 | Session isolation | Independent browser contexts exercised task updates, stale edits, role changes and removal. A separate Node MCP process paired to the isolated workspace, saw a new release and lost access after disconnect and cross-tab sign-out. |
 | Screen recording | The first recording had an 800-pixel capture in a 1440-pixel frame. Disabling trace capture for the recording command produced full-width 1440 × 900 footage. |
 
@@ -35,7 +34,7 @@ Starting revision `1c95de8`. The changes cover permissions, sign-out, assistant 
 
 The full local verification run passed lint, TypeScript, both builds, 454 automated tests with none skipped, 84 public browser checks and 32 signed-in browser checks. The signed-in build uses emulated authentication and PostgreSQL 16. All three independent checks against the running local Amplify stack passed, including the three-account collaboration test and the MCP process test.
 
-GitHub and GitLab grant exchanges and AI responses in these checks use fixtures. No provider registration, model billing or hosted AWS services are required. Confirm the production origin, live OAuth redirects, hosted session behaviour and any cross-worker limits on the eventual preview.
+GitHub grant exchanges and AI responses in these checks use fixtures. No provider registration, model billing or hosted AWS services are required. Confirm the production origin, live OAuth redirects, hosted session behaviour and any cross-worker limits on the eventual preview.
 
 ## Workspace assistant and mobile controls on 15 December 2026
 
@@ -80,11 +79,10 @@ The baseline was `035fc92` on `relay/takeover`. The production build, lint, Type
 | Local backend | Gen 3 with Docker, no AWS account credentials. Applied migration 17 to the local stack. The other checkout's data was left alone. |
 | Browser against local Amplify | Registration, skipping the tutorial, workspace creation, reload, sign-out, denial after sign-out, sign-in back to the requested workspace and the 360 px width check passed. The server session guard accepted the authenticated session and returned 401 after sign-out. |
 | Private GitHub read | The laptop's GitHub CLI session read the private Relay project. The inspector returned branches, commits, contributors, request and issue lists, and workflow runs. Branch evidence for `relay/takeover` at `035fc92` persisted and reloaded in an isolated database. The request and issue lists were empty. |
-| Public GitLab read | Anonymous GitLab API calls read `gitlab-org/gitlab-shell`, including merge requests and pipelines. Branch evidence for `main` at `32cf0e3` persisted and reloaded. Boards and wiki returned HTTP 401 and 403 respectively. |
 | Database | The live-read probes used disposable connection rows and emulated users. Tests checked two concurrent writes, refresh failure, change invalidation, disconnect during a read, membership scope, private entitlement expiration, and denial of client-side attestation. |
 | Dependency audit | npm reported zero vulnerabilities on the existing lockfile. No dependency change was needed. |
 
-The live probes exercised the real repository reader with separate transports. They did not register an OAuth client, install a GitHub App, or exercise a production session. Approval, conflict and review thread cases used test responses. Local verification cannot establish hosted configuration, email delivery, private GitLab access, OAuth redirects, account linking, revocation at the providers, GitHub webhook delivery or production rollback.
+The live probes exercised the real repository reader with separate transports. They did not register an OAuth client, install a GitHub App, or exercise a production session. Approval, conflict and review thread cases used test responses. Local verification cannot establish hosted configuration, email delivery, OAuth redirects, account linking, revocation at GitHub, GitHub webhook delivery or production rollback.
 
 ## Earlier local verification
 

@@ -8,7 +8,7 @@ const file = 'amplify.jsonc';
 const source = readFileSync(file,'utf8');
 const {config, error} = ts.parseConfigFileTextToJson(file,source);
 if (error || !config?.backend?.auth?.emailAndPassword?.enabled) throw new Error('Check the Amplify auth configuration.');
-// Parse text without executing or expanding any settings. Only the two public IDs
+// Parse text without executing or expanding any settings. Only the public login ID
 // can be written to amplify.jsonc. Keep backend secrets out of process.env.
 function local(path) {
   if (!existsSync(path)) return {};
@@ -34,12 +34,7 @@ if (process.argv.length > 2) {
   }
   login('GitHub', github, auth.socialProviders?.github, 'GITHUB_LOGIN_CLIENT_SECRET');
   const gh = githubConfig(env);
-  const gitlabIssues = ['GITLAB_CLIENT_ID','GITLAB_CLIENT_SECRET'].filter(key => !env[key]?.trim());
-  if ((env.RELAY_STATE_SECRET?.trim().length ?? 0) < 32) gitlabIssues.push('RELAY_STATE_SECRET');
-  if (secrets.GITLAB_CLIENT_SECRET && secrets.GITLAB_CLIENT_SECRET !== env.GITLAB_CLIENT_SECRET)
-    gitlabIssues.push('backend and server secrets differ');
   report('GitHub repository access', gh.configured ? [] : [...gh.missing,...gh.invalid]);
-  report('GitLab repository access', gitlabIssues);
   console.log('Local settings only. Verify the live callbacks and repository grants separately.');
   process.exit(process.exitCode ?? 0);
 }
@@ -48,10 +43,8 @@ if (!/^[a-zA-Z0-9._-]{4,256}$/.test(github)) throw new Error('Client ID has an u
 // Let existing users add a login in Settings. Never mark an unverified provider as trusted.
 auth.account ??= {};
 auth.account.accountLinking ??= { enabled: true };
-if (github) {
-  auth.socialProviders ??= {};
-  auth.socialProviders.github = { clientId:github, clientSecret:'${env:GITHUB_LOGIN_CLIENT_SECRET}' };
-}
+auth.socialProviders ??= {};
+auth.socialProviders.github = { clientId:github, clientSecret:'${env:GITHUB_LOGIN_CLIENT_SECRET}' };
 // Keep comments and settings outside the auth object intact.
 const ast = ts.parseJsonText(file,source);
 const prop = (object, key) => object.properties.find(p => p.name.text === key).initializer;

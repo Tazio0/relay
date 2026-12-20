@@ -39,16 +39,14 @@ it('accepts bounded same-site JSON objects and only loopback HTTP', async () => 
   }
 });
 
-it('sign-out expires both provider grants, both consent states and the installation intent', () => {
+it('sign-out expires the GitHub grant, consent state and installation intent', () => {
   const req = new Request(origin + '/api/providers', { method: 'DELETE', headers: { origin } });
   const response = disconnect(req);
   const cookies = response.headers.getSetCookie();
-  assert.equal(cookies.length, 5);
+  assert.equal(cookies.length, 3);
   for (const name of [
     'relay_github_state',
     'relay_github_grant',
-    'relay_gitlab_state',
-    'relay_gitlab_grant',
     'relay_github_intent',
   ]) {
     const cookie = cookies.find((c) => c.startsWith(name + '='))!;
@@ -57,7 +55,7 @@ it('sign-out expires both provider grants, both consent states and the installat
     assert.ok(
       cookie.includes(
         'Path=/api/' +
-          (name.endsWith('intent') ? 'github' : name.includes('gitlab') ? 'providers/gitlab' : 'providers/github'),
+          (name.endsWith('intent') ? 'github' : 'providers/github'),
       ),
     );
   }

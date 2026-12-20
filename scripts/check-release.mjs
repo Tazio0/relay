@@ -25,7 +25,7 @@ async function run() {
     check(health.github === true, 'GitHub App configuration present');
     const flags = await request('/api/providers');
     const providers = flags.ok() ? await flags.json() : {};
-    check(providers.github === true && providers.gitlab === true, 'GitHub and GitLab repository permissions configured');
+    check(providers.github === true, 'GitHub repository permissions configured');
     check((await request('/demo')).status() === 404, 'Retired route unavailable');
     check(/no-store/i.test((await request('/app/settings')).headers()['cache-control'] || ''), 'Account pages excluded from caching');
     for (const width of [360, 1440]) {
@@ -39,12 +39,9 @@ async function run() {
       await page.getByRole('link', { name: 'Create an account' }).click();
       if (health.backend === true) {
         await page.getByRole('button', { name: 'Create account', exact: true }).waitFor();
-        for (const provider of ['GitHub','GitLab']) {
-          const button = page.getByRole('button',{name:'Continue with ' + provider});
-          await page.waitForFunction(name => Array.from(globalThis.document.querySelectorAll('button')).some(b =>
-            !b.disabled && b.textContent.includes(name)) || globalThis.document.querySelector('.social .muted'), provider, {timeout:8000}).catch(() => {});
-          check(await button.isEnabled(), provider + ' sign-in enabled at ' + width + 'px');
-        }
+        const github = page.getByRole('button', { name: 'Continue with GitHub', disabled: false });
+        const enabled = await github.waitFor({ state: 'visible' }).then(() => true, () => false);
+        check(enabled, 'GitHub sign-in enabled at ' + width + 'px');
         check(await page.getByLabel('Email address').isVisible() && await page.getByLabel('Password', { exact: true }).isVisible(), 'Sign-up form at ' + width + 'px');
       } else {
         check(false, 'Sign-up requires backend configuration');

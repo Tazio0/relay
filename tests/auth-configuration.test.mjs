@@ -14,28 +14,24 @@ test('local provider setup writes public IDs only and diagnoses login and consen
   });
   writeFileSync(file,'{"backend":{"auth":{"emailAndPassword":{"enabled":true}}}}');
   writeFileSync(join(cwd,'.env.local'),[
-    'GITHUB_LOGIN_CLIENT_ID=public-login','GITLAB_CLIENT_ID=public-project',
-    'GITLAB_CLIENT_SECRET=private-test-value','RELAY_STATE_SECRET='+'x'.repeat(36),
+    'GITHUB_LOGIN_CLIENT_ID=public-login',
+    'GITHUB_APP_CLIENT_SECRET=private-test-value','RELAY_STATE_SECRET='+'x'.repeat(36),
   ].join('\n'));
   const config = run();
   assert.equal(config.status,0,config.stderr);
   const saved = readFileSync(file,'utf8');
   assert.match(saved,/public-login/);
-  assert.doesNotMatch(saved,/public-project|genericOAuth|gitlab/);
-  assert.doesNotMatch(saved,/private-test-value/);
+  assert.doesNotMatch(saved,/genericOAuth|private-test-value/);
   assert.equal(run().status,0);
   assert.equal(readFileSync(file,'utf8'),saved);
   assert.match(run('--check').stdout,/OPEN +GitHub sign-in/);
   mkdirSync(join(cwd,'.secrets'));
   const secrets = join(cwd,'.secrets','client_secrets.env');
-  writeFileSync(secrets,'GITHUB_LOGIN_CLIENT_SECRET=local-test-value\nGITLAB_CLIENT_SECRET=private-test-value');
+  writeFileSync(secrets,'GITHUB_LOGIN_CLIENT_SECRET=local-test-value');
   const report = run('--check');
   assert.equal(report.status,1);
   assert.match(report.stdout,/PASS +GitHub sign-in/);
-  assert.match(report.stdout,/PASS +GitLab repository access/);
   assert.match(report.stdout,/OPEN +GitHub repository access/);
   assert.doesNotMatch(report.stdout+report.stderr,/private-test-value|local-test-value|public-login/);
-  writeFileSync(secrets,'GITLAB_CLIENT_SECRET=another-test-value');
-  assert.match(run('--check').stdout,/backend and server secrets differ/);
   assert.equal(readFileSync(file,'utf8'),saved);
 });

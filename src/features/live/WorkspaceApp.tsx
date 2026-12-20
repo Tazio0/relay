@@ -132,16 +132,6 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
       let refreshed = false;
       for (const repositoryId of ids) {
         try {
-          const gitlab = snap.repositories.find((r) => r.provider === 'gitlab' && r.id === repositoryId);
-          if (gitlab) {
-            await providerRequest('gitlab', {
-              action: 'sync',
-              workspace: snap.workspace.id,
-              id: Number(gitlab.provider_repo_id),
-            });
-            refreshed = true;
-            continue;
-          }
           const queued = await api.requestSync(repositoryId);
           if (!queued.ok) continue;
           const response = await fetch('/api/sync', {

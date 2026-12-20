@@ -257,6 +257,9 @@ tr[id^="repo-"]:focus td { background:var(--tint); }
   .start-here > svg { width:20px; }
   .workspace-columns { margin-top:16px; }
   .auth-wrap .card { padding:19px; }
+  .auth-wrap .card input { font-size:16px; }
+  .auth-wrap .card :is(input,button[type=submit]),.auth-wrap .social .btn { min-height:44px; }
+  .auth-wrap .rowbtn { min-height:36px; }
   .site-header nav .small { display:none; }
   .settings-page .swatches button { min-width:0; overflow-wrap:anywhere; }
 }

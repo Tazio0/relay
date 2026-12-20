@@ -8,10 +8,10 @@ A solo AWS Amplify Your Ideas project by Tazio Petersen in the workplace-efficie
 
 ## First sign-in
 
-1. Continue with GitHub or GitLab when the host has enabled them, or sign in with email. If you already use email, you can add a provider under **Settings → Sign-in methods**. If a teammate sent a join link, open that link first.
+1. If you have a join link, open it first. Choose **Create an account** and enter your email and a password of 12 to 128 characters, or choose **Continue with GitHub** when available. If you already use email, you can link GitHub under **Settings → Sign-in methods**.
 2. Follow the five short chapters, or skip them. Relay remembers either choice with your account. Open **Settings → Replay tutorial** from the workspace list or an individual workspace to see them again.
 3. Join the workspace you were invited to or create one. A new workspace starts empty. Owners can invite teammates and set their access in **Members**.
-4. After a provider sign-in the repository picker opens automatically. Allow read access, choose a repository, then select an existing workspace or create one. You can also open **Repositories** in a workspace at any time. Run **Sync now** and open **Sources** to review what Relay could read. You can also import a reviewed `.relay.json` file under **Add resources from a manifest**. Check the [manifest format](schemas/relay.manifest.v1.schema.json) or validate a file locally at `/import`. Choose a repository for automatic path matching or use shared workspace resources.
+4. After GitHub sign-in the repository picker opens automatically. Allow read access, choose a repository, then select an existing workspace or create one. You can also open **Repositories** in a workspace at any time. Run **Sync now** and open **Sources** to review what Relay could read. You can also import a reviewed `.relay.json` file under **Add resources from a manifest**. Check the [manifest format](schemas/relay.manifest.v1.schema.json) or validate a file locally at `/import`. Choose a repository for automatic path matching or use shared workspace resources.
 5. In **Impact**, review a detected change or record one yourself. Trace its paths in **Dependency graph**. Review proposed work in **Recovery**, then track tasks and comments in **Workboard**.
 6. In **Releases**, select the repository, branch, revision and required checks. Inspect missing evidence and stale results before sign-off. A different branch or revision invalidates the previous human decision.
 
@@ -85,22 +85,17 @@ Running `npm run dev` separately starts only the web server. For sign-in, it nee
 
 ## Check a public branch
 
-Run either command with an existing public repository. The optional last argument is the branch. Replace the examples with your own GitHub owner and repository or numeric GitLab project ID.
+Replace the example with your public GitHub repository. The branch is optional.
 
 ```sh
 npm run check:repo -- github Tazio0/portfolio main
-npm run check:repo -- gitlab 34675721 main
 ```
 
-These checks use anonymous, read-only provider requests and Relay’s default branch policy. They never send stored grants, create a workspace or write to a repository. The report includes the observed commit and a control that changes the candidate only in memory. A different candidate must return **Unknown**. Exit code 0 means the branch passed, 1 means it did not reach Ready and 2 means the check could not run. Anonymous API quotas and unavailable review or protection data can prevent a complete result. A branch check cannot sign off a release.
+This check uses anonymous, read-only GitHub requests and Relay’s default branch policy. It never sends stored grants, creates a workspace or writes to a repository. The report includes the observed commit and a control that changes the candidate only in memory. A different candidate must return **Unknown**. Exit code 0 means the branch passed, 1 means it did not reach Ready and 2 means the check could not run. Anonymous API quotas and unavailable review or protection data can prevent a complete result. A branch check cannot sign off a release.
 
 ## Check sign-in configuration
 
 Run `npm run auth:check` in the project folder to check local settings for each sign-in and repository connection separately. It prints missing variable names and never contacts a provider. Follow the [registration steps](docs/preview.md#sign-in-and-repository-access) before running `npm run auth:configure`. A temporary error loading sign-in methods can now be retried without losing the email address you entered.
-
-## Connect GitLab.com
-
-The [provider setup guide](docs/preview.md#sign-in-and-repository-access) covers both providers. GitLab uses a separate read-only grant. The picker lists active projects you belong to, including projects in subgroups. Relay reads the default branch and compares revisions on refresh. It reports limited summaries of open issues, merge requests and the latest pipeline for the exact default branch revision. Use **Sync now** with a current grant. Automatic catch-up on entry can also use the current grant. GitLab has no background worker or webhook ingestion. Use the branch inspector for SHA-specific pipelines and review evidence. Regular release gates for GitLab use manual sign-off. The default-branch summary cannot approve a release.
 
 ## Connect GitHub
 
@@ -124,7 +119,7 @@ A read-only scan runs after connection on the default branch. **Repositories →
 
 Use the branch selector in **Inspect** to browse another branch independently of the monitored release. **Pipelines** opens the provider’s actual jobs and available steps. Active runs refresh every 30 seconds while visible. **Pushes** lists matching events in recent provider history with actor, branch and revision links. History can be delayed or incomplete. **Commits** lists authors separately.
 
-**Diagrams** automatically maps folders on the chosen branch. A connection manager can enable source inspection to infer classes, members and inheritance from a bounded sample of supported languages. The scanner reads up to 18 files of 96 KB each per selection. It does not execute code. Choose a narrower folder for large repositories. The project tree is limited to 3,500 GitHub files or five pages of 100 GitLab entries per selection. Choosing a GitLab folder loads that subtree independently. Component diagrams use visible workspace dependencies. Job diagrams use the reported step order when available. Download SVG, PNG or editable PlantUML directly from the browser.
+**Diagrams** automatically maps folders on the chosen branch. A connection manager can enable source inspection to infer classes, members and inheritance from a bounded sample of supported languages. The scanner reads up to 18 files of 96 KB each per selection. It does not execute code. Choose a narrower folder for large repositories. The project tree is limited to 3,500 files per selection. Component diagrams use visible workspace dependencies. Job diagrams use the reported step order when available. Download SVG, PNG or editable PlantUML directly from the browser.
 
 ## Sessions and request limits
 
@@ -156,7 +151,7 @@ Verification runs lint, type checks, automated tests, a production build and bro
 
 ## Release status
 
-The local Amplify backend has been exercised with three independent accounts. Local GitHub sign-in, repository selection and two reads of a private repository succeeded with the registered apps. A read-only probe reached a public GitLab project anonymously. Hosted Amplify permissions, hosted GitHub sign-in and access, GitLab sign-in and private project access, signed GitHub delivery and rollback remain open. A passing CI run alone does not establish release readiness. Run `npm run release:check -- https://your-host` against the target origin, then complete the [authenticated preview checks](docs/preview.md).
+The local Amplify backend has been exercised with three independent accounts. Local GitHub sign-in, repository selection and two reads of a private repository succeeded with the registered apps. Hosted Amplify permissions, hosted GitHub sign-in and access, signed GitHub delivery and rollback remain open. A passing CI run alone does not establish release readiness. Run `npm run release:check -- https://your-host` against the target origin, then complete the [authenticated preview checks](docs/preview.md).
 
 ## Competition materials
 

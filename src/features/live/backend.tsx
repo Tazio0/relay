@@ -2,7 +2,7 @@
 
 import { Icon } from '../ui/Icon.tsx';
 import { useText } from '../preferences/Preferences.tsx';
-import { createClient } from '@aws-amplifygen3/backend-client-js';
+import { browserClient } from '../../live/auth.ts';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createLiveApi, type DataClient, type LiveApi } from '../../live/api.ts';
 import { liveConfig } from '../../live/config.ts';
@@ -10,14 +10,15 @@ import { Notice, Wordmark } from '../ui/primitives.tsx';
 
 import { FirstVisit } from './Tutorial.tsx';
 
-type AuthResult = { data?: unknown; error: { message?: string; status?: number } | null };
+export type AuthError = { message?: string; status?: number; code?: string };
+type AuthResult = { data?: unknown; error: AuthError | null };
 /** The few auth calls Relay makes. The Amplify auth client satisfies this shape. */
 export interface AuthPort {
   listAccounts(): Promise<{data: {accounts: {providerId: string}[]} | null}>;
   linkAccount(p: {provider: string; callbackURL: string}): Promise<{data?: {url:string|null} | null;error:unknown}>;
-  getMethods?(): Promise<{data: {social: {id:string}[]; oauth: {id:string}[]} | null}>;
+  getMethods(): Promise<{data: {emailAndPassword?: {requireEmailVerification: boolean}; social: {id:string}[]; oauth: {id:string}[]} | null}>;
   signIn: { social(p: {provider:string;callbackURL:string}): Promise<{data?:{url:string|null};error:unknown}>; email(p: { email: string; password: string }): Promise<AuthResult> };
-  signUp: { email(p: { email: string; password: string; name?: string }): Promise<AuthResult> };
+  signUp: { email(p: { email: string; password: string; name?: string; callbackURL?: string }): Promise<AuthResult> };
   signOut(): Promise<{ error: { message?: string } | null }>;
   getSession(): Promise<{ data: { session: { user?: { id?: string; email?: string | null } } | null }; error: { message?: string } | null }>;
   requestPasswordReset(p: { email: string; redirectTo?: string }): Promise<AuthResult>;
@@ -48,9 +49,7 @@ export function BackendProvider({ children }: { children: ReactNode }) {
   const built = useMemo(() => {
     if (!config.configured) return null;
     try {
-      // Cookie mode keeps the OAuth state and authenticated session on the app origin so
-      // Amplify can complete social callbacks and server routes can verify it.
-      const client = createClient(config.url, config.key, { auth: { sessionStore: 'cookie' } });
+      const client = browserClient(config);
       return { auth: client.auth as unknown as AuthPort, api: createLiveApi(client as unknown as DataClient), error: null as string | null };
     } catch (e) {
       return { auth: null, api: null, error: e instanceof Error ? e.message : 'The backend address is not valid.' };
@@ -165,7 +164,12 @@ export function RequireSession({ children, next }: { children: (user: { id: stri
   const tr = useText();
   const { session, api } = useBackend();
   useEffect(() => {
-    if (session.status === 'signed-out') window.location.replace(`/sign-in?next=${encodeURIComponent(next)}`);
+    if (session.status !== 'signed-out') return;
+    // Pass through the join screen, never its private invitation fragment.
+    const destination = next === '/app' && location.hash === '#join' ? '/app#join' : next;
+    const query = new URLSearchParams({ next: destination });
+    if (new URLSearchParams(location.search).has('error')) query.set('error', 'failed');
+    window.location.replace('/sign-in?' + query);
   }, [session.status, next]);
   if (session.status === 'signed-in') return <FirstVisit api={api} key={session.user.id} userId={session.user.id}>{children(session.user)}</FirstVisit>;
   return (

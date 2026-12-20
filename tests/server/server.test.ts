@@ -180,7 +180,7 @@ describe('connection routes', () => {
       ['form post', new Request(`${ORIGIN}/api/github/start`, { method: 'POST', body: 'x=1', headers: { 'content-type': 'application/x-www-form-urlencoded', origin: ORIGIN } }), 415],
       ['bad json', new Request(`${ORIGIN}/api/github/start`, { method: 'POST', body: '{', headers: { 'content-type': 'application/json', origin: ORIGIN } }), 400],
       ['bad workspace', startReq({ workspaceId: 'ws-1', repository: 'a/b' }), 400],
-      ['bad repository', startReq({ workspaceId: WS, repository: 'https://gitlab.com/a/b' }), 400],
+      ['bad repository', startReq({ workspaceId: WS, repository: 'https://example.org/a/b' }), 400],
     ];
     for (const [name, req, status] of bad) assert.equal((await startRoute(req, w.deps)).status, status, name);
     assert.equal((await startRoute(startReq({ workspaceId: WS, repository: 'a/b' }), connectWorld({ user: null }).deps)).status, 401);

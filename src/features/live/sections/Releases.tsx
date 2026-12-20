@@ -330,10 +330,10 @@ function AddGate({ c, rm }: { c: Ctx; rm: Extract<ReturnType<typeof releaseModel
   const existing = snap.gates.filter((g) => g.release_id === rel.id && g.policy_version === rel.policy_version);
   const [key, setKey] = useState('');
   const [name, setName] = useState('');
-  const [kind, setKind] = useState<'check' | 'manual'>(snap.repositories.some(r => r.provider === 'gitlab') && !snap.repositories.some(r => r.status === 'active' && r.provider !== 'gitlab') ? 'manual' : 'check');
+  const [kind, setKind] = useState<'check' | 'manual'>('check');
   const [check, setCheck] = useState('');
   const [workflowId, setWorkflowId] = useState('');
-  const [workflowRepo, setWorkflowRepo] = useState(snap.repositories.find((r) => r.status === 'active' && r.provider !== 'gitlab')?.id ?? '');
+  const [workflowRepo, setWorkflowRepo] = useState(snap.repositories.find((r) => r.status === 'active')?.id ?? '');
   const [after, setAfter] = useState<string[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -358,7 +358,7 @@ function AddGate({ c, rm }: { c: Ctx; rm: Extract<ReturnType<typeof releaseModel
           <Field label={tr("Kind")}><select value={kind} onChange={(e) => setKind(e.target.value as 'check' | 'manual')}><option value="check">{tr("Automated check from the repository")}</option><option value="manual">{tr("Manual sign-off")}</option></select></Field>
           {kind === 'check' ? <>
             <Field label={tr("Check name in the repository")} hint={tr("name shown in Actions")}><input type="text" className="mono" value={check} onChange={(e) => setCheck(e.target.value)} /></Field>
-            <Field label={tr("Workflow repository")}><select value={workflowRepo} onChange={(e) => setWorkflowRepo(e.target.value)}><option value="">{tr("Select repository")}</option>{snap.repositories.filter((r) => r.status === 'active' && r.provider !== 'gitlab').map((r) => <option key={r.id} value={r.id}>{r.full_name}</option>)}</select></Field>
+            <Field label={tr("Workflow repository")}><select value={workflowRepo} onChange={(e) => setWorkflowRepo(e.target.value)}><option value="">{tr("Select repository")}</option>{snap.repositories.filter((r) => r.status === 'active').map((r) => <option key={r.id} value={r.id}>{r.full_name}</option>)}</select></Field>
             <Field label={tr("GitHub workflow ID")} hint="numeric ID from GitHub Actions API"><input type="text" inputMode="numeric" className="mono" value={workflowId} onChange={(e) => setWorkflowId(e.target.value)} /></Field>
           </> : null}
         </div>

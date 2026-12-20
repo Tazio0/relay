@@ -16,7 +16,9 @@ test('signing out clears a second tab with the assistant open and requires a new
   await page.getByRole('button', { name: 'Sign out' }).click();
   const cleared = await clearing;
   expect(cleared.status()).toBe(200);
-  expect((await cleared.headerValues('set-cookie')).filter((c) => c.includes('Max-Age=0'))).toHaveLength(5);
+  const expired = (await cleared.headerValues('set-cookie'))
+    .filter(c => c.includes('Max-Age=0')).map(c => c.split('=')[0]).sort();
+  expect(expired).toEqual(['relay_github_grant', 'relay_github_intent', 'relay_github_state']);
   await expect(page).toHaveURL(/\/sign-in$/);
   await expect(peer).toHaveURL(/\/sign-in\?next=/);
   await expect(peer.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();

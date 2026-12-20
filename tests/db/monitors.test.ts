@@ -19,14 +19,11 @@ it(
       const client = pgDataClient(db, { role: 'service_role' });
       const workspace = (await db.as(owner, (q) => q("select public.create_workspace('Core','Alice') as id"))).rows[0]
         .id;
-      const repository = (
-        await db.as({ role: 'service_role' }, (q) =>
-          q(
-            "select public.save_gitlab_project($1,'alice',7,'team/core','private','main',$2,null,'{}','[]','connect') as id",
-            [workspace, head],
-          ),
-        )
-      ).rows[0].id;
+      const repository = await db.as({ role: 'service_role' }, async (q) => {
+        const installation = (await q("select public.connect_installation($1,'alice',8,'team','{}') as id", [workspace])).rows[0].id;
+        return (await q("select public.connect_repository($1,'alice',$2,7,'team/core','private','main',60) as id",
+          [workspace, installation])).rows[0].id;
+      });
       await db.admin(
         "insert into public.memberships(workspace_id,user_id,role,display_name,scope_all) values ($1,'bea','viewer','Bea',false)",
         [workspace],
@@ -36,18 +33,21 @@ it(
       let calls = 0;
       const read = async (path: string) => {
         calls++;
-        if (path === '/projects/7')
-          return { id: 7, path_with_namespace: 'team/core', visibility: 'private', default_branch: 'main' };
-        if (path.endsWith('/branches/topic%2Fa')) return { name: 'topic/a', commit: { id: head }, protected: false };
-        if (path.includes('pipelines?'))
-          return [{ id: 1, source: 'push', status: 'success', sha: head, ref: 'topic/a' }];
+        if (path === '/repos/team/core')
+          return { id: 7, full_name: 'team/core', visibility: 'private', default_branch: 'main' };
+        if (path.endsWith('/branches/topic%2Fa')) return { name: 'topic/a', commit: { sha: head }, protected: false };
+        if (path.includes('check-runs?')) return { total_count: 0, check_runs: [] };
+        if (path.includes('/status?')) return { sha: head, total_count: 0, statuses: [] };
+        if (path.includes('actions/runs?')) return { total_count: 1, workflow_runs: [
+          { id: 1, name: 'Build', status: 'completed', conclusion: 'success', head_sha: head, head_branch: 'topic/a' },
+        ] };
         return [];
       };
-      for (const user of ['outsider', 'bea']) await assert.rejects(inspect(client, user, 'gitlab', read, data), /role/);
-      await assert.rejects(inspect(client, 'alice', 'github', read, data), /role/);
-      await assert.rejects(inspect(client, 'alice', 'gitlab', read, { ...data, workspace: repository }), /role/);
+      for (const user of ['outsider', 'bea']) await assert.rejects(inspect(client, user, 'github', read, data), /role/);
+      await assert.rejects(inspect(client, 'alice', 'github', read, { ...data, repository: workspace }), /role/);
+      await assert.rejects(inspect(client, 'alice', 'github', read, { ...data, workspace: repository }), /role/);
       assert.equal(calls, 0);
-      const save = () => inspect(client, 'alice', 'gitlab', read, data);
+      const save = () => inspect(client, 'alice', 'github', read, data);
       const competing = await Promise.allSettled([save(), save()]);
       assert.equal(competing.filter((r) => r.status === 'fulfilled').length, 1);
       const m = (await visible(owner))[0];
@@ -61,7 +61,7 @@ it(
         { code: '42501' },
       );
       await assert.rejects(
-        db.as(owner, (q) => q("select public.branch_context($1,$2,'alice','gitlab')", [workspace, repository])),
+        db.as(owner, (q) => q("select public.branch_context($1,$2,'alice','github')", [workspace, repository])),
         { code: '42501' },
       );
       assert.deepEqual(await visible(viewer), []);
@@ -79,7 +79,7 @@ it(
       const allowed = await viewerApi.loadSnapshot(workspace, 'bea');
       assert.ok(allowed.ok);
       assert.equal(workspaceBrief(allowed.data, false).repositories[0]?.name, 'team/core');
-      await assert.rejects(inspect(client, 'bea', 'gitlab', read, { ...data, version: 1 }), /role/);
+      await assert.rejects(inspect(client, 'bea', 'github', read, { ...data, version: 1 }), /role/);
       await db.admin(
         "update public.repo_entitlements set expires_at=now()-interval '1 minute',verified_at=now()-interval '2 minutes' where user_id='bea'",
       );
@@ -92,7 +92,7 @@ it(
         inspect(
           client,
           'alice',
-          'gitlab',
+          'github',
           async () => {
             throw new Error('network');
           },
@@ -101,7 +101,7 @@ it(
         /network/,
       );
       assert.equal((await visible(owner))[0].evidence, null);
-      await inspect(client, 'alice', 'gitlab', read, { ...data, version: 2, action: 'refresh' });
+      await inspect(client, 'alice', 'github', read, { ...data, version: 2, action: 'refresh' });
       await db.admin(
         "insert into public.change_events(workspace_id,repository_id,kind,fact_key,summary,occurred_at) values ($1,$2,'push','new-change','New change',now())",
         [workspace, repository],
@@ -111,9 +111,9 @@ it(
         inspect(
           client,
           'alice',
-          'gitlab',
+          'github',
           async (path) => {
-            if (path.includes('pipelines'))
+            if (path.includes('actions/runs?'))
               await db.admin("update public.repositories set status='disconnected' where id=$1", [repository]);
             return read(path);
           },

@@ -118,9 +118,8 @@ export function BranchInspector({
   const [folder, setFolder] = useState('');
   const [run, setRun] = useState<number | null>(null);
   const [runPage, setRunPage] = useState(1);
-  const provider = repo.provider ?? 'github',
-    gh = provider === 'github';
-  const url = 'https://' + provider + '.com/' + repo.full_name + '/';
+  const provider = repo.provider ?? 'github';
+  const url = 'https://github.com/' + repo.full_name + '/';
   const monitor = c.snap.monitors?.find((m) => m.repository_id === repo.id);
   const lead = canLead(c.snap.me.role);
   const [branch, setBranch] = useState(c.selectedBranch || monitor?.branch || repo.default_branch || '');
@@ -147,7 +146,6 @@ export function BranchInspector({
     branches: 'Branches',
     commits: 'Commits',
     pushes: 'Pushes',
-    ...(!gh ? { boards: 'Boards', wiki: 'Wiki' } : {}),
   };
   useEffect(() => {
     let active = true;
@@ -294,7 +292,7 @@ export function BranchInspector({
             </select>
           </label>
         )}
-        {gh && data?.wiki && (
+        {data?.wiki && (
           <a href={url + 'wiki'} target="_blank" rel="noreferrer">
             Open wiki ↗
           </a>
@@ -517,7 +515,7 @@ export function BranchInspector({
                 checked={options.requireReview}
                 onChange={(e) => setOptions({ ...options, requireReview: e.target.checked })}
               />{' '}
-              Require an approved {gh ? 'pull' : 'merge'} request
+              Require an approved pull request
             </label>
             {!validPolicy(policy) && (
               <p role="alert">

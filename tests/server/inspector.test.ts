@@ -124,46 +124,12 @@ it('a moved head, failed authorization, truncated checks or bad status do not pr
       'Unknown',
     );
 });
-it('GitLab uses SHA and ref scoped pipelines, reviews and blocking issues', async () => {
-  const run = async (status: string, extra: Record<string, unknown> = {}, block = false) => {
-    const read: Read = async (path) => {
-      if (path.includes('/repository/branches/')) return { name: 'main', protected: true, commit: { id: head } };
-      if (path.includes('/pipelines?')) {
-        assert.ok(path.includes('sha=' + head + '&ref=main'));
-        return [{ id: 1, status, source: 'push', sha: head, ref: 'main' }];
-      }
-      if (path.includes('/issues?')) return block ? [{ iid: 20, state: 'opened' }] : [];
-      if (path.includes('/merge_requests?')) return [{ iid: 3, source_project_id: 7, sha: head }];
-      if (path.includes('/discussions?')) return [{ notes: [{ resolvable: true, resolved: extra.resolved ?? true }] }];
-      if (path.endsWith('/approvals')) return { approved: true, approved_by: [{ user: { id: 1 } }] };
-      return {
-        iid: 3,
-        sha: head,
-        state: 'opened',
-        detailed_merge_status: 'mergeable',
-        draft: false,
-        has_conflicts: false,
-        blocking_discussions_resolved: true,
-        ...extra,
-      };
-    };
-    return result(await observe('gitlab', repo, 'main', { ...defaultPolicy, requireReview: true }, read)).state;
-  };
-  assert.equal(await run('success'), 'Ready');
-  assert.equal(await run('failed'), 'Not ready');
-  assert.equal(await run('running'), 'In progress');
-  assert.equal(await run('success', { blocking_discussions_resolved: false }), 'Not ready');
-  assert.equal(await run('success', { resolved: false }), 'Not ready');
-  assert.equal(await run('success', { has_conflicts: true }), 'Not ready');
-  assert.equal(await run('success', {}, true), 'Not ready');
-  assert.equal(await run('skipped'), 'Unknown');
-});
 it('paginates nested branches and projects only display fields', async () => {
   const data = await details(
-    'gitlab',
+    'github',
     repo,
     async (p) => {
-      assert.ok(p.endsWith('/repository/branches?per_page=25&page=2'));
+      assert.ok(p.endsWith('/branches?per_page=25&page=2'));
       return Array.from({ length: 25 }, (_, i) => ({ name: 'a/b' + i, secret: 'omit' }));
     },
     'branches',
@@ -195,12 +161,12 @@ it('revalidates a bounded cache per grant and workspace and respects server cool
 });
 it('bounds transient retries and fails closed on network or parsing errors', async () => {
   let calls = 0;
-  const read = providerReader('gitlab', 'retry', async () => {
+  const read = providerReader('github', 'retry', async () => {
     if (++calls < 3) throw new Error('offline');
     return Response.json([]);
   });
   await assert.rejects(read('//another.example/'), /provider-path/);
-  assert.deepEqual(await read('/projects'), []);
+  assert.deepEqual(await read('/user/installations'), []);
   assert.equal(calls, 3);
   await assert.rejects(providerReader('github', 'invalid', async () => new Response('invalid'))('/test'), SyntaxError);
 });

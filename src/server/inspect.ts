@@ -33,98 +33,71 @@ export async function details(
   branch: unknown,
 ) {
   if (!positive(page) || page > 10000 || !isBranch(branch)) throw new Error('selection');
-  const gh = provider === 'github',
-    base = basePath(provider, repo);
+  const base = basePath(provider, repo);
   if (section === 'pushes') return pushEvents({ provider, repo, read, branch }, page);
   const ref = enc(branch);
-  const path =
-    section === 'branches'
-      ? gh
-        ? '/branches'
-        : '/repository/branches'
-      : section === 'commits'
-        ? (gh ? '/commits?sha=' : '/repository/commits?ref_name=') + ref
-        : section === 'contributors'
-          ? gh
-            ? '/contributors'
-            : '/repository/contributors'
-          : section === 'requests'
-            ? gh
-              ? '/pulls?state=open'
-              : '/merge_requests?scope=all&state=opened'
-            : section === 'issues'
-              ? gh
-                ? '/issues?state=open'
-                : '/issues?scope=all&state=opened'
-              : section === 'pipelines'
-                ? (gh ? '/actions/runs?branch=' : '/pipelines?ref=') + ref
-                : section === 'boards' && !gh
-                  ? '/boards'
-                  : section === 'wiki' && !gh
-                    ? '/wikis'
-                    : null;
+  const path = section === 'branches' ? '/branches'
+    : section === 'commits' ? '/commits?sha=' + ref
+    : section === 'contributors' ? '/contributors'
+    : section === 'requests' ? '/pulls?state=open'
+    : section === 'issues' ? '/issues?state=open'
+    : section === 'pipelines' ? '/actions/runs?branch=' + ref
+    : null;
   if (!path) throw new Error('selection');
   const raw = await read(base + path + (path.includes('?') ? '&' : '?') + 'per_page=25&page=' + page);
-  const list = rows(section === 'pipelines' && gh ? row(raw).workflow_runs : raw);
-  const prefix = gh ? '' : '-/';
+  const list = rows(section === 'pipelines' ? row(raw).workflow_runs : raw);
   const items = list
-    .filter((x) => !(section === 'issues' && gh && x.pull_request))
+    .filter((x) => !(section === 'issues' && x.pull_request))
     .map((x) => {
       if (section === 'branches') {
         if (!isBranch(x.name)) return format();
         return { title: x.name, detail: x.protected === true ? 'protected' : '', path: '' };
       }
       if (section === 'commits') {
-        const sha = gh ? x.sha : x.id;
+        const sha = x.sha;
         if (!validHead(sha)) return format();
-        const info = gh ? row(x.commit) : x;
+        const info = row(x.commit);
         return {
           title: summary(info.message) || sha.slice(0, 12),
           detail:
             sha.slice(0, 12) +
             ' · Authored by ' +
-            (summary(gh ? row(info.author).name : x.author_name) || 'Unknown') +
+            (summary(row(info.author).name) || 'Unknown') +
             ' · ' +
-            summary(gh ? row(info.author).date : x.committed_date),
-          path: prefix + 'commit/' + sha,
+            summary(row(info.author).date),
+          path: 'commit/' + sha,
         };
       }
       if (section === 'contributors')
         return {
-          title: label(gh ? x.login : x.name),
-          detail: String(gh ? x.contributions : x.commits) + ' commits',
+          title: label(x.login),
+          detail: String(x.contributions) + ' commits',
           path: '',
         };
       if (section === 'pipelines') {
-        const head = gh ? x.head_sha : x.sha;
-        if (!positive(x.id) || !validHead(head) || (gh ? x.head_branch : x.ref) !== branch) return format();
+        const head = x.head_sha;
+        if (!positive(x.id) || !validHead(head) || x.head_branch !== branch) return format();
         return {
           run: x.id,
           state: result(x.conclusion ?? x.status),
           head,
           time: summary(x.created_at),
           title: summary(x.name) || 'Pipeline #' + x.id,
-          detail: label(x.conclusion ?? x.status) + ' · ' + summary(gh ? x.head_sha : x.sha).slice(0, 12),
-          path: (gh ? 'actions/runs/' : '-/pipelines/') + x.id,
+          detail: label(x.conclusion ?? x.status) + ' · ' + summary(x.head_sha).slice(0, 12),
+          path: 'actions/runs/' + x.id,
         };
       }
-      if (section === 'wiki')
-        return { title: label(x.title), detail: 'Wiki', path: '-/wikis/' + enc(label(x.slug)) };
-      if (section === 'boards') {
-        if (!positive(x.id)) return format();
-        return { title: label(x.name), detail: 'Issue board', path: '-/boards/' + x.id };
-      }
-      const n = gh ? x.number : x.iid;
+      const n = x.number;
       if (!positive(n)) return format();
       const issue = section === 'issues';
       return {
-        title: (gh || issue ? '#' : '!') + n + ' ' + label(x.title),
+        title: '#' + n + ' ' + label(x.title),
         detail: issue
           ? 'Open'
-          : summary(gh ? row(x.head).ref : x.source_branch) +
+          : summary(row(x.head).ref) +
             ' → ' +
-            summary(gh ? row(x.base).ref : x.target_branch),
-        path: prefix + (issue ? 'issues/' : gh ? 'pull/' : 'merge_requests/') + n,
+            summary(row(x.base).ref),
+        path: (issue ? 'issues/' : 'pull/') + n,
       };
     });
   return { items, more: list.length === 25 };
@@ -166,7 +139,7 @@ export async function inspect(
       p_evidence: data,
     });
   async function current(target: Context) {
-    const meta = row(await read(provider === 'github' ? '/repos/' + target.name : '/projects/' + target.id));
+    const meta = row(await read('/repos/' + target.name));
     const repo = normalizeRepo(meta, provider);
     if (!repo || repo.id !== target.id || repo.name !== target.name || repo.visibility !== target.visibility)
       throw new Error('access');
@@ -205,13 +178,13 @@ export async function inspect(
       return {
         ...page,
         description: summary(meta.description),
-        wiki: meta.has_wiki === true || meta.wiki_enabled === true,
+        wiki: meta.has_wiki === true,
         language: summary(meta.language),
       };
     }
     if (!validPolicy(policy)) throw new Error('selection');
     evidence = await observe(provider, repo, branch, policy, read);
-    if (meta.has_issues === false || meta.issues_enabled === false || meta.issues_access_level === 'disabled')
+    if (meta.has_issues === false)
       evidence.gaps.push('Issue tracking disabled. Blocking issues cannot be verified.');
     await current(ctx);
   } catch (err) {
