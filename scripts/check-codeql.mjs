@@ -13,7 +13,9 @@ for (const file of readdirSync(dir, { recursive: true }).filter(name => name.end
     for (const result of run.results) {
       const score = Number(rules.get(result.ruleId));
       if (score >= 7 || (!Number.isFinite(score) && result.level === 'error')) {
-        console.error('Review CodeQL rule', result.ruleId);
+        const where = result.locations?.[0]?.physicalLocation;
+        const file = where?.artifactLocation?.uri ?? '';
+        console.error('Review CodeQL rule', result.ruleId, /^[\w./-]+$/.test(file) ? file : 'file', where?.region?.startLine);
         count++;
       }
     }

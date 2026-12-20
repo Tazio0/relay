@@ -37,7 +37,7 @@ it('checks the cookie session through Amplify before trusting a cached identity'
   });
   const { auth } = browserClient({ configured: true, url: 'http://localhost:4555', key: 'test' });
   const reader = { $fetch: auth.$fetch, getSession: async () => ({ data: { session: { user: cached } }, error: null }) };
-  assert.deepEqual(await confirmedUser(reader), user);
+  assert.deepEqual(await confirmedUser(reader), { ...user, emailVerified: false, signedInAt: 0 });
   response = null;
   assert.equal(await confirmedUser(reader), null);
   response = { user: { id: 'two' } };
@@ -73,4 +73,17 @@ it('Amplify returns a second step without a session and sends codes only to the 
   assert.equal(backup.error?.status, 401);
   assert.equal(backup.data.session, null);
   assert.deepEqual(paths, ['/auth/sign-in/email', '/auth/two-factor/verify-totp', '/auth/two-factor/verify-backup-code']);
+});
+
+it('keeps a transport failure distinct from a revoked session', async () => {
+  const reader = {
+    getSession: async () => ({ data: { session: null }, error: { status: 503 } }),
+    $fetch: async () => null,
+  };
+  await assert.rejects(confirmedUser(reader), /unavailable/);
+  assert.equal(await confirmedUser({ ...reader, getSession: async () => ({ data: { session: null }, error: { status: 401 } }) }), null);
+  await assert.rejects(confirmedUser({
+    getSession: async () => ({ data: { session: { user: { id: 'one' } } }, error: null }),
+    $fetch: async () => { throw new TypeError('Network unavailable'); },
+  }), /unavailable/);
 });

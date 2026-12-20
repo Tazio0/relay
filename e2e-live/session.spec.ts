@@ -191,3 +191,40 @@ test('reset tokens leave the URL and sign-in errors do not echo provider details
   await expect(page.getByRole('main').getByRole('alert')).toContainText('Check your email and password');
   await expect(page.getByText('private provider diagnostic')).toHaveCount(0);
 });
+
+test('returning users skip both account forms and keep a safe invitation destination', async ({page, context}) => {
+  await signUp(page, uniqueEmail('returning'));
+  const peer = await context.newPage();
+  await peer.goto('/sign-in?mode=sign-up&next=https%3A%2F%2Fexample.org');
+  await expect(peer).toHaveURL(/\/app$/);
+  await expect(peer.getByRole('heading', { name: 'Your workspaces' })).toBeVisible();
+  await peer.goto('/sign-in?next=%2Fapp%23join');
+  await expect(peer).toHaveURL(/\/app#join$/);
+  await expect(peer.getByLabel('Join link', { exact: true })).toBeVisible();
+});
+
+test('a temporary outage hides private data and retries without destroying the session', async ({page}) => {
+  await signUp(page, uniqueEmail('outage'));
+  await createWorkspace(page, 'Private during outage', 'Owner');
+  const before = page.url();
+  await page.route('**/auth/get-session', route => route.abort());
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.getByText(/Retrying automatically/)).toBeVisible();
+  await expect(page.getByText('Private during outage')).toHaveCount(0);
+  await page.unroute('**/auth/get-session');
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await expect(page).toHaveURL(before);
+});
+
+test('a background session check does not renew 30 days of inactivity', async ({page}) => {
+  await signUp(page, uniqueEmail('idle'));
+  await page.evaluate(() => {
+    localStorage.setItem('relay:last-activity', String(Date.now() - 30 * 86_400_000));
+    window.dispatchEvent(new Event('focus'));
+  });
+  await expect(page).toHaveURL(/\/sign-in\?next=/);
+  await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
+});

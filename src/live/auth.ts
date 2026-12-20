@@ -30,16 +30,30 @@ type SessionReader = {
   $fetch(path: string): Promise<unknown>;
 };
 
+function denied(error: unknown) {
+  const status = (error as { status?: unknown } | null)?.status;
+  return status === 401 || status === 403;
+}
+
 /** The SDK can reuse an unexpired JWT. Confirm its owner against the current cookie session. */
 export async function confirmedUser(auth: SessionReader) {
   const { data, error } = await auth.getSession();
   const id = data?.session?.user?.id;
-  if (error || !id) return null;
-  const current = await auth.$fetch('/get-session') as { user?: { id?: unknown; email?: unknown; twoFactorEnabled?: unknown } } | null;
+  if (error) {
+    if (denied(error)) return null;
+    throw new Error('Session check unavailable');
+  }
+  if (!id) return null;
+  const current = await auth.$fetch('/get-session').catch((e: unknown) => {
+    if (denied(e)) return null;
+    throw new Error('Session check unavailable');
+  }) as { session?: { createdAt?: string }; user?: { id?: unknown; email?: unknown; emailVerified?: unknown; twoFactorEnabled?: unknown } } | null;
   if (current?.user?.id !== id) return null;
   return {
     id, email: typeof current.user.email === 'string' ? current.user.email : '',
     twoFactorEnabled: current.user.twoFactorEnabled === true,
+    emailVerified: current.user.emailVerified === true,
+    signedInAt: Date.parse(current.session?.createdAt ?? '') || 0,
   };
 }
 

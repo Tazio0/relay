@@ -7,9 +7,9 @@ import { Notice, Wordmark } from '../ui/primitives.tsx';
 import { linkedProviders, ProviderMark, SocialLogin, useMethods } from './SocialLogin.tsx';
 import { SecondStep } from './SecondStep.tsx';
 import { canSaveSession } from '../../live/auth.ts';
-import { BackendProvider, endSession, notifySessionChange, useBackend, type AuthError } from './backend.tsx';
+import { BackendProvider, SessionRetry, endSession, notifySessionChange, useBackend, type AuthError } from './backend.tsx';
 
-const duplicateEmail = 'This email is already in use. Sign in or reset your password.';
+const duplicateEmail = 'Could not create an account. Sign in or reset your password if you already have one.';
 const wrongCredentials = 'Sign-in failed. Check your email and password.';
 const passwordHint = 'Use 12 to 128 characters.';
 type Mode = 'sign-in' | 'sign-up' | 'forgot' | 'reset';
@@ -55,6 +55,12 @@ function Form() {
       setMode('reset');
     }
   }, []);
+
+  const redirect = session.status === 'signed-in' && mode !== 'reset' &&
+    githubUser !== session.user.id && !busy && !challenge;
+  useEffect(() => {
+    if (redirect) window.location.replace(next);
+  }, [redirect, next]);
 
   function switchMode(nextMode: Mode) {
     setChallenge(null); setPassword(''); setToken(null); setReveal(false); setMsg(null); setMode(nextMode);
@@ -125,6 +131,7 @@ function Form() {
         : { tone: 'err', text: 'Your session could not be saved. Allow cookies and try again.' });
       return;
     }
+    setChallenge(null);
     if (mode === 'sign-in') {
       // Only inspect the authenticated user's own methods. An address alone
       // must never be enough to discover a GitHub link.
@@ -185,7 +192,7 @@ function Form() {
           return;
         }
         const r = await auth.requestPasswordReset({ email: address, redirectTo: back.href });
-        if (r.error) return failure(r.error);
+        if (r.error && !['USER_NOT_FOUND', 'EMAIL_NOT_FOUND'].includes(r.error.code?.toUpperCase() ?? '')) return failure(r.error);
         setMsg({ tone: 'ok', text: 'If an account exists for that address, a reset link is on its way.' });
       } else {
         const r = await auth.resetPassword({ token: token ?? '', newPassword: secret });
@@ -202,7 +209,8 @@ function Form() {
     }
   }
 
-  if (session.status === 'loading') return <p role="status">{tr("Checking your session…")}</p>;
+  if (session.status === 'unavailable') return <SessionRetry />;
+  if (redirect || session.status === 'loading') return <p role="status">{tr("Checking your session…")}</p>;
   if (session.status === 'signed-in' && mode !== 'reset') {
     const linked = githubUser === session.user.id;
     return (

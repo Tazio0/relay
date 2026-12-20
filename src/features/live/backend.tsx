@@ -10,12 +10,17 @@ import type { SignInProvider } from '../../live/providers.ts';
 import { liveConfig } from '../../live/config.ts';
 import { Notice, Wordmark } from '../ui/primitives.tsx';
 
+import { capSessionCookies, idleMs, lastActivity, recordActivity } from '../../live/sessionActivity.ts';
 import { FirstVisit } from './Tutorial.tsx';
 
 export type AuthError = { message?: string; status?: number; code?: string };
 type AuthResult = { data?: unknown; error: AuthError | null };
 /** The few auth calls Relay makes. The Amplify auth client satisfies this shape. */
 export interface AuthPort {
+  listSessions: AuthClientApi['listSessions'];
+  revokeSession: AuthClientApi['revokeSession'];
+  revokeSessions: AuthClientApi['revokeSessions'];
+  resendVerificationEmail: AuthClientApi['resendVerificationEmail'];
   listAccounts(): Promise<{data: {accounts: {providerId: string}[]} | null; error: AuthError | null}>;
   linkAccount(p: {provider: SignInProvider; callbackURL: string}): Promise<{data?: {url:string|null} | null;error:unknown}>;
   getMethods: AuthClientApi['getMethods'];
@@ -29,7 +34,7 @@ export interface AuthPort {
   resetPassword(p: { token: string; newPassword: string }): Promise<AuthResult>;
 }
 
-export type SessionState = { status: 'loading' } | { status: 'signed-out' } | { status: 'signed-in'; user: { id: string; email: string; twoFactorEnabled: boolean } };
+export type SessionState = { status: 'loading' | 'unavailable' } | { status: 'signed-out' } | { status: 'signed-in'; user: NonNullable<Awaited<ReturnType<typeof confirmedUser>>> };
 
 type Backend = { api: LiveApi; auth: AuthPort; session: SessionState; refreshSession: () => Promise<void> };
 const Ctx = createContext<Backend | null>(null);
@@ -66,18 +71,48 @@ export function BackendProvider({ children }: { children: ReactNode }) {
   const signedIn = useRef(false);
   const refreshSession = useCallback(async () => {
     const current = ++generation.current;
-    if (!built?.auth) return;
-    const user = await confirmedUser(built.auth).catch(() => null);
+    if (!built?.auth || !config.configured) return;
+    let user;
+    try {
+      user = await confirmedUser(built.auth);
+    } catch {
+      if (generation.current === current) setSession({ status: 'unavailable' });
+      return;
+    }
     if (generation.current !== current) return;
-    if (!user && signedIn.current) {
+    const last = lastActivity();
+    const now = Date.now();
+    if (user) {
+      const previous = Math.max(last, user.signedInAt);
+      if (previous && now - previous >= idleMs) {
+        setSession({ status: 'loading' });
+        await endSession(built.auth).catch(() => undefined);
+        if (generation.current !== current) return;
+        signedIn.current = false;
+        setSession({ status: 'signed-out' });
+        return;
+      }
+      // Opening a page counts. Polls, focus events and background tabs do not.
+      if (!signedIn.current || !last || last > now) recordActivity(now);
+      capSessionCookies(config.url, idleMs - (now - (lastActivity() || now)));
+    }
+    if (generation.current !== current) return;
+    if (!user && (signedIn.current || last)) {
       // Remove private content now, but let the browser process Set-Cookie before navigating.
       setSession({ status: 'loading' });
+      recordActivity(0);
       await clearProviderCookies();
       if (generation.current !== current) return;
     }
     signedIn.current = !!user;
     setSession(user ? { status: 'signed-in', user } : { status: 'signed-out' });
-  }, [built]);
+  }, [built, config]);
+
+  useEffect(() => {
+    if (session.status !== 'unavailable') return;
+    const timer = window.setTimeout(() => void refreshSession(), 10_000);
+    return () => window.clearTimeout(timer);
+  }, [session, refreshSession]);
 
   useEffect(() => {
     void refreshSession();
@@ -98,6 +133,18 @@ export function BackendProvider({ children }: { children: ReactNode }) {
         setSession({ status: 'signed-out' });
       };
     } catch { /* Focus, visibility and heartbeat checks also work without channel support. */ }
+    const onActivity = () => {
+      if (!signedIn.current || !config.configured) return;
+      const now = Date.now();
+      const age = now - lastActivity();
+      if (age >= idleMs) { void refreshSession(); return; }
+      if (age >= 30_000) {
+        recordActivity(now);
+        capSessionCookies(config.url, idleMs);
+      }
+    };
+    const events = ['pointerdown', 'keydown', 'scroll', 'touchstart'];
+    for (const event of events) window.addEventListener(event, onActivity, { passive: true });
     const onFocus = () => void refreshSession();
     const onVisibility = () => { if (document.visibilityState === 'visible') void refreshSession(); };
     const onShow = (event: PageTransitionEvent) => { if (event.persisted) { setSession({ status: 'loading' }); void refreshSession(); } };
@@ -105,6 +152,7 @@ export function BackendProvider({ children }: { children: ReactNode }) {
       if (document.visibilityState === 'visible') void refreshSession();
     }, 60_000);
     document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('online', onFocus);
     window.addEventListener('focus', onFocus);
     window.addEventListener('pageshow', onShow);
     return () => {
@@ -113,10 +161,12 @@ export function BackendProvider({ children }: { children: ReactNode }) {
       channel?.close();
       document.removeEventListener('visibilitychange', onVisibility);
       window.clearInterval(heartbeat);
+      for (const event of events) window.removeEventListener(event, onActivity);
+      window.removeEventListener('online', onFocus);
       window.removeEventListener('focus', onFocus);
       window.removeEventListener('pageshow', onShow);
     };
-  }, [refreshSession, built]);
+  }, [refreshSession, built, config]);
 
   if (!config.configured) return <NotConfigured />;
   if (!built || !built.auth || !built.api) return <NotConfigured />;
@@ -149,6 +199,7 @@ export async function endSession(auth: AuthPort) {
     return await auth.signOut();
   } finally {
     // Amplify clears local credentials even if the server can't confirm sign-out.
+    recordActivity(0);
     notifySessionChange(auth, 'signed-out');
     await clearing;
   }
@@ -174,6 +225,15 @@ export function SignOut() {
   </>;
 }
 
+export function SessionRetry() {
+  const tr = useText();
+  const { refreshSession } = useBackend();
+  return <div className="stack card">
+    <p role="status">{tr('Could not check your session. Retrying automatically…')}</p>
+    <button type="button" className="btn" onClick={() => void refreshSession()}>{tr('Try again')}</button>
+  </div>;
+}
+
 /** Renders `children(user)` for a signed-in person, otherwise sends them to sign in. */
 export function RequireSession({ children, next }: { children: (user: { id: string; email: string }) => ReactNode; next: string }) {
   const tr = useText();
@@ -188,6 +248,6 @@ export function RequireSession({ children, next }: { children: (user: { id: stri
   }, [session.status, next]);
   if (session.status === 'signed-in') return <FirstVisit api={api} key={session.user.id} userId={session.user.id}>{children(session.user)}</FirstVisit>;
   return (
-    <div className="shell"><main id="main" tabIndex={-1}><p role="status" className="muted">{session.status === 'loading' ? tr('Checking your session…') : tr('Taking you to sign in…')}</p></main></div>
+    <div className="shell"><main id="main" tabIndex={-1}>{session.status === 'unavailable' ? <SessionRetry /> : <p role="status" className="muted">{session.status === 'loading' ? tr('Checking your session…') : tr('Taking you to sign in…')}</p>}</main></div>
   );
 }
