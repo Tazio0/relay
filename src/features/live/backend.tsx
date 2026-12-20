@@ -35,8 +35,9 @@ const sessionChannel = 'relay:session';
 const channels = new WeakMap<AuthPort, BroadcastChannel>();
 
 function clearProviderCookies() {
-  return fetch('/api/providers', { method: 'DELETE', cache: 'no-store', keepalive: true, signal: AbortSignal.timeout(5000) })
-    .catch(() => undefined);
+  return fetch('/api/providers', {
+    method: 'DELETE', cache: 'no-store', redirect: 'error', keepalive: true, signal: AbortSignal.timeout(5000),
+  }).then(response => response.text()).catch(() => undefined);
 }
 
 export function useBackend(): Backend {
