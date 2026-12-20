@@ -2,11 +2,11 @@
 
 import { LanguageSelect, useText } from '../preferences/Preferences.tsx';
 import { useEffect, useState, type FormEvent } from 'react';
-import { safeNext } from '../../live/nav.ts';
+import { accountDestination } from '../../live/nav.ts';
 import { Notice, Wordmark } from '../ui/primitives.tsx';
 import { linkedProviders, ProviderMark, SocialLogin, useMethods } from './SocialLogin.tsx';
 import { canSaveSession } from '../../live/auth.ts';
-import { BackendProvider, endSession, useBackend, type AuthError } from './backend.tsx';
+import { BackendProvider, endSession, notifySessionChange, useBackend, type AuthError } from './backend.tsx';
 
 const duplicateEmail = 'This email is already in use. Sign in or reset your password.';
 const wrongCredentials = 'Sign-in failed. Check your email and password.';
@@ -34,7 +34,7 @@ function Form() {
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     if (q.get('consent') === 'failed') setMsg({ tone: 'err', text: 'Sign in again to grant repository access.' });
-    setNext(safeNext(q.get('next')));
+    setNext(q.getAll('next').length === 1 ? accountDestination(q.get('next')) : '/app');
     if (q.get('mode') === 'sign-up') setMode('sign-up');
     if (q.get('mode') === 'forgot') setMode('forgot');
     if (q.get('error')?.toLowerCase() === 'invalid_token') {
@@ -169,6 +169,7 @@ function Form() {
       } else {
         const r = await auth.resetPassword({ token: token ?? '', newPassword: secret });
         if (r.error) return failure(r.error);
+        notifySessionChange(auth, 'password-reset');
         switchMode('sign-in');
         await refreshSession();
         setMsg({ tone: 'ok', text: 'Your password was changed. Sign in with the new one.' });

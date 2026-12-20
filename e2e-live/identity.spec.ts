@@ -35,8 +35,8 @@ test('settings link a new sign-in method without relinking an existing one', asy
   const url = 'https://www.linkedin.com/oauth/v2/authorization';
   await page.route('**/auth/link-social', r => r.fulfill({json:{data:{url},error:null}}));
   await page.route(url, r => r.fulfill({body:'Consent'}));
-  await page.goto('/app/settings');
-  const callbackURL = page.url();
+  await page.goto('/app/settings?error=old#private');
+  const callbackURL = new URL('/app/settings', page.url()).href;
   await expect(page.getByRole('button',{name:'Google · Linked'})).toBeDisabled();
   const start = page.waitForRequest('**/auth/link-social');
   await page.getByRole('button',{name:'LinkedIn · Link account'}).click();
@@ -97,6 +97,14 @@ for (const separate of [false, true]) {
     await expect(page.getByText(email)).toHaveCount(0);
   });
 }
+
+test('a reset request ignores ambiguous return destinations', async ({ page }) => {
+  await page.goto('/sign-in?mode=forgot&next=%2Fjoin&next=%2Fapp%2Fsettings');
+  await page.getByLabel('Email address').fill(uniqueEmail('return'));
+  const request = page.waitForRequest('**/auth/request-password-reset');
+  await page.getByRole('button', { name: 'Send reset link' }).click();
+  expect((await request).postDataJSON().redirectTo).toBe(new URL('/sign-in', page.url()).href);
+});
 
 test('reset preserves the invite and an expired token returns to the email request', async ({page}) => {
   await page.goto('/sign-in?next=%2Fapp%23join');

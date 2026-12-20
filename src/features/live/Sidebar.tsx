@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import { useText } from '../preferences/Preferences.tsx';
-import { SECTIONS, type Section } from './common.tsx';
+import { SECTIONS, isSection, type Section } from '../../live/nav.ts';
 import { Icon } from '../ui/Icon.tsx';
 
-export const isSection = (value: unknown): value is Section => SECTIONS.some((s) => s.id === value);
+export { isSection } from '../../live/nav.ts';
 export const focusPages: Partial<Record<Section, string>> = {
   changes: 'commits',
   reviews: 'requests',

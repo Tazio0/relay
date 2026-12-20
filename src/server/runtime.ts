@@ -17,7 +17,12 @@ export async function sessionOf(req: Request): Promise<{ userId: string } | null
   const be = backendConfig();
   if (!be.configured) return null;
   try {
-    const auth = createServerAuth({ baseUrl: `${be.url}/auth`, publishableKey: be.publishableKey, cookies: await cookies() });
+    const auth = createServerAuth({
+      baseUrl: `${be.url}/auth`,
+      publishableKey: be.publishableKey,
+      cookies: await cookies(),
+      fetch: (input, init) => fetch(input, { ...init, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(12_000) }),
+    });
     const { data } = await auth.getUser();
     const id = data?.user?.id;
     return typeof id === 'string' && id.length > 0 && req.method !== '' ? { userId: id } : null;

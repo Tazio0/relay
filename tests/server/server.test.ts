@@ -38,10 +38,21 @@ describe('configuration', () => {
     const g = githubConfig(GOOD_ENV);
     assert.ok(g.configured && g.privateKey.includes('\n') && g.privateKey.startsWith('-----BEGIN'));
   });
+  it('allows only a backend origin using HTTPS or loopback HTTP', () => {
+    const config = (url: string) => backendConfig({ ...GOOD_ENV, AMPLIFY_BACKEND_URL: url });
+    for (const url of ['http://backend.example', 'https://user:password@backend.example', 'https://backend.example/auth',
+      'https://backend.example?config=x', 'https://backend.example#fragment', 'file:///local', 'invalid']) {
+      assert.deepEqual(config(url), { configured: false, missing: ['AMPLIFY_BACKEND_URL'] });
+    }
+    for (const host of ['localhost', '127.0.0.1', '[::1]']) {
+      const url = 'http://' + host + ':9000';
+      assert.deepEqual(config(' ' + url + '/ '), { configured: true, url, publishableKey: 'pk' });
+    }
+  });
   it('publishes only booleans', () => {
     assert.deepEqual(runtimeStatus({}), { backend: false, github: false, scheduledSync: false });
     assert.deepEqual(runtimeStatus({ ...GOOD_ENV, RELAY_SYNC_TOKEN: 'x'.repeat(40) }), { backend: true, github: true, scheduledSync: true });
-    assert.equal(runtimeStatus({ ...GOOD_ENV, RELAY_SYNC_TOKEN: 'short' }).scheduledSync, false);
+    assert.equal(runtimeStatus({ ...GOOD_ENV, RELAY_SYNC_TOKEN: 'short'.padEnd(32) }).scheduledSync, false);
   });
 });
 
@@ -78,7 +89,14 @@ describe('webhook route', () => {
     const raw = JSON.stringify(payload);
     return new Request('https://relay.example/api/github/webhook', { method: 'POST', body: raw, headers: { 'content-type': 'application/json', 'x-github-event': o.event ?? 'push', 'x-github-delivery': o.id ?? 'delivery-0001', ...(o.sign === false ? {} : { 'x-hub-signature-256': signBody(raw, secret) }) } });
   };
-  it('says what is missing instead of failing mysteriously', async () => {
+  it('rejects incomplete configuration and weak webhook secrets without disclosing details', async () => {
+    const f = fakeDb({});
+    const response = await webhookRoute(post(pushPayload()), {
+      secret: 'short'.padEnd(16), store: createWebhookStore(f.db), now: () => NOW,
+    });
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { error: 'not-configured' });
+    assert.equal(f.calls.length, 0);
     assert.equal((await webhookRoute(post(pushPayload()), { secret: undefined, store: null, now: () => NOW })).status, 503);
     assert.equal((await webhookRoute(post(pushPayload()), { secret, store: null, now: () => NOW })).status, 503);
   });

@@ -1,4 +1,4 @@
-import { safeNext } from './nav.ts';
+import { accountDestination } from './nav.ts';
 
 export const providers = ['github'] as const;
 export type Provider = typeof providers[number];
@@ -18,8 +18,8 @@ export type ProviderStatus = Record<Provider, boolean>;
 
 /** Preserve invite and deep links. Only GitHub sign-in opens the repository picker. */
 export function afterSocialLogin(provider: SignInProvider, next: string): string {
-  const path = safeNext(next);
-  if (path === '/join' || path === '/app#join' || /^\/app\/(?:settings|[0-9a-f-]{36})(?:[?#][^\\]*)?$/i.test(path)) return path;
+  const path = accountDestination(next);
+  if (path !== '/app') return path;
   return provider === 'github' ? '/app?pick=github' : '/app';
 }
 

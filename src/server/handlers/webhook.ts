@@ -7,8 +7,7 @@ export type WebhookRouteDeps = { secret: string | undefined; store: WebhookStore
 
 /** POST /api/github/webhook. The signature is checked before the body is parsed; nothing private is echoed back. */
 export async function webhookRoute(req: Request, deps: WebhookRouteDeps): Promise<Response> {
-  if (!deps.secret) return jsonResponse(503, { error: 'not-configured', message: 'GITHUB_WEBHOOK_SECRET is not set in this deployment.' });
-  if (!deps.store) return jsonResponse(503, { error: 'not-configured', message: 'The Amplify backend is not configured in this deployment.' });
+  if (!deps.secret || deps.secret.trim().length < 16 || !deps.store) return jsonResponse(503, { error: 'not-configured' });
   const limit = deps.maxBytes ?? MAX_PAYLOAD_BYTES;
   const body = await readLimited(req, limit);
   if (body === null) return jsonResponse(413, { error: 'payload-too-large', limit });

@@ -26,6 +26,12 @@ flowchart TD
 
 The browser must not import trusted server or provider integration code. A read-only GitHub App is intended to ingest data only from authorized repositories. Provider entitlement and workspace scope both matter when private repository data is visible.
 
+## Browser and session security
+
+Relay renders each page with a new script nonce. Keep HTML and API responses out of shared caches and preserve the Content Security Policy header. The browser and server accept an HTTPS origin for `AMPLIFY_BACKEND_URL`, with HTTP allowed on loopback for local development. Use the origin alone without a path, credentials, query or fragment.
+
+Relay checks the Amplify cookie session against the SDK user before displaying a workspace or sharing an assistant summary. Cross-tab sign-out and password reset notifications contain only the event name. Sign-in, linking and recovery callbacks carry only supported Relay destinations, workspace IDs and navigation sections. Invitation tokens stay in the joining browser.
+
 ## Readiness and change scope
 
 Edges run from prerequisite to dependent. Impact distinguishes confirmed from inferred paths. Affected means needs checking, not confirmed broken. Incomplete traversal or data caps cannot be interpreted as no impact.

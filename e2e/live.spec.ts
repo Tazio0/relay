@@ -47,6 +47,7 @@ test.describe('deployment status and headers', () => {
     const res = await request.get('/api/health');
     expect(res.status()).toBe(200);
     expect(res.headers()['cache-control']).toMatch(/no-store/);
+    expect(res.headers()['content-security-policy']).toContain("default-src 'none'");
     const body = await res.json();
     expect(Object.keys(body).sort()).toEqual(['backend', 'github', 'ok', 'scheduledSync']);
     for (const v of Object.values(body)) expect(typeof v).toBe('boolean');
@@ -63,6 +64,26 @@ test.describe('deployment status and headers', () => {
     expect(h['x-powered-by']).toBeUndefined();
     const app = await request.get(`/app/${WS}`);
     expect(app.headers()['cache-control']).toMatch(/no-store/);
+  });
+
+  test('each document allows only its own boot scripts and is never cached', async ({ request }) => {
+    const seen = new Set<string>();
+    for (const path of ['/', '/sign-in', '/sign-in', '/join', '/app/settings']) {
+      const response = await request.get(path);
+      const headers = response.headers();
+      expect(headers['cache-control']).toContain('no-store');
+      const policy = headers['content-security-policy'] ?? '';
+      const scripts = policy.split('; ').find(rule => rule.startsWith('script-src ')) ?? '';
+      expect(scripts).not.toMatch(/unsafe-inline|unsafe-eval/);
+      expect(policy).toContain("script-src-attr 'none'");
+      const nonce = scripts.match(/'nonce-([^']+)'/)?.[1];
+      expect(nonce).toBeTruthy();
+      expect(seen.has(nonce!)).toBe(false);
+      seen.add(nonce!);
+      const tags = (await response.text()).match(/<script[^>]*>/g) ?? [];
+      expect(tags.length).toBeGreaterThan(1);
+      for (const tag of tags) expect(tag).toContain('nonce="' + nonce + '"');
+    }
   });
 
   test('the webhook refuses anything unsigned, and the connection start refuses a stranger', async ({ request }) => {

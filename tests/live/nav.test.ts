@@ -1,11 +1,27 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { safeNext, tokenFromHash } from '../../src/live/nav.ts';
+import { accountDestination, safeNext, tokenFromHash } from '../../src/live/nav.ts';
 
 describe('where to go after signing in', () => {
   it('keeps a same-site path, query and fragment', () => {
     assert.equal(safeNext('/app/abc?x=1'), '/app/abc?x=1');
     assert.equal(safeNext('/join#t=abc'), '/join#t=abc');
+  });
+
+  it('only sends known return routes and navigation fields to an account provider', () => {
+    const id = '8f14e45f-ceea-4c7a-9a5b-2b1c1c2d3e4f';
+    const workspace = '/app/' + id;
+    for (const route of ['/app', '/app#join', '/join', '/app/settings', '/app/settings?workspace=' + id,
+      workspace, workspace + '?tab=repositories', workspace + '#security']) {
+      assert.equal(accountDestination(route), route);
+    }
+    assert.equal(accountDestination('/join#t=private-invite'), '/join');
+    assert.equal(accountDestination(workspace + '?tab=reviews&code=private#t=private'), workspace + '?tab=reviews');
+    assert.equal(accountDestination(workspace + '?tab=unknown'), workspace);
+    assert.equal(accountDestination('/app/settings?workspace=' + id + '&workspace=other'), '/app/settings');
+    for (const route of ['//outside.example', '/api/sync', '/app?token=private', '/app/other', '/sign-in?token=private']) {
+      assert.equal(accountDestination(route), '/app');
+    }
   });
 
   it('never follows an address that could leave the site', () => {

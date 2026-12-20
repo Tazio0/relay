@@ -6,49 +6,9 @@ import type { LiveApi } from '../../live/api.ts';
 import type { DomainModel } from '../../live/derive.ts';
 import type { Res } from '../../live/errors.ts';
 import type { ChangeRow, Snapshot } from '../../live/types.ts';
+import type { Section } from '../../live/nav.ts';
 
-export type Section =
-  | 'overview'
-  | 'repositories'
-  | 'graph'
-  | 'impact'
-  | 'recovery'
-  | 'workboard'
-  | 'chat'
-  | 'releases'
-  | 'members'
-  | 'changes'
-  | 'reviews'
-  | 'issues'
-  | 'contributors'
-  | 'diagrams'
-  | 'pipelines'
-  | 'security'
-  | 'documentation'
-  | 'suggestions'
-  | 'integrations';
-
-export const SECTIONS: { id: Section; label: string }[] = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'repositories', label: 'Repositories' },
-  { id: 'graph', label: 'Dependency graph' },
-  { id: 'impact', label: 'Impact' },
-  { id: 'recovery', label: 'Recovery' },
-  { id: 'workboard', label: 'Workboard' },
-  { id: 'chat', label: 'Team chat' },
-  { id: 'releases', label: 'Releases' },
-  { id: 'members', label: 'Members' },
-  { id: 'changes', label: 'Changes' },
-  { id: 'reviews', label: 'Reviews' },
-  { id: 'issues', label: 'Issues' },
-  { id: 'contributors', label: 'Contributors' },
-  { id: 'diagrams', label: 'Diagrams' },
-  { id: 'pipelines', label: 'Pipelines' },
-  { id: 'security', label: 'Security' },
-  { id: 'documentation', label: 'Documentation' },
-  { id: 'suggestions', label: 'Suggestions' },
-  { id: 'integrations', label: 'Integrations' },
-];
+export { SECTIONS, type Section } from '../../live/nav.ts';
 
 export type Ctx = {
   selectedBranch:string; selectedId?:string; browse:(id:string,branch?:string)=>void;

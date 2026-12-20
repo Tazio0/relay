@@ -2,7 +2,7 @@
 
 import { Icon } from '../ui/Icon.tsx';
 import { useText } from '../preferences/Preferences.tsx';
-import { browserClient } from '../../live/auth.ts';
+import { browserClient, confirmedUser } from '../../live/auth.ts';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createLiveApi, type DataClient, type LiveApi } from '../../live/api.ts';
 import type { SignInProvider } from '../../live/providers.ts';
@@ -21,6 +21,7 @@ export interface AuthPort {
   signIn: { social(p: {provider:SignInProvider;callbackURL:string}): Promise<{data?:{url:string|null};error:unknown}>; email(p: { email: string; password: string }): Promise<AuthResult> };
   signUp: { email(p: { email: string; password: string; name?: string; callbackURL?: string }): Promise<AuthResult> };
   signOut(): Promise<{ error: { message?: string } | null }>;
+  $fetch(path: string): Promise<unknown>;
   getSession(): Promise<{ data: { session: { user?: { id?: string; email?: string | null } } | null }; error: { message?: string } | null }>;
   requestPasswordReset(p: { email: string; redirectTo?: string }): Promise<AuthResult>;
   resetPassword(p: { token: string; newPassword: string }): Promise<AuthResult>;
@@ -63,16 +64,16 @@ export function BackendProvider({ children }: { children: ReactNode }) {
   const refreshSession = useCallback(async () => {
     const current = ++generation.current;
     if (!built?.auth) return;
-    try {
-      const { data, error } = await built.auth.getSession();
+    const user = await confirmedUser(built.auth).catch(() => null);
+    if (generation.current !== current) return;
+    if (!user && signedIn.current) {
+      // Remove private content now, but let the browser process Set-Cookie before navigating.
+      setSession({ status: 'loading' });
+      await clearProviderCookies();
       if (generation.current !== current) return;
-      const u = error ? undefined : data?.session?.user;
-      if (!error && signedIn.current && !u?.id) void clearProviderCookies();
-      signedIn.current = !!u?.id;
-      setSession(u?.id ? { status: 'signed-in', user: { id: u.id, email: u.email ?? '' } } : { status: 'signed-out' });
-    } catch {
-      if (generation.current === current) setSession({ status: 'signed-out' });
     }
+    signedIn.current = !!user;
+    setSession(user ? { status: 'signed-in', user } : { status: 'signed-out' });
   }, [built]);
 
   useEffect(() => {
@@ -83,6 +84,11 @@ export function BackendProvider({ children }: { children: ReactNode }) {
       channel = new BroadcastChannel(sessionChannel);
       if (built?.auth) channels.set(built.auth, channel);
       channel.onmessage = (event) => {
+        if (event.data === 'password-reset' && signedIn.current) {
+          setSession({ status: 'loading' });
+          void refreshSession();
+          return;
+        }
         if (event.data !== 'signed-out') return;
         generation.current += 1;
         signedIn.current = false;
@@ -128,29 +134,34 @@ function NotConfigured() {
   );
 }
 
+export function notifySessionChange(auth: AuthPort, change: 'signed-out' | 'password-reset') {
+  try {
+    channels.get(auth)?.postMessage(change);
+  } catch { /* Other tabs still revalidate on focus and on the heartbeat. */ }
+}
+
 export async function endSession(auth: AuthPort) {
   const clearing = clearProviderCookies();
-  const result = await auth.signOut();
-  if (!result.error) {
-    try {
-      // Publish through this tab's listener so it does not receive its own sign-out.
-      channels.get(auth)?.postMessage('signed-out');
-    } catch { /* Other tabs still revalidate on focus and on the heartbeat. */ }
+  try {
+    return await auth.signOut();
+  } finally {
+    // Amplify clears local credentials even if the server can't confirm sign-out.
+    notifySessionChange(auth, 'signed-out');
+    await clearing;
   }
-  await clearing;
-  return result;
 }
 
 export function SignOut() {
   const tr = useText();
-  const { auth } = useBackend();
+  const { auth, refreshSession } = useBackend();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   async function leave() {
     setBusy(true);
     try {
       if (!(await endSession(auth)).error) { window.location.replace('/sign-in'); return; }
-    } catch { /* Keep the account visible until sign-out is confirmed. */ }
+    } catch { /* Check whether local credentials are still present. */ }
+    await refreshSession();
     setBusy(false);
     setError(true);
   }

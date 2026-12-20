@@ -7,7 +7,7 @@ import {
   evaluateCategoryPolicy,
   type CategoryEvidence,
 } from '../src/domain/readinessCategories.ts';
-import { sanitizeAggregateReport, scanSecurityAndDocs } from '../src/domain/securityDocs.ts';
+import { isSecurityFinding, sanitizeAggregateReport, scanSecurityAndDocs } from '../src/domain/securityDocs.ts';
 import {
   buildSuggestions,
   deduplicateFindings,
@@ -40,6 +40,14 @@ it('evaluates ten-category policies without vacuous readiness', () => {
     { category: 'Testing', verdict: 'Passed', detail: 'tests passed', repository: 'repo', branch: 'main', revision: 'a'.repeat(40), observedAt: '2026-12-19T00:00:00Z' },
   ];
   assert.equal(evaluateCategoryPolicy(policy, evidence).verdict, 'Ready');
+});
+
+it('recognizes security findings by kind or legacy key without including unrelated blockers', () => {
+  assert.ok(isSecurityFinding({ kind: 'security', key: 'permissions' }));
+  assert.ok(isSecurityFinding({ kind: 'secret', key: 'config' }));
+  assert.ok(isSecurityFinding({ kind: 'advisory', key: 'legacy-SECURITY' }));
+  assert.ok(isSecurityFinding({ kind: 'blocking', key: 'secret-detected' }));
+  assert.equal(isSecurityFinding({ kind: 'blocking', key: 'missing-approval' }), false);
 });
 
 it('redacts security findings and persists aggregate-only evidence', () => {

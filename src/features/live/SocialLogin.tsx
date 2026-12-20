@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { browserClient, canSaveSession } from '../../live/auth.ts';
+import { accountDestination } from '../../live/nav.ts';
 import { liveConfig } from '../../live/config.ts';
 import { afterSocialLogin, consentUrl, names, signInProviders, type SignInProvider } from '../../live/providers.ts';
 import { useText } from '../preferences/Preferences.tsx';
@@ -136,7 +137,8 @@ export function LoginMethods() {
     setPending(true);
     setError(false);
     try {
-      const response = await auth.linkAccount({provider, callbackURL: location.href});
+      const callbackURL = location.origin + accountDestination(location.pathname + location.search);
+      const response = await auth.linkAccount({ provider, callbackURL });
       const url = consentUrl(provider, response.data?.url);
       if (!response.error && url) { location.assign(url); return; }
     } catch { /* Do not display details of the provider error. */ }

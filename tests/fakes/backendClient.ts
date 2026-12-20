@@ -43,6 +43,11 @@ export function createClient(url: string, _publishableKey: string, _options?: un
       write(null);
       return { error };
     },
+    async $fetch(path: string) {
+      if (path !== '/get-session') throw new Error('Unknown auth request');
+      const r = await post('/auth' + path, { fresh: true });
+      return (r.data as { session: unknown } | null)?.session ?? null;
+    },
     async getSession() {
       const r = await post('/auth/get-session', {});
       return { data: { session: (r.data as { session: { user: { id: string; email: string } } | null } | null)?.session ?? null }, error: r.error ?? null };

@@ -127,7 +127,7 @@ Use the branch selector in **Inspect** to browse another branch independently of
 
 ## Sessions and request limits
 
-Signing out closes open workspaces and stops assistant sharing in other tabs on the same origin. Browsers without cross-tab notifications recheck the session on focus, when a tab becomes visible, and every minute while visible. A changed membership or repository list ends the assistant connection. Review the updated summary before sharing again.
+Signing out closes open workspaces and stops assistant sharing in other tabs on the same origin. A successful password reset asks other signed-in tabs to confirm their session again. Relay also checks on focus, when a tab becomes visible, and every minute while visible. It hides private content if Amplify cannot confirm the same user. A changed membership or repository list ends the assistant connection. Review the updated summary before sharing again.
 
 When an administrator changes a provider client ID, users need to grant repository access again. A cancelled or failed grant also clears the previous grant for that provider. A password reset link is removed from the address bar once read. If you reload the reset screen before submitting, open the link again.
 

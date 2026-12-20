@@ -1,14 +1,16 @@
+import { backendOrigin } from '../live/config.ts';
+
 export type Env = Record<string, string | undefined>;
 
 export type BackendConfig = { configured: true; url: string; publishableKey: string } | { configured: false; missing: string[] };
 
 /** The Amplify backend the app talks to. Missing values are reported by name, never by value. */
 export function backendConfig(env: Env = process.env): BackendConfig {
-  const url = env.AMPLIFY_BACKEND_URL?.trim();
+  const url = backendOrigin(env.AMPLIFY_BACKEND_URL);
   const publishableKey = env.AMPLIFY_BACKEND_PUBLISHABLE_KEY?.trim();
   const missing = [...(url ? [] : ['AMPLIFY_BACKEND_URL']), ...(publishableKey ? [] : ['AMPLIFY_BACKEND_PUBLISHABLE_KEY'])];
   if (missing.length || !url || !publishableKey) return { configured: false, missing };
-  return { configured: true, url: url.replace(/\/+$/, ''), publishableKey };
+  return { configured: true, url, publishableKey };
 }
 
 export type GitHubConfig =
@@ -34,7 +36,7 @@ export function githubConfig(env: Env = process.env): GitHubConfig {
 
 /** Public, value-free status: which modes this deployment can run. */
 export function runtimeStatus(env: Env = process.env) {
-  return { backend: backendConfig(env).configured, github: githubConfig(env).configured, scheduledSync: Boolean(env.RELAY_SYNC_TOKEN && env.RELAY_SYNC_TOKEN.length >= 32) };
+  return { backend: backendConfig(env).configured, github: githubConfig(env).configured, scheduledSync: (env.RELAY_SYNC_TOKEN?.trim().length ?? 0) >= 32 };
 }
 
 /** Where this deployment is reachable, for redirects. Only the request's own origin is ever used. */

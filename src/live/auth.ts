@@ -19,10 +19,25 @@ export function browserClient(config: Extract<LiveConfig, { configured: true }>)
         }
         const timeout = AbortSignal.timeout(30_000);
         const signal = init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
-        return fetch(input, { ...init, body, signal });
+        return fetch(input, { ...init, body, signal, cache: 'no-store', redirect: 'error' });
       },
     },
   });
+}
+
+type SessionReader = {
+  getSession(): Promise<{ data: { session: { user?: { id?: string } } | null }; error: unknown }>;
+  $fetch(path: string): Promise<unknown>;
+};
+
+/** The SDK can reuse an unexpired JWT. Confirm its owner against the current cookie session. */
+export async function confirmedUser(auth: SessionReader) {
+  const { data, error } = await auth.getSession();
+  const id = data?.session?.user?.id;
+  if (error || !id) return null;
+  const current = await auth.$fetch('/get-session') as { user?: { id?: unknown; email?: unknown } } | null;
+  if (current?.user?.id !== id) return null;
+  return { id, email: typeof current.user.email === 'string' ? current.user.email : '' };
 }
 
 // The SDK falls back to in-memory storage when cookies are blocked. A redirect

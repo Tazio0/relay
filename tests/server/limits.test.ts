@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import { createRequestLimits, retrySeconds } from '../../src/server/requestLimits.ts';
-import { readObject, sameSiteRequest } from '../../src/server/http.ts';
+import { readCookie, readObject, sameSiteRequest } from '../../src/server/http.ts';
 import { DELETE as disconnect } from '../../src/app/api/providers/route.ts';
 
 const origin = 'https://relay.example';
@@ -37,6 +37,24 @@ it('accepts bounded same-site JSON objects and only loopback HTTP', async () => 
     assert.ok(response instanceof Response);
     assert.equal(response.status, status);
   }
+});
+
+it('checks browser origin metadata when present and still requires a matching Origin', () => {
+  for (const site of ['same-origin', 'same-site', 'cross-site', 'none']) {
+    const req = submit('{}');
+    req.headers.set('sec-fetch-site', site);
+    assert.equal(sameSiteRequest(req), site === 'same-origin');
+    req.headers.delete('origin');
+    assert.equal(sameSiteRequest(req), false);
+  }
+});
+
+it('reads a single provider cookie and rejects ambiguous or malformed values', () => {
+  const read = (cookie: string) => readCookie(new Request(origin, { headers: { cookie } }), 'grant');
+  assert.equal(read('other=x; grant=valid%3D; y=z'), 'valid=');
+  assert.equal(read('grant=first; other=x; grant=second'), null);
+  assert.equal(read('grant=; grant=second'), null);
+  assert.equal(read('grant=%'), null);
 });
 
 it('sign-out expires the GitHub grant, consent state and installation intent', () => {

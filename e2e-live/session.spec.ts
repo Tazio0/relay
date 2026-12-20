@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { createWorkspace, seed, seedRepository, signUp, uniqueEmail, userId } from './helpers.ts';
+import { PASSWORD, createWorkspace, seed, seedRepository, signUp, uniqueEmail, userId } from './helpers.ts';
 
 test('signing out clears a second tab with the assistant open and requires a new session', async ({
   page,
@@ -28,15 +28,81 @@ test('signing out clears a second tab with the assistant open and requires a new
   await expect(peer.getByText('Private workspace')).toHaveCount(0);
 });
 
+test('a failed sign-out request still hides both workspaces when local credentials clear', async ({ page, context }) => {
+  await signUp(page, uniqueEmail('logout'));
+  await createWorkspace(page, 'Sign-out test', 'Owner');
+  const peer = await context.newPage();
+  await peer.goto(page.url());
+  await expect(peer.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await page.route('**/auth/sign-out', route => route.abort());
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  for (const tab of [page, peer]) {
+    await expect(tab).toHaveURL(/\/sign-in\?next=/);
+    await expect(tab.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
+  }
+});
+
 test('session expiry detected on focus removes visible workspace data', async ({ page }) => {
   await signUp(page, uniqueEmail('expired'));
   await createWorkspace(page, 'Team private', 'Operator');
   await page.getByRole('button', { name: 'AI assistant' }).click();
+  const grant = 'relay_github_grant';
+  const domain = new URL(page.url()).hostname;
+  await page.context().addCookies([{ name: grant, value: 'test-only', domain, path: '/api/providers/github', httpOnly: true }]);
+  const hasGrant = async () => (await page.context().cookies()).some(cookie => cookie.name === grant);
+  expect(await hasGrant()).toBe(true);
   await page.route('**/auth/get-session', (r) => r.fulfill({ json: { data: { session: null }, error: null } }));
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(page).toHaveURL(/\/sign-in\?next=/);
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByText('Team private')).toHaveCount(0);
+  expect(await hasGrant()).toBe(false);
+});
+
+test('a password reset rechecks other tabs even when the SDK still has a cached user', async ({ page, context }) => {
+  await signUp(page, uniqueEmail('reset-tabs'));
+  await createWorkspace(page, 'Private before reset', 'Owner');
+  const reset = await context.newPage();
+  await reset.goto('/sign-in?token=test-only');
+  await reset.getByLabel('New password', { exact: true }).fill(PASSWORD + 'new');
+  let revoked = false;
+  await context.route('**/auth/reset-password', route => {
+    revoked = true;
+    return route.fulfill({ json: { data: null, error: null } });
+  });
+  await context.route('**/auth/get-session', route => {
+    if (revoked && route.request().postDataJSON()?.fresh) {
+      return route.fulfill({ json: { data: { session: null }, error: null } });
+    }
+    return route.continue();
+  });
+  await reset.getByRole('button', { name: 'Change password' }).click();
+  await expect(reset.getByText('Your password was changed. Sign in with the new one.')).toBeVisible();
+  await expect(page).toHaveURL(/\/sign-in\?next=/);
+  await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
+  await expect(page.getByText('Private before reset')).toHaveCount(0);
+});
+
+test('the assistant checks the current account before sharing a workspace', async ({ page }) => {
+  await signUp(page, uniqueEmail('stale-assistant'));
+  await createWorkspace(page, 'Confidential', 'Owner');
+  await page.getByRole('button', { name: 'AI assistant' }).click();
+  const dialog = page.getByRole('dialog', { name: 'AI assistant' });
+  await dialog.getByLabel('Model ID').fill('example-model');
+  await dialog.getByLabel('API key', { exact: true }).fill('sk-' + 'example'.repeat(4));
+  await dialog.getByLabel('Question', { exact: true }).fill('Ready?');
+  let sent = false;
+  await page.route('**/api/assistant', route => {
+    sent = true;
+    return route.fulfill({ json: { answer: 'Unexpected request' } });
+  });
+  await page.route('**/auth/get-session', route => {
+    if (!route.request().postDataJSON()?.fresh) return route.continue();
+    return route.fulfill({ json: { data: { session: { user: { id: 'other' } } }, error: null } });
+  });
+  await dialog.getByRole('button', { name: 'Ask', exact: true }).click();
+  await expect(page).toHaveURL(/\/sign-in\?next=/);
+  expect(sent).toBe(false);
 });
 
 test('expired repository access stops sharing before another provider request', async ({ page, request }) => {
