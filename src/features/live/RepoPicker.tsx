@@ -97,8 +97,12 @@ function Browser({ provider, query, workspace, spaces, canConnect }: PickerProps
         id=result.data;
         setCreated(id); setTarget(id);
       }
+      if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)) throw new Error('create');
       const saved = await providerRequest(provider,{ action:'connect', workspace:id, page, installation:listing?.installation, accountPage, id:selected.id });
-      window.location.assign('/app/' + id + '?tab=repositories&added=' + provider + (saved.id ? '&inspect='+encodeURIComponent(saved.id) : '') + (saved.scan==='retry'?'&scan=retry':''));
+      const params = new URLSearchParams({ tab: 'repositories', added: provider });
+      if (saved.id) params.set('inspect', saved.id);
+      if (saved.scan === 'retry') params.set('scan', 'retry');
+      window.location.assign('/app/' + encodeURIComponent(id) + '?' + params.toString());
     } catch (e) {
       if (e instanceof Error && e.message === 'authorize') {setListing(null);setAuth(true);}
       else setError(e instanceof Error ? e.message : 'read-failed');

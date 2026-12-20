@@ -66,7 +66,7 @@ test.describe('deployment status and headers', () => {
     expect(app.headers()['cache-control']).toMatch(/no-store/);
   });
 
-  test('each document allows only its own boot scripts and is never cached', async ({ request }) => {
+  test('each document allows only its own boot scripts and is never cached', async ({ request, page }) => {
     const seen = new Set<string>();
     for (const path of ['/', '/sign-in', '/sign-in', '/join', '/app/settings']) {
       const response = await request.get(path);
@@ -80,9 +80,12 @@ test.describe('deployment status and headers', () => {
       expect(nonce).toBeTruthy();
       expect(seen.has(nonce!)).toBe(false);
       seen.add(nonce!);
-      const tags = (await response.text()).match(/<script[^>]*>/g) ?? [];
-      expect(tags.length).toBeGreaterThan(1);
-      for (const tag of tags) expect(tag).toContain('nonce="' + nonce + '"');
+      const nonces = await page.evaluate(html => {
+        const document = new DOMParser().parseFromString(html, 'text/html');
+        return Array.from(document.scripts, script => script.nonce);
+      }, await response.text());
+      expect(nonces.length).toBeGreaterThan(1);
+      for (const value of nonces) expect(value).toBe(nonce);
     }
   });
 

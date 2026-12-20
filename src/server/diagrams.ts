@@ -108,7 +108,7 @@ export function declarations(code: string, path: string): Declaration[] {
     const found: Declaration[] = [];
     const clean = javaClean(code);
     const re =
-      /(?:^|\n)\s*(?:@[A-Za-z_$][\w$]*(?:\([^;]*?\))?\s*)*(?:(?:public|protected|private|abstract|final|sealed|static)\s+)*(class|interface|enum|record|@interface)\s+([A-Za-z_$][\w$]*)(?:<[^>{}]+>)?([^{};]*)/g;
+      /(?:^|\n)\s*(?:@[A-Za-z_$][\w$]*(?:\([^();]*\))?\s*)*(?:(?:public|protected|private|abstract|final|sealed|static)\s+)*(class|interface|enum|record|@interface)\s+([A-Za-z_$][\w$]*)(?:<[^>{}]+>)?([^{};]*)/g;
     let m: RegExpExecArray | null;
     while ((m = re.exec(clean)) && found.length < 24) {
       const declaration = m[0];

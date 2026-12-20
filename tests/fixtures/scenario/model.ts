@@ -68,7 +68,7 @@ export function deriveModel(state: DemoState, opts: { clock?: () => number } = {
 
   const timeline: TimelineEntry[] = [{ at: '2026-12-09T10:05:00Z', kind: 'baseline', text: `Baseline: ${RELEASE_NAME} signed off on ${BASELINE_REVISION} (sample)` }];
   for (const c of state.changes) timeline.push({ at: c.observedAt, kind: 'change', text: `${c.reverts ? 'Revert' : 'Change'}: ${c.summary} (${c.head})` });
-  for (const d of state.decisions) timeline.push({ at: d.at, kind: 'decision', text: `${nameOf(d.by)} ${d.action === 'restore' ? 'undid the decision on' : `${d.action}ed`} the link ${d.edgeId.split(':')[0]!.replace('>', ' → ')}` });
+  for (const d of state.decisions) timeline.push({ at: d.at, kind: 'decision', text: `${nameOf(d.by)} ${d.action === 'restore' ? 'undid the decision on' : `${d.action}ed`} the link ${d.edgeId.split(':')[0]!.replaceAll('>', ' → ')}` });
   for (const p of [...state.planHistory, ...(state.plan ? [state.plan] : [])]) {
     for (const h of p.history) timeline.push({ at: h.at, kind: 'plan', text: h.event });
   }
