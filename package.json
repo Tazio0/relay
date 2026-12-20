@@ -1,6 +1,6 @@
 {
   "name": "relay",
-  "version": "0.2.0",
+  "version": "0.3.0-rc.1",
   "private": true,
   "type": "module",
   "description": "Relay tells a software team which completed work needs checking again after a change.",

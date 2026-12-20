@@ -1,5 +1,6 @@
 // Read-only deployment preflight. No sign-up, repository mutations or credentials.
 import { URL } from 'node:url';
+import pkg from '../package.json' with { type: 'json' };
 import { chromium } from '@playwright/test';
 
 function check(ok, name) {
@@ -21,6 +22,7 @@ async function run() {
     const status = await request('/api/health');
     const health = status.ok() ? await status.json() : {};
     check(health.ok === true && /no-store/i.test(status.headers()['cache-control'] || ''), 'Uncached health response');
+    check(status.headers()['x-relay-version'] === pkg.version, 'Deployed version matches ' + pkg.version);
     check(health.backend === true, 'Amplify configuration present');
     check(health.github === true, 'GitHub App configuration present');
     const flags = await request('/api/providers');
@@ -36,7 +38,17 @@ async function run() {
       await page.setViewportSize({ width, height: 850 });
       const home = await page.goto('/');
       check(home?.status() === 200 && new URL(page.url()).origin === target.origin, 'Home page at ' + width + 'px');
+      const methods = width === 360 && health.backend === true
+        ? page.waitForResponse(r => new URL(r.url()).pathname === '/auth/methods' && r.request().method() === 'GET')
+          .then(r => r.ok() ? r.json() : null).catch(() => null)
+        : null;
       await page.getByRole('link', { name: 'Create an account' }).click();
+      if (methods) {
+        const config = await methods;
+        check(config?.emailAndPassword?.enabled === true && config.emailAndPassword.signUp === true, 'Email sign-up enabled');
+        check(config?.emailAndPassword?.passwordReset === true, 'Password reset enabled');
+        check(config?.twoFactor?.totp === true, 'Authenticator enrollment enabled');
+      }
       if (health.backend === true) {
         await page.getByRole('button', { name: 'Create account', exact: true }).waitFor();
         const github = page.getByRole('button', { name: 'Continue with GitHub', disabled: false });

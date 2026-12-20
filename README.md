@@ -160,6 +160,8 @@ Verification runs lint, type checks, automated tests, a production build and bro
 
 ## Release status
 
+Each candidate has a [version and changelog](CHANGELOG.md). The server reports its package version in the `X-Relay-Version` response header on `/api/health`. Run `npm run release:check -- https://your-host` from the intended revision to compare versions and confirm signup, password reset and authenticator availability. The check makes no account changes.
+
 The local Amplify backend has been exercised with three independent accounts. Local GitHub sign-in, repository selection and two reads of a private repository succeeded with the registered apps. Hosted Amplify permissions, hosted GitHub sign-in and access, signed GitHub delivery and rollback remain open. A passing CI run alone does not establish release readiness. Run `npm run release:check -- https://your-host` against the target origin, then complete the [authenticated preview checks](docs/preview.md).
 
 ## Competition materials

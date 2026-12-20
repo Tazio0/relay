@@ -1,6 +1,6 @@
 # Relay preview and rollback
 
-The private development branch is `relay/takeover`. A green GitHub Actions check runs local validation. It does not provision an environment. No AWS account, region, production origin or preview URL has been verified for this revision.
+Build the exact candidate on the pull request. GitHub Actions runs validation. Amplify provides a separate preview, where the deployment must report the expected version before promotion.
 
 ## Before deployment
 
@@ -51,7 +51,7 @@ Picker access is encrypted in a provider-specific HttpOnly cookie, bound to the 
 
 ## Preview checks
 
-- Run `npm run release:check -- https://YOUR-PREVIEW-HOST` with Chromium installed. This read-only check covers the home page, sign-up controls at two widths, cache policy, retired route and configuration flags. A missing integration fails the check. Credential validity and signed delivery require the separate checks below.
+- Run `npm run release:check -- https://YOUR-PREVIEW-HOST` with Chromium installed. This read-only check compares the deployed version to the checkout, confirms email signup, password reset and authenticator support, and checks the home page, sign-up controls at two widths, cache policy, retired route and configuration flags. A missing integration fails the check. Credential validity and signed delivery require the separate checks below.
 - Create an account from an invite. Finish or skip the tutorial, join, open Settings and replay the tutorial. Check sign-in from a clean browser and confirm the invitation was used only once. Verify a password reset via the intended mail provider.
 - Create a dedicated preview user and a disposable workspace in the app. In a private, ignored environment file, set the two backend values, `RELAY_SMOKE_ORIGIN` to the backend origin, and `RELAY_SMOKE_EMAIL`, `RELAY_SMOKE_PASSWORD`, `RELAY_SMOKE_WORKSPACE` (workspace UUID) and `RELAY_SMOKE_ROLE`. Optionally supply `RELAY_SMOKE_HIDDEN_WORKSPACE` for an existing workspace that this account cannot read. Run `node --env-file=.env.preview-check scripts/check-backend.mjs`. Repeat with a differently scoped user. The script signs in, checks actual reads and signs out without editing the workspace.
 - Connect through **Repositories**. Check **Sync now**, compare source details with GitHub, then import a manifest scoped to this repository. Verify a genuine signed provider delivery and a workflow run from the test repository. Compare branch, commit, workflow ID, attempt, conclusion and times. Check for duplicates after redelivery. Confirm a stale or failed run cannot make a release ready. Do not manufacture a passing result or change a monitored repository to produce one.

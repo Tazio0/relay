@@ -1,3 +1,4 @@
+import pkg from '../package.json';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { pageScrollsSideways } from './helpers.ts';
@@ -49,6 +50,7 @@ test.describe('deployment status and headers', () => {
     expect(res.headers()['cache-control']).toMatch(/no-store/);
     expect(res.headers()['content-security-policy']).toContain("default-src 'none'");
     const body = await res.json();
+    expect(res.headers()['x-relay-version']).toBe(pkg.version);
     expect(Object.keys(body).sort()).toEqual(['backend', 'github', 'ok', 'scheduledSync']);
     for (const v of Object.values(body)) expect(typeof v).toBe('boolean');
   });
