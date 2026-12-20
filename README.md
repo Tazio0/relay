@@ -8,7 +8,7 @@ A solo AWS Amplify Your Ideas project by Tazio Petersen in the workplace-efficie
 
 ## First sign-in
 
-1. If you have a join link, open it first. Choose **Create an account** and enter your email and a password of 12 to 128 characters, or choose **Continue with GitHub** when available. If you already use email, you can link GitHub under **Settings → Sign-in methods**.
+1. If you have a join link, open it first. Choose **Create an account** and enter your email and a password of 12 to 128 characters, or choose GitHub, Google or LinkedIn when available. You can link another login in **Settings → Sign-in methods**. Only GitHub can connect repositories.
 2. Follow the five short chapters, or skip them. Relay remembers either choice with your account. Open **Settings → Replay tutorial** from the workspace list or an individual workspace to see them again.
 3. Join the workspace you were invited to or create one. A new workspace starts empty. Owners can invite teammates and set their access in **Members**.
 4. After GitHub sign-in the repository picker opens automatically. Allow read access, choose a repository, then select an existing workspace or create one. You can also open **Repositories** in a workspace at any time. Run **Sync now** and open **Sources** to review what Relay could read. You can also import a reviewed `.relay.json` file under **Add resources from a manifest**. Check the [manifest format](schemas/relay.manifest.v1.schema.json) or validate a file locally at `/import`. Choose a repository for automatic path matching or use shared workspace resources.
@@ -94,6 +94,10 @@ npm run check:repo -- github Tazio0/portfolio main
 This check uses anonymous, read-only GitHub requests and Relay’s default branch policy. It never sends stored grants, creates a workspace or writes to a repository. The report includes the observed commit and a control that changes the candidate only in memory. A different candidate must return **Unknown**. Exit code 0 means the branch passed, 1 means it did not reach Ready and 2 means the check could not run. Anonymous API quotas and unavailable review or protection data can prevent a complete result. A branch check cannot sign off a release.
 
 ## Check sign-in configuration
+
+After signing in with a password, someone whose Relay account is linked to GitHub can continue with that account or sign out and create a separate one with another email. The original account keeps its workspaces. If you originally used GitHub and have no password, choose **Continue with GitHub**.
+
+**Forgot your password?** asks Amplify to send a one-time link. Check the inbox for your account email, including spam, or Mailpit when running locally. Use the link within an hour and sign in with the new password. Amplify limits repeat sends to about one per minute.
 
 Run `npm run auth:check` in the project folder to check local settings for each sign-in and repository connection separately. It prints missing variable names and never contacts a provider. Follow the [registration steps](docs/preview.md#sign-in-and-repository-access) before running `npm run auth:configure`. A temporary error loading sign-in methods can now be retried without losing the email address you entered.
 

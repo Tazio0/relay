@@ -38,7 +38,11 @@ export function createClient(url: string, _publishableKey: string, _options?: un
     getMethods: () => post('/auth/methods', {}),
     signIn: { social: (p: {provider: string; callbackURL: string}) => post('/auth/sign-in/social',p), email: (p: { email: string; password: string }) => credential('/auth/sign-in/email', p) },
     signUp: { email: (p: { email: string; password: string; name?: string }) => credential('/auth/sign-up/email', p) },
-    async signOut() { await post('/auth/sign-out', {}).catch(() => undefined); write(null); return { error: null }; },
+    async signOut() {
+      const { error } = await post('/auth/sign-out', {}).catch(() => ({error: {message: 'Sign-out failed'}}));
+      write(null);
+      return { error };
+    },
     async getSession() {
       const r = await post('/auth/get-session', {});
       return { data: { session: (r.data as { session: { user: { id: string; email: string } } | null } | null)?.session ?? null }, error: r.error ?? null };

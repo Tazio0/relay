@@ -108,6 +108,9 @@ const server = createServer(async (req, res) => {
       if (!u || u.password !== String(body.password ?? '')) return send(res, 200, err('Invalid email or password', 401, 'INVALID_EMAIL_OR_PASSWORD'));
       return send(res, 200, startSession(u));
     }
+    if (path === '/auth/list-accounts') {
+      return send(res, 200, who(req) ? {data: {accounts: [{providerId: 'credential'}]}, error: null} : err('Sign in', 401, 'UNAUTHORIZED'));
+    }
     if (path === '/auth/get-session') {
       const u = who(req);
       return send(res, 200, { data: { session: u ? { user: { id: u.id, email: u.email } } : null }, error: null });

@@ -103,7 +103,7 @@ test('retrying a linked account lookup keeps a linked identity disabled', async 
   await page.route('**/auth/methods',r=>r.fulfill({json:{data:{social:[{id:'github'}],oauth:[]},error:null}}));
   let attempts = 0;
   await page.route('**/auth/list-accounts',r=>r.fulfill({json: ++attempts === 1
-    ? {data:null,error:{message:'private upstream message'}}
+    ? {data:{accounts:[]},error:{message:'private upstream message'}}
     : {data:{accounts:[{providerId:'github'}]},error:null}}));
   await page.goto('/app/settings');
   await expect(page.getByText('Could not load sign-in methods.')).toBeVisible();

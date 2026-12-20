@@ -5,6 +5,7 @@ import { useText } from '../preferences/Preferences.tsx';
 import { browserClient } from '../../live/auth.ts';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createLiveApi, type DataClient, type LiveApi } from '../../live/api.ts';
+import type { SignInProvider } from '../../live/providers.ts';
 import { liveConfig } from '../../live/config.ts';
 import { Notice, Wordmark } from '../ui/primitives.tsx';
 
@@ -14,10 +15,10 @@ export type AuthError = { message?: string; status?: number; code?: string };
 type AuthResult = { data?: unknown; error: AuthError | null };
 /** The few auth calls Relay makes. The Amplify auth client satisfies this shape. */
 export interface AuthPort {
-  listAccounts(): Promise<{data: {accounts: {providerId: string}[]} | null}>;
-  linkAccount(p: {provider: string; callbackURL: string}): Promise<{data?: {url:string|null} | null;error:unknown}>;
+  listAccounts(): Promise<{data: {accounts: {providerId: string}[]} | null; error: AuthError | null}>;
+  linkAccount(p: {provider: SignInProvider; callbackURL: string}): Promise<{data?: {url:string|null} | null;error:unknown}>;
   getMethods(): Promise<{data: {emailAndPassword?: {requireEmailVerification: boolean}; social: {id:string}[]; oauth: {id:string}[]} | null}>;
-  signIn: { social(p: {provider:string;callbackURL:string}): Promise<{data?:{url:string|null};error:unknown}>; email(p: { email: string; password: string }): Promise<AuthResult> };
+  signIn: { social(p: {provider:SignInProvider;callbackURL:string}): Promise<{data?:{url:string|null};error:unknown}>; email(p: { email: string; password: string }): Promise<AuthResult> };
   signUp: { email(p: { email: string; password: string; name?: string; callbackURL?: string }): Promise<AuthResult> };
   signOut(): Promise<{ error: { message?: string } | null }>;
   getSession(): Promise<{ data: { session: { user?: { id?: string; email?: string | null } } | null }; error: { message?: string } | null }>;

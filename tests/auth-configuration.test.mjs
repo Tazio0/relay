@@ -35,3 +35,36 @@ test('local provider setup writes public IDs only and diagnoses login and consen
   assert.doesNotMatch(report.stdout+report.stderr,/private-test-value|local-test-value|public-login/);
   assert.equal(readFileSync(file,'utf8'),saved);
 });
+
+test('Google and LinkedIn can be configured independently without replacing GitHub or publishing secrets', t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'relay-login-options-'));
+  t.after(() => rmSync(cwd, {recursive:true,force:true}));
+  const file = join(cwd,'amplify.jsonc');
+  const run = (env, ...args) => spawnSync(process.execPath,[resolve('scripts/configure-auth.mjs'),...args],{
+    cwd, encoding:'utf8', env, timeout:15000,
+  });
+  writeFileSync(file, '{"backend":{"auth":{"emailAndPassword":{"enabled":true}}}}');
+  assert.equal(run({GITHUB_LOGIN_CLIENT_ID:'existing'}).status,0);
+  const google = {GOOGLE_LOGIN_CLIENT_ID:'123.apps.googleusercontent.com', GOOGLE_LOGIN_CLIENT_SECRET:'not-for-the-browser'};
+  assert.equal(run(google).status,0);
+  assert.equal(run({LINKEDIN_LOGIN_CLIENT_ID:'linkedin-public'}).status,0);
+  const saved = readFileSync(file,'utf8');
+  const auth = JSON.parse(saved).backend.auth;
+  assert.equal(auth.socialProviders.github.clientId,'existing');
+  assert.equal(auth.socialProviders.google.clientId,google.GOOGLE_LOGIN_CLIENT_ID);
+  assert.equal(auth.socialProviders.google.clientSecret,'${env:GOOGLE_LOGIN_CLIENT_SECRET}');
+  assert.equal(auth.socialProviders.linkedin.clientSecret,'${env:LINKEDIN_LOGIN_CLIENT_SECRET}');
+  assert.deepEqual(auth.account.accountLinking,{enabled:true});
+  assert.doesNotMatch(saved,/not-for-the-browser/);
+  const incomplete = run({},'--check');
+  assert.match(incomplete.stdout,/OPEN +Google sign-in/);
+  assert.match(incomplete.stdout,/OPEN +LinkedIn sign-in/);
+  mkdirSync(join(cwd,'.secrets'));
+  writeFileSync(join(cwd,'.secrets/client_secrets.env'),'GOOGLE_LOGIN_CLIENT_SECRET=private-test\nLINKEDIN_LOGIN_CLIENT_SECRET=another-private-test');
+  const report = run({},'--check');
+  assert.match(report.stdout,/PASS +Google sign-in/);
+  assert.match(report.stdout,/PASS +LinkedIn sign-in/);
+  assert.doesNotMatch(report.stdout+report.stderr,/private-test/);
+  assert.notEqual(run({LINKEDIN_LOGIN_CLIENT_ID:'bad?id'}).status,0);
+  assert.equal(readFileSync(file,'utf8'),saved);
+});

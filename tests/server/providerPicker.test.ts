@@ -2,14 +2,33 @@ import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import { startGrant, finishGrant, grant, grantConfig } from '../../src/server/providerAuth.ts';
 import { browse, normalizeRepo, providerReader, publicProviderReader } from '../../src/server/providerRepos.ts';
-import { afterSocialLogin, consentUrl, signInProviders } from '../../src/live/providers.ts';
+import { afterSocialLogin, consentUrl, isProvider, providers, signInProviders } from '../../src/live/providers.ts';
 
 const origin = 'https://relay.example';
 const ctx = { origin, user:'test-account', provider:'github' as const, config:{clientId:'client',clientSecret:'private-value',key:'x'.repeat(40)} };
 const request = (state:string,cookie:string) => new Request(origin+'/api/providers/github?code=returned&state='+state,{ headers:{ cookie:cookie.split(';')[0]! } });
 
 it('limits authorization URLs and preserves invitation and workspace destinations',()=>{
-  assert.deepEqual([...signInProviders], ['github']);
+  assert.deepEqual([...providers], ['github']);
+  assert.deepEqual([...signInProviders], ['github', 'google', 'linkedin']);
+  for (const [provider, url] of [
+    ['google','https://accounts.google.com/o/oauth2/v2/auth'],
+    ['linkedin','https://www.linkedin.com/oauth/v2/authorization'],
+  ] as const) {
+    assert.equal(isProvider(provider),false);
+    assert.equal(afterSocialLogin(provider,'/app'),'/app');
+    assert.equal(afterSocialLogin(provider,'/app#join'),'/app#join');
+    assert.equal(afterSocialLogin(provider,'/join'),'/join');
+    assert.equal(afterSocialLogin(provider,'/app/settings'),'/app/settings');
+    assert.equal(afterSocialLogin(provider,'//attacker.example'),'/app');
+    assert.equal(consentUrl(provider,url+'?state=state'),url+'?state=state');
+    assert.equal(consentUrl(provider,url+'/different'),null);
+    assert.equal(consentUrl(provider,url.replace('https://','https://name@')),null);
+    assert.equal(consentUrl(provider,url.replace('.com/','.com.attacker.example/')),null);
+    assert.equal(consentUrl(provider,url.replace('https:', 'http:')),null);
+    assert.equal(consentUrl('github',url),null);
+    assert.equal(consentUrl(provider,'https://github.com/login/oauth/authorize'),null);
+  }
   assert.equal(afterSocialLogin('github','/join'),'/join');
   assert.equal(afterSocialLogin('github','//other.example/'),'/app?pick=github');
   assert.equal(afterSocialLogin('github','/app'),'/app?pick=github');

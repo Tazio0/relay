@@ -4,10 +4,12 @@ import { LanguageSelect, useText } from '../preferences/Preferences.tsx';
 import { useEffect, useState, type FormEvent } from 'react';
 import { safeNext } from '../../live/nav.ts';
 import { Notice, Wordmark } from '../ui/primitives.tsx';
-import { SocialLogin, useMethods } from './SocialLogin.tsx';
+import { linkedProviders, ProviderMark, SocialLogin, useMethods } from './SocialLogin.tsx';
 import { canSaveSession } from '../../live/auth.ts';
 import { BackendProvider, endSession, useBackend, type AuthError } from './backend.tsx';
 
+const duplicateEmail = 'This email is already in use. Sign in or reset your password.';
+const wrongCredentials = 'Sign-in failed. Check your email and password.';
 const passwordHint = 'Use 12 to 128 characters.';
 type Mode = 'sign-in' | 'sign-up' | 'forgot' | 'reset';
 const TITLE: Record<Mode, string> = { 'sign-in': 'Sign in', 'sign-up': 'Create an account', forgot: 'Reset your password', reset: 'Choose a new password' };
@@ -22,6 +24,7 @@ function Form() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: 'err' | 'ok'; text: string } | null>(null);
   const [next, setNext] = useState('/app');
+  const [githubUser, setGithubUser] = useState<string | null>(null);
   const [token, setToken] = useState<string | null>(null);
 
   const credentials = mode === 'sign-in' || mode === 'sign-up';
@@ -34,11 +37,15 @@ function Form() {
     setNext(safeNext(q.get('next')));
     if (q.get('mode') === 'sign-up') setMode('sign-up');
     if (q.get('mode') === 'forgot') setMode('forgot');
-    if (q.has('error')) setMsg({ tone: 'err', text: 'Sign-in did not finish.' });
+    if (q.get('error')?.toLowerCase() === 'invalid_token') {
+      setMode('forgot');
+      setMsg({tone:'err', text:'Request a new password reset link.'});
+    } else if (q.has('error')) setMsg({ tone: 'err', text: 'Sign-in did not finish.' });
     const t = q.get('token');
     if (q.has('token')) {
       window.history.replaceState(null, '', '/sign-in');
       if (!t || q.getAll('token').length !== 1 || t.length > 4096) {
+        setMode('forgot');
         setMsg({tone:'err', text:'Request a new password reset link.'});
         return;
       }
@@ -55,13 +62,41 @@ function Form() {
     window.history.replaceState(window.history.state, '', '/sign-in' + (query.size ? '?' + query : ''));
   }
 
+  function separateAccount() {
+    setEmail('');
+    setGithubUser(null);
+    switchMode('sign-up');
+    setMsg({tone:'ok', text:'Use a different email address to keep this account separate.'});
+  }
+
+  async function leaveAccount(separate: boolean) {
+    if (busy) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      if ((await endSession(auth)).error) throw new Error('sign-out');
+      if (separate) separateAccount();
+      else { setEmail(''); setGithubUser(null); switchMode('sign-in'); }
+      await refreshSession();
+    } catch {
+      setMsg({tone:'err', text:'Sign-out failed. Please retry.'});
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function failure(e: AuthError) {
     setReveal(false);
     const code = e.code?.toLowerCase();
     if (mode === 'sign-up' && (code === 'email_exists' || code === 'user_already_exists' ||
         code === 'user_already_exists_use_another_email')) {
       switchMode('sign-in');
-      setMsg({ tone: 'err', text: 'This email is already in use. Sign in or reset your password.' });
+      setMsg({ tone: 'err', text: duplicateEmail });
+      return;
+    }
+    if (mode === 'reset' && (code === 'invalid_token' || code === 'token_expired')) {
+      switchMode('forgot');
+      setMsg({tone:'err', text:'Request a new password reset link.'});
       return;
     }
     const text = e.status === 429 ? 'Too many attempts. Wait a moment before retrying.'
@@ -70,7 +105,7 @@ function Form() {
       : code === 'invalid_email' || code === 'email_address_invalid' ? 'Enter a valid email address.'
       : code === 'token_mode_unsupported' ? 'Your session could not be saved. Allow cookies and try again.'
       : mode === 'reset' ? 'Request a new password reset link.'
-      : mode === 'sign-in' ? 'Sign-in failed. Check your email and password.'
+      : mode === 'sign-in' ? wrongCredentials
       : mode === 'sign-up' ? 'Could not create an account. Check your details or try signing in.'
       : 'Could not request a reset. Please try again.';
     setMsg({ tone: 'err', text });
@@ -115,6 +150,17 @@ function Form() {
             : { tone: 'err', text: 'Your session could not be saved. Allow cookies and try again.' });
           return;
         }
+        if (mode === 'sign-in') {
+          // Only inspect the authenticated user's own methods. An address alone
+          // must never be enough to discover a GitHub link.
+          setPassword('');
+          const accounts = await linkedProviders(auth);
+          if (!accounts || accounts.includes('github')) {
+            setGithubUser(accounts ? active.data.session.user.id : null);
+            await refreshSession();
+            return;
+          }
+        }
         window.location.replace(next);
       } else if (mode === 'forgot') {
         const r = await auth.requestPasswordReset({ email: address, redirectTo: back.href });
@@ -124,6 +170,7 @@ function Form() {
         const r = await auth.resetPassword({ token: token ?? '', newPassword: secret });
         if (r.error) return failure(r.error);
         switchMode('sign-in');
+        await refreshSession();
         setMsg({ tone: 'ok', text: 'Your password was changed. Sign in with the new one.' });
       }
     } catch {
@@ -135,21 +182,31 @@ function Form() {
 
   if (session.status === 'loading') return <p role="status">{tr("Checking your session…")}</p>;
   if (session.status === 'signed-in' && mode !== 'reset') {
+    const linked = githubUser === session.user.id;
     return (
-      <div className="stack">
-        <h1>{tr("You are signed in")}</h1>
+      <div className="stack card account-choice">
+        <h1 id="auth-title">{tr(linked ? 'Use your GitHub-linked account?' : 'You are signed in')}</h1>
         <p>{tr("Signed in as")} <b>{session.user.email || 'your account'}</b>.</p>
-        <div className="btn-row">
-          <a className="btn btn-accent" href={next}>{tr("Continue")}</a>
-          <button type="button" className="btn btn-quiet" onClick={async () => { await endSession(auth); await refreshSession(); }}>{tr("Sign out")}</button>
-        </div>
+        <p className="muted small">{tr('A separate account needs a different email. Your current account and workspaces will stay as they are.')}</p>
+        <button type="button" className="btn btn-accent" disabled={busy} onClick={() => window.location.replace(next)}>
+          {linked && <ProviderMark />}{tr(linked ? 'Continue with linked account' : 'Continue')}
+        </button>
+        <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => void leaveAccount(true)}>
+          {tr('Create a separate account')}
+        </button>
+        <button type="button" className="rowbtn" disabled={busy} onClick={() => void leaveAccount(false)}>{tr("Sign out")}</button>
+        {msg?.tone === 'err' && <Notice tone="err" role="alert">{tr(msg.text)}</Notice>}
       </div>
     );
   }
 
+  const suggestAccount = mode === 'sign-in' && (msg?.text === duplicateEmail || msg?.text === wrongCredentials);
   return (
     <form className="stack card" onSubmit={submit} style={{ maxWidth: '28rem' }} aria-labelledby="auth-title">
       <h1 id="auth-title" style={{ fontSize: '1.5rem', margin: 0 }}>{tr(TITLE[mode])}</h1>
+      {suggestAccount && options.methods?.enabled.includes('github') && (
+        <p className="muted small">{tr('Used GitHub before? Continue with GitHub or use a different email for a separate account.')}</p>
+      )}
       {credentials && <SocialLogin next={next} busy={busy} setBusy={setBusy} options={options} />}
       {mode !== 'reset' ? (
         <label>{tr("Email address")}<br />
@@ -172,6 +229,9 @@ function Form() {
       {newPassword && <p id="password-hint" className={msg?.text === passwordHint ? 'notice err' : 'muted small'}
         role={msg?.text === passwordHint ? 'alert' : undefined}>{tr(passwordHint)}</p>}
       {msg && msg.text !== passwordHint ? <Notice tone={msg.tone === 'err' ? 'err' : 'ok'} role={msg.tone === 'err' ? 'alert' : 'status'}>{tr(msg.text)}</Notice> : null}
+      {mode === 'forgot' && msg?.tone === 'ok' && <p className="muted small">
+        {tr('Check your spam folder. Reset links expire in an hour. Wait a minute before requesting another link.')}
+      </p>}
       <div className="btn-row">
         <button type="submit" className="btn btn-accent" disabled={busy}>
           {busy ? tr('Working…') : mode === 'sign-in' ? tr('Sign in') : mode === 'sign-up' ? tr('Create account') : mode === 'forgot' ? tr('Send reset link') : tr('Change password')}
@@ -179,7 +239,7 @@ function Form() {
       </div>
       <div className="row small" style={{ gap: '1rem', flexWrap: 'wrap' }}>
         {mode === 'sign-in' ? (<>
-          <button type="button" className="rowbtn" disabled={busy} onClick={() => switchMode('sign-up')}>{tr("Create an account")}</button>
+          <button type="button" className="rowbtn" disabled={busy} onClick={suggestAccount ? separateAccount : () => switchMode('sign-up')}>{tr(suggestAccount ? 'Create a separate account' : 'Create an account')}</button>
           <button type="button" className="rowbtn" disabled={busy} onClick={() => switchMode('forgot')}>{tr("Forgot your password?")}</button>
         </>) : <button type="button" className="rowbtn" disabled={busy} onClick={() => switchMode('sign-in')}>{tr("Back to sign in")}</button>}
       </div>

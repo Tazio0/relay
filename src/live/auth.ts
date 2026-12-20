@@ -11,7 +11,7 @@ export function browserClient(config: Extract<LiveConfig, { configured: true }>)
         if (!url.pathname.startsWith('/auth/')) return fetch(input, init);
 
         // Better Auth otherwise navigates before the SDK finishes saving the
-        // OAuth flow. Let Relay validate the GitHub URL and navigate once.
+        // OAuth flow. Let Relay validate the provider URL and navigate once.
         let body = init?.body;
         if ((url.pathname === '/auth/sign-in/social' || url.pathname === '/auth/link-social') &&
             typeof body === 'string') {
