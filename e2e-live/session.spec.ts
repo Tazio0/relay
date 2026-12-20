@@ -228,3 +228,35 @@ test('a background session check does not renew 30 days of inactivity', async ({
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
 });
+
+test('review and revoke a different browser, then sign out everywhere', async ({ page, browser, baseURL }) => {
+  const email = uniqueEmail('devices');
+  await signUp(page, email);
+  const other = await browser.newContext({ baseURL });
+  try {
+    const peer = await other.newPage();
+    const signIn = async () => {
+      await peer.goto('/sign-in');
+      await peer.getByLabel('Email address').fill(email);
+      await peer.getByLabel('Password', { exact: true }).fill(PASSWORD);
+      await peer.getByRole('button', { name: 'Sign in', exact: true }).click();
+      await expect(peer).toHaveURL(/\/app$/);
+    };
+    await signIn();
+    await page.goto('/app/settings');
+    await page.getByRole('button', { name: 'Review devices' }).click();
+    await expect(page.getByText('This browser', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'End session' }).click();
+    await expect(page.getByText('Session ended.')).toBeVisible();
+    await peer.reload();
+    await expect(peer).toHaveURL(/\/sign-in\?next=/);
+    await signIn();
+    await page.getByRole('button', { name: 'Sign out everywhere' }).click();
+    await page.getByRole('button', { name: /including this one/ }).click();
+    await expect(page).toHaveURL(/\/sign-in$/);
+    await peer.reload();
+    await expect(peer).toHaveURL(/\/sign-in\?next=/);
+  } finally {
+    await other.close();
+  }
+});

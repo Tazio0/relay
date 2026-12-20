@@ -1,13 +1,26 @@
 import { createClient } from '@aws-amplifygen3/backend-client-js';
 import type { LiveConfig } from './config.ts';
 
+const administrative = new Set(['create_join_link', 'save_member_access', 'set_member_access', 'set_member_scope',
+  'remove_member_if_current', 'remove_member', 'disconnect_repository']);
+
 export function browserClient(config: Extract<LiveConfig, { configured: true }>) {
   return createClient(config.url, config.key, {
     // Keep the session and OAuth state on the app origin across page loads.
     auth: { sessionStore: 'cookie' },
     global: {
-      fetch(input, init) {
+      async fetch(input, init) {
         const url = new URL(input instanceof Request ? input.url : String(input));
+        if (url.pathname.startsWith('/rest/rpc/') && administrative.has(url.pathname.slice('/rest/rpc/'.length))) {
+          // Amplify doesn't expose MFA enrollment in its Data API claims. Only
+          // a service-role check can authorize the account for this operation.
+          const check = await fetch('/api/security/access', {
+            method: 'POST', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(12_000),
+          });
+          if (!check.ok) return Response.json(check.status === 403
+            ? { code: '42501', message: 'Verify your email and set up two-step verification in Settings before managing access.' }
+            : { code: 'P0001', message: 'Could not verify account security. Try again shortly.' }, { status: check.status });
+        }
         if (!url.pathname.startsWith('/auth/')) return fetch(input, init);
 
         // Better Auth otherwise navigates before the SDK finishes saving the

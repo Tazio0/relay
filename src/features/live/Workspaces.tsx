@@ -1,5 +1,7 @@
 'use client';
 
+import { SignInHistory } from './SignInHistory.tsx';
+
 import { Commands } from './Commands.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { useText } from '../preferences/Preferences.tsx';
@@ -134,7 +136,7 @@ export function WorkspacesScreen() {
       <RequireSession next="/app">{(user) => (
         <div className="shell">
           <Header email={user.email} />
-          <main id="main" tabIndex={-1} className="stack workspace-dashboard"><List key={user.id} user={user} /></main>
+          <main id="main" tabIndex={-1} className="stack workspace-dashboard"><SignInHistory /><List key={user.id} user={user} /></main>
         </div>
       )}</RequireSession>
     </BackendProvider>

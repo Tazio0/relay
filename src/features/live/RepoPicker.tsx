@@ -9,6 +9,7 @@ import { ProviderMark } from './SocialLogin.tsx';
 type Space = { id: string; name: string; role: string; canConnect: boolean };
 type PickerProps = { query?: URLSearchParams; spaces?: Space[]; workspace?: string; canConnect?: boolean };
 const errors: Record<string,string> = {
+  security: 'Verify your email and set up two-step verification in Settings before managing access.',
   session: 'Your session expired. Sign in again.',
   role: 'You need permission to connect repositories in this workspace.',
   'rate-limit': 'The provider is busy. Try again in a few minutes.',

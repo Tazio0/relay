@@ -1,11 +1,12 @@
 'use client';
 
 import { LanguageSelect, useText } from '../preferences/Preferences.tsx';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { accountDestination } from '../../live/nav.ts';
 import { Notice, Wordmark } from '../ui/primitives.tsx';
 import { linkedProviders, ProviderMark, SocialLogin, useMethods } from './SocialLogin.tsx';
 import { SecondStep } from './SecondStep.tsx';
+import { allowAttempt, compromised } from '../../live/accountSafety.ts';
 import { canSaveSession } from '../../live/auth.ts';
 import { BackendProvider, SessionRetry, endSession, notifySessionChange, useBackend, type AuthError } from './backend.tsx';
 
@@ -20,6 +21,7 @@ function Form() {
   const { auth, session, refreshSession } = useBackend();
   const [mode, setMode] = useState<Mode>('sign-in');
   const [email, setEmail] = useState('');
+  const failures = useRef(0);
   const [reveal, setReveal] = useState(false);
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -35,6 +37,7 @@ function Form() {
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
+    if (q.get('logout') === 'unconfirmed') setMsg({ tone: 'err', text: 'Signed out here. Sign in again to check your other devices.' });
     if (q.get('consent') === 'failed') setMsg({ tone: 'err', text: 'Sign in again to grant repository access.' });
     setNext(q.getAll('next').length === 1 ? accountDestination(q.get('next')) : '/app');
     if (q.get('mode') === 'sign-up') setMode('sign-up');
@@ -169,12 +172,26 @@ function Form() {
     const back = new URL('/sign-in', window.location.origin);
     if (next !== '/app') back.searchParams.set('next', next);
     try {
+      if (newPassword && await compromised(secret)) {
+        setMsg({ tone: 'err', text: 'Choose a different password. This one is common or has appeared in a data breach.' });
+        return;
+      }
+      if (mode !== 'reset' && !await allowAttempt(mode === 'sign-up' ? 'registration' : mode === 'sign-in' ? 'login' : 'reset', address)) {
+        return failure({ status: 429 });
+      }
       if (credentials) {
         const account = { email: address, password: secret };
         const verify = mode === 'sign-up' && options.methods?.verifyEmail;
         if (mode === 'sign-in') {
           const result = await auth.signIn.email(account);
-          if (result.error) return failure(result.error);
+          if (result.error) {
+            if (result.error.status === 401 || result.error.code === 'INVALID_EMAIL_OR_PASSWORD') {
+              const delay = Math.min(8000, 500 * 2 ** failures.current++);
+              await new Promise(resolve => window.setTimeout(resolve, delay));
+            }
+            return failure(result.error);
+          }
+          failures.current = 0;
           if (result.data?.twoFactorRedirect) {
             setPassword('');
             const methods = result.data.twoFactorMethods;

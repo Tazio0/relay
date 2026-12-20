@@ -83,5 +83,8 @@ test('Relay enables authenticator MFA and preserves it when registering Google s
   assert.equal(auth.socialProviders.google.clientId, 'test.apps.googleusercontent.com');
   assert.equal(auth.emailAndPassword.enabled, true);
   assert.equal(auth.plugins.twoFactor.enabled, true);
+  assert.deepEqual(auth.session, { expiresIn: 30 * 86400, updateAge: 3600, freshAge: 900 });
+  assert.equal(auth.rateLimit.enabled, true);
+  assert.equal(auth.emailVerification.sendOnSignUp, true);
   assert.notEqual(auth.plugins.twoFactor.otp?.enabled, true);
 });

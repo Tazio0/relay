@@ -87,3 +87,48 @@ it('keeps a transport failure distinct from a revoked session', async () => {
     $fetch: async () => { throw new TypeError('Network unavailable'); },
   }), /unavailable/);
 });
+
+it('the real SDK requires a server enrollment check before an administrative RPC', async t => {
+  const calls: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (input: string) => {
+    const path = new URL(input, 'https://relay.example').pathname;
+    calls.push(path);
+    if (path === '/auth/get-session') return Response.json(null);
+    return Response.json({}, { status: 403 });
+  });
+  const client = browserClient({ configured: true, url: 'http://localhost:4555', key: 'test' });
+  const res = await client.rpc('create_join_link', {});
+  assert.equal(res.error?.code, '42501');
+  assert.ok(calls.includes('/api/security/access'));
+  assert.ok(!calls.includes('/rest/rpc/create_join_link'));
+});
+
+it('caps only the Amplify jar for the configured host and clears every chunk on expiry', async () => {
+  const { capSessionCookies, idleMs } = await import('../../src/live/sessionActivity.ts');
+  const writes: string[] = [];
+  const old = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: {
+    get cookie() { return '__Host-backend-sample-auth-token.session.0=a; unrelated=1; __Host-backend-sample-auth-token.session.1=b'; },
+    set cookie(value: string) { writes.push(value); },
+  } });
+  try {
+    capSessionCookies('https://sample.example.org', idleMs);
+    capSessionCookies('https://sample.example.org', 0);
+    assert.equal(writes.length, 4);
+    for (const value of writes.slice(0, 2)) assert.match(value, /Path=\/; SameSite=Lax; Max-Age=2592000; Secure/);
+    for (const value of writes.slice(2)) assert.match(value, /[01]=; Path=\/; SameSite=Lax; Max-Age=0; Secure/);
+  } finally {
+    if (old) Object.defineProperty(globalThis, 'document', old);
+    else Reflect.deleteProperty(globalThis, 'document');
+  }
+});
+
+it('warns about another browser and about bursts of recent sign-ins', async () => {
+  const { signInAlert } = await import('../../src/live/securityHistory.ts');
+  const now = Date.now();
+  const current = { browser: 'Firefox', started_at: new Date(now - 60000).toISOString(), current_browser: true };
+  const other = { browser: 'Chrome', started_at: new Date(now).toISOString(), current_browser: false };
+  assert.equal(signInAlert([current], now), '');
+  assert.match(signInAlert([current, other], now), /Another browser/);
+  assert.match(signInAlert([current, other, other], now), /15 minutes/);
+});

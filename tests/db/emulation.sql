@@ -12,3 +12,7 @@ create or replace function auth.uid() returns text language sql stable
   as $$ select nullif(current_setting('request.jwt.claim.sub', true), '') $$;
 grant usage on schema public, auth to anon, authenticated, service_role;
 grant execute on function auth.uid() to anon, authenticated, service_role;
+
+create or replace function auth.jwt() returns jsonb language sql stable
+  as $$ select jsonb_build_object('email_verified', current_setting('request.jwt.claim.verified', true) = 'true') $$;
+grant execute on function auth.jwt() to authenticated, service_role;

@@ -43,7 +43,8 @@ export async function POST(req: Request, route: Route) {
   const b = await readObject(req);
   if (b instanceof Response) return b;
   if (typeof b.action !== 'string') return jsonResponse(400, {});
-  const admission = requestLimits.admit(me.userId, b.action === 'authorize' || b.action === 'renew' ? 'consent' : 'provider');
+  if (b.action === 'connect' && !me.adminSecurity) return jsonResponse(403, { error: 'security' });
+  const admission = await requestLimits.admit(me.userId, b.action === 'authorize' || b.action === 'renew' ? 'consent' : 'provider');
   if (admission instanceof Response) return admission;
   if (b.action === 'authorize') {
     const result = startGrant(ctx, b.workspace);

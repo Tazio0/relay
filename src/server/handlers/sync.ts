@@ -37,7 +37,7 @@ export async function syncRoute(req: Request, d: SyncRouteDeps): Promise<Respons
     if (body instanceof Response) return body;
     const id = body.repositoryId;
     if (typeof id !== 'string' || !UUID.test(id)) return jsonResponse(400, { error: 'repository-required' });
-    const admission = requestLimits.admit(session.userId, 'sync');
+    const admission = await requestLimits.admit(session.userId, 'sync');
     if (admission instanceof Response) return admission;
     store = d.scopedStore?.(id, session.userId) ?? null;
   }

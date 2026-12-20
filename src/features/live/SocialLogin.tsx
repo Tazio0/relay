@@ -133,7 +133,7 @@ export function ProviderMark({provider = 'github'}: {provider?: SignInProvider})
 }
 
 export function LoginMethods() {
-  const { auth } = useBackend();
+  const { auth, session } = useBackend();
   const t = useText();
   const { methods, unavailable, retry } = useMethods(true);
   const [pending, setPending] = useState(false);
@@ -153,16 +153,17 @@ export function LoginMethods() {
   if (unavailable) return <section className="stack card"><h2>{t('Sign-in methods')}</h2><MethodsRetry retry={retry} /></section>;
   if (!methods) return null;
   const { enabled: available, linked } = methods;
+  const verified = session.status === 'signed-in' && session.user.emailVerified;
   return <>
     {available.length > 0 && <section className="stack card">
       <h2>{t('Sign-in methods')}</h2>
       <p className="muted">{t('Add another way to sign in to this account. Repository access is separate.')}</p>
       <div className="btn-row">{available.map(p => <button type="button" className="btn btn-quiet" key={p}
-        disabled={pending || linked.includes(p)} onClick={() => void link(p)}>
+        disabled={!verified || pending || linked.includes(p)} onClick={() => void link(p)}>
         <ProviderMark provider={p} />{names[p]} · {t(linked.includes(p) ? 'Linked' : 'Link account')}
       </button>)}</div>
       {error && <p role="alert">{t('Unable to link this account. Please try again.')}</p>}
     </section>}
-    {methods.totp && <TwoFactorSettings hasPassword={linked.includes('credential')} />}
+    {verified && methods.totp && <TwoFactorSettings hasPassword={linked.includes('credential')} />}
   </>;
 }

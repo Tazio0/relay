@@ -40,6 +40,14 @@ export function createClient(url: string, _publishableKey: string, _options?: un
       generateBackupCodes: (p: unknown) => post('/auth/two-factor/generate-backup-codes', p),
       disable: (p: unknown) => post('/auth/two-factor/disable', p),
     },
+    listSessions: () => post('/auth/list-sessions', {}),
+    revokeSession: (p: unknown) => post('/auth/revoke-session', p),
+    async revokeSessions() {
+      const result = await post('/auth/revoke-sessions', {});
+      write(null);
+      return result;
+    },
+    resendVerificationEmail: (p: unknown) => post('/auth/send-verification-email', p),
     listAccounts: () => post('/auth/list-accounts', {}),
     linkAccount: (p: { provider: string; callbackURL: string }) => post('/auth/link-social',p),
     getMethods: () => post('/auth/methods', {}),

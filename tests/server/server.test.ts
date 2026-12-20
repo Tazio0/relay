@@ -171,7 +171,7 @@ function connectWorld(o: { user?: string | null; can?: boolean; userInstallation
     workspace_connections: () => [{ installation_id: 'inst-uuid', external_installation_id: 9001, repositories: [{ id: 'repo-uuid', provider_repo_id: 4242 }, { id: 'repo-other', provider_repo_id: 5555 }] }],
     record_entitlements: () => o.recorded ?? 1,
   });
-  const deps: ConnectDeps = { github: GH_CFG, db: f.db, session: async () => (o.user === null ? null : { userId: o.user ?? 'user-alice' }), fetch: gh.fetch, now: () => NOW, nonce: () => 'nonce-for-tests-0123456789', origin: ORIGIN };
+  const deps: ConnectDeps = { github: GH_CFG, db: f.db, session: async () => (o.user === null ? null : { userId: o.user ?? 'user-alice', adminSecurity: true }), fetch: gh.fetch, now: () => NOW, nonce: () => 'nonce-for-tests-0123456789', origin: ORIGIN };
   return { gh, f, deps };
 }
 const startReq = (body: unknown, h: Record<string, string> = {}) => new Request(`${ORIGIN}/api/github/start`, { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', origin: ORIGIN, ...h } });
@@ -203,6 +203,8 @@ describe('connection routes', () => {
     for (const [name, req, status] of bad) assert.equal((await startRoute(req, w.deps)).status, status, name);
     assert.equal((await startRoute(startReq({ workspaceId: WS, repository: 'a/b' }), connectWorld({ user: null }).deps)).status, 401);
     assert.equal((await startRoute(startReq({ workspaceId: WS, repository: 'a/b' }), connectWorld({ can: false }).deps)).status, 403);
+    const insecure = { ...w.deps, session: async () => ({ userId: 'user-alice', adminSecurity: false }) };
+    assert.equal((await startRoute(startReq({ workspaceId: WS, repository: 'a/b', adminSecurity: true }), insecure)).status, 403);
     assert.equal(w.f.calls.length, 0, 'nothing reached the database before the cheap checks passed');
   });
   it('asks the database who may connect using the verified session, then sets a short-lived, HttpOnly intent cookie', async () => {

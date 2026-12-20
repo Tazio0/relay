@@ -18,6 +18,7 @@ const MIN_PASSWORD = 12;
 type User = { id: string; email: string; name: string; password: string };
 const users = new Map<string, User>();
 const sessions = new Map<string, string>();
+const devices = new Map<string, { id: string; createdAt: string }>();
 let db: Db;
 
 const send = (res: ServerResponse, status: number, body: unknown) => {
@@ -58,6 +59,7 @@ const err = (message: string, status: number, code?: string) => ({ data: null, e
 function startSession(u: User) {
   const token = randomBytes(24).toString('base64url');
   sessions.set(token, u.id);
+  devices.set(token, { id: randomUUID(), createdAt: new Date().toISOString() });
   return { data: { token, user: { id: u.id, email: u.email, name: u.name } }, error: null };
 }
 
@@ -111,13 +113,28 @@ const server = createServer(async (req, res) => {
     if (path === '/auth/list-accounts') {
       return send(res, 200, who(req) ? {data: {accounts: [{providerId: 'credential'}]}, error: null} : err('Sign in', 401, 'UNAUTHORIZED'));
     }
+    if (path === '/auth/list-sessions' || path === '/auth/revoke-sessions' || path === '/auth/revoke-session') {
+      const u = who(req);
+      if (!u) return send(res, 200, err('Sign in', 401));
+      const own = [...sessions].filter(([, id]) => id === u.id);
+      if (path === '/auth/list-sessions') return send(res, 200, { data: {
+        sessions: own.map(([token, userId]) => ({ token, userId, ...devices.get(token), userAgent: 'Chrome' })),
+      }, error: null });
+      for (const [token] of own) {
+        if (path === '/auth/revoke-sessions' || token === body.token) {
+          sessions.delete(token);
+          devices.delete(token);
+        }
+      }
+      return send(res, 200, { data: { success: true }, error: null });
+    }
     if (path === '/auth/get-session') {
       const u = who(req);
-      return send(res, 200, { data: { session: u ? { user: { id: u.id, email: u.email } } : null }, error: null });
+      return send(res, 200, { data: { session: u ? { session: { id: devices.get(bearer(req)!)?.id }, user: { id: u.id, email: u.email, emailVerified: true } } : null }, error: null });
     }
     if (path === '/auth/sign-out') {
       const t = bearer(req);
-      if (t) sessions.delete(t);
+      if (t) { sessions.delete(t); devices.delete(t); }
       return send(res, 200, { data: null, error: null });
     }
     if (path === '/auth/request-password-reset' || path === '/auth/reset-password') return send(res, 200, { data: null, error: null });

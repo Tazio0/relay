@@ -193,12 +193,14 @@ export function notifySessionChange(auth: AuthPort, change: 'signed-out' | 'pass
   } catch { /* Other tabs still revalidate on focus and on the heartbeat. */ }
 }
 
-export async function endSession(auth: AuthPort) {
+export async function endSession(auth: AuthPort, all = false) {
   const clearing = clearProviderCookies();
   try {
-    return await auth.signOut();
+    return all ? await auth.revokeSessions() : await auth.signOut();
   } finally {
-    // Amplify clears local credentials even if the server can't confirm sign-out.
+    // revokeSessions can fail after removing only the in-memory session.
+    const config = liveConfig();
+    if (config.configured) capSessionCookies(config.url, 0);
     recordActivity(0);
     notifySessionChange(auth, 'signed-out');
     await clearing;

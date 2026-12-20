@@ -22,6 +22,10 @@ test('mobile signup validates the password, submits once and keeps the join dest
     expect(attempts).toBe(0);
   }
   await fill(page, email, 'x'.repeat(12));
+  await create.click();
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('Choose a different password');
+  expect(attempts).toBe(0);
+  await fill(page, email, 'twELve!_test');
   await page.getByLabel('Password', { exact: true }).press('Enter');
   await page.getByRole('button', { name: 'Skip tutorial' }).click();
   await expect(page).toHaveURL(/\/app#join$/);

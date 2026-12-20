@@ -1,5 +1,7 @@
 'use client';
 
+import { SignInHistory } from './SignInHistory.tsx';
+
 import { Commands, useCommandPanel } from './Commands.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { useText } from '../preferences/Preferences.tsx';
@@ -546,6 +548,7 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
             {tr('Relay workspace')} {snap.workspace.name}
           </h1>
           <main id="main" tabIndex={-1} style={{ minWidth: 0 }}>
+            <SignInHistory />
             {section === 'overview' ? (
               <Overview
                 c={ctx}

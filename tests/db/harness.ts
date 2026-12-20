@@ -13,7 +13,7 @@ import { setTimeout as delay } from 'node:timers/promises';
  */
 const ROOT = resolve(import.meta.dirname, '..', '..');
 
-export type Who = { role: 'anon' | 'authenticated' | 'service_role'; uid?: string };
+export type Who = { role: 'anon' | 'authenticated' | 'service_role'; uid?: string; verified?: boolean; mfa?: boolean };
 export type Query = (text: string, params?: unknown[]) => Promise<pg.QueryResult>;
 
 export type Db = {
@@ -80,7 +80,13 @@ function wrap(pool: pg.Pool, stop: () => Promise<void>): Db {
     async as(who, fn) {
       const c = await pool.connect();
       try {
+        // Normal test identities model verified, MFA-enrolled accounts. Tests can
+        // explicitly disable either claim or exercise a stale/missing server check.
+        if (who.role === 'authenticated' && who.uid && who.mfa !== false) {
+          await c.query('select public.confirm_admin_security($1,true)', [who.uid]);
+        }
         await c.query('begin');
+        await c.query("select set_config('request.jwt.claim.verified', $1, true)", [String(who.verified !== false)]);
         await c.query(`set local role ${who.role}`);
         await c.query(`select set_config('request.jwt.claim.sub', $1, true)`, [who.uid ?? '']);
         const out = await fn((text, params) => c.query(text, params as unknown[]));
