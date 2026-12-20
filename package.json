@@ -31,7 +31,11 @@
     "test:server": "node --test \"tests/server/*.test.ts\"",
     "build:e2e-live": "node scripts/build-e2e-live.mjs",
     "test:e2e-live": "playwright test --config playwright.live.config.ts",
-    "backend:check": "node scripts/check-backend.mjs"
+    "backend:check": "node scripts/check-backend.mjs",
+    "security:install": "sh scripts/install-scanner.sh",
+    "security:hooks": "git config --local core.hooksPath .githooks",
+    "security:scan": "node scripts/scan-secrets.mjs history",
+    "security:build": "node scripts/scan-secrets.mjs build"
   },
   "engines": {
     "node": ">=22.18.0"

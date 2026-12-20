@@ -52,7 +52,7 @@ it('recognizes security findings by kind or legacy key without including unrelat
 
 it('redacts security findings and persists aggregate-only evidence', () => {
   const findings = scanSecurityAndDocs(
-    'const token = "ghp_123456789012345678901234567890123456";',
+    'const token = "ghp_' + '123456789012345678901234567890123456";',
     'src/config.ts',
   );
   assert.ok(findings.some((finding) => finding.kind === 'secret'));

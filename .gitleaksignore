@@ -1,0 +1,4 @@
+# Only historical synthetic fixtures. New lines and future commits remain scanned.
+1a4349c3402e0bd5dd018d0ff85f68d4050ac1a8:tests/specification.test.ts:github-pat:47
+78819924fc66d936dda1d1fa8de268723b2ad821:scripts/build-e2e-live.mjs:generic-api-key:7
+53c1f8a96b3bf50ee4e56e6a726fa35c38b8a25d:package.json:generic-api-key:22

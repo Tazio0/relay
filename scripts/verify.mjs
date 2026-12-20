@@ -29,7 +29,14 @@ const rows = [];
 for (const [name, npmArgs] of steps) {
   const t0 = Date.now();
   console.log(`\n=== ${name}: npm ${npmArgs.join(' ')}`);
-  const r = spawnSync('npm', npmArgs, { stdio: 'inherit', shell: process.platform === 'win32' });
+  const env = { ...process.env };
+  if (name === 'production build' && env.GITHUB_ACTIONS === 'true') {
+    for (const key of ['GITHUB_LOGIN_CLIENT_SECRET', 'GOOGLE_LOGIN_CLIENT_SECRET', 'LINKEDIN_LOGIN_CLIENT_SECRET',
+      'GITHUB_APP_CLIENT_SECRET', 'GITHUB_APP_PRIVATE_KEY', 'GITHUB_WEBHOOK_SECRET', 'RELAY_STATE_SECRET', 'RELAY_SYNC_TOKEN']) {
+      env[key] = 'RELAY_CI_SERVER_ONLY_' + key;
+    }
+  }
+  const r = spawnSync('npm', npmArgs, { env, stdio: 'inherit', shell: process.platform === 'win32' });
   rows.push({ name, ok: r.status === 0, seconds: Math.round((Date.now() - t0) / 1000) });
 }
 
