@@ -1,5 +1,6 @@
 'use client';
 
+import { allowAttempt } from '../../live/accountSafety.ts';
 import { QRCodeSVG } from 'qrcode.react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useText } from '../preferences/Preferences.tsx';
@@ -23,11 +24,12 @@ function setupKey(uri: string) {
   return key;
 }
 
-export function TwoFactorSettings({ hasPassword }: { hasPassword: boolean }) {
+export function TwoFactorSettings({ hasPassword, reset }: { hasPassword: boolean; reset: boolean }) {
   const { auth, session, refreshSession } = useBackend();
   const tr = useText();
   const [step, setStep] = useState<Step>({ kind: 'idle' });
   const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
   const [error, setError] = useState('');
   const input = useRef<HTMLInputElement>(null);
   const enabled = session.status === 'signed-in' && session.user.twoFactorEnabled;
@@ -39,6 +41,21 @@ export function TwoFactorSettings({ hasPassword }: { hasPassword: boolean }) {
     window.addEventListener('pagehide', clear);
     return () => window.removeEventListener('pagehide', clear);
   }, [step.kind]);
+
+  async function requestPassword() {
+    if (busy || session.status !== 'signed-in') return;
+    setError('');
+    setBusy(true);
+    try {
+      const email = session.user.email;
+      if (!await allowAttempt('reset', email)) return failure({ status: 429 });
+      const redirectTo = location.origin + '/sign-in?next=%2Fapp%2Fsettings';
+      const result = await auth.requestPasswordReset({ email, redirectTo });
+      if (result.error) return failure(result.error);
+      setSent(true);
+    } catch { failure(null); }
+    finally { setBusy(false); }
+  }
 
   function start(action?: Action) {
     setError('');
@@ -103,7 +120,11 @@ export function TwoFactorSettings({ hasPassword }: { hasPassword: boolean }) {
           {(enabled ? ['replace', 'disable'] as const : ['enable'] as const).map(action =>
             <button key={action} className="btn" type="button" disabled={busy} onClick={() => start(action)}>{tr(labels[action])}</button>)}
         </div>
-      </> : <p className="muted">{tr('Manage two-step verification with your sign-in provider. Setting up an authenticator in Relay requires a Relay password.')}</p>}
+      </> : <>
+        <p className="muted">{tr('Manage two-step verification with your sign-in provider. Setting up an authenticator in Relay requires a Relay password.')}</p>
+        {reset && (sent ? <p role="status">{tr('If an account exists for that address, a reset link is on its way.')}</p>
+          : <button className="btn" type="button" disabled={busy} onClick={() => void requestPassword()}>{tr('Send reset link')}</button>)}
+      </>}
     </>}
     {(step.kind === 'password' || step.kind === 'pair') && <form className="stack" onSubmit={submit}>
       {step.kind === 'pair' ? <>

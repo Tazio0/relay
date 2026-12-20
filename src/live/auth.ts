@@ -49,18 +49,19 @@ function denied(error: unknown) {
 }
 
 /** The SDK can reuse an unexpired JWT. Confirm its owner against the current cookie session. */
-export async function confirmedUser(auth: SessionReader) {
+export async function confirmedUser(auth: SessionReader, expired?: () => void) {
   const { data, error } = await auth.getSession();
   const id = data?.session?.user?.id;
   if (error) {
-    if (denied(error)) return null;
+    if (denied(error)) { expired?.(); return null; }
     throw new Error('Session check unavailable');
   }
-  if (!id) return null;
+  if (!id) { expired?.(); return null; }
   const current = await auth.$fetch('/get-session').catch((e: unknown) => {
     if (denied(e)) return null;
     throw new Error('Session check unavailable');
   }) as { session?: { createdAt?: string }; user?: { id?: unknown; email?: unknown; emailVerified?: unknown; twoFactorEnabled?: unknown } } | null;
+  if (current === null) { expired?.(); return null; }
   if (current?.user?.id !== id) return null;
   return {
     id, email: typeof current.user.email === 'string' ? current.user.email : '',

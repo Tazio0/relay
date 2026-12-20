@@ -164,6 +164,6 @@ export function LoginMethods() {
       </button>)}</div>
       {error && <p role="alert">{t('Unable to link this account. Please try again.')}</p>}
     </section>}
-    {verified && methods.totp && <TwoFactorSettings hasPassword={linked.includes('credential')} />}
+    {verified && methods.totp && <TwoFactorSettings reset={methods.reset} hasPassword={linked.includes('credential')} />}
   </>;
 }

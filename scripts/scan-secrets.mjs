@@ -25,6 +25,15 @@ function checkCanary(folder) {
 }
 
 const mode = process.argv[2];
+if (mode === 'staged' || mode === 'history') {
+  // Also reject credential containers that are empty, binary, or use unknown formats.
+  const files = spawnSync('git', ['ls-files', '--cached', '-z'], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+  if (files.status !== 0) throw Error('Could not inspect tracked filenames.');
+  const sensitive = /(?:^|\/)(?:\.env(?:\.[^/]+)?|\.secrets\/.*|\.aws\/credentials|\.npmrc|credentials\.json|[^/]+\.(?:key|pem|pfx|p12|jks))$/i;
+  if (files.stdout.split('\0').some(file => sensitive.test(file) && file !== '.env.example')) {
+    throw Error('A credential file is tracked. Keep local credentials outside version control.');
+  }
+}
 if (mode === 'staged') {
   check(['git', '--pre-commit', '--staged', '.']);
 } else if (mode === 'history') {

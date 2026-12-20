@@ -38,10 +38,13 @@ it('checks the cookie session through Amplify before trusting a cached identity'
   const { auth } = browserClient({ configured: true, url: 'http://localhost:4555', key: 'test' });
   const reader = { $fetch: auth.$fetch, getSession: async () => ({ data: { session: { user: cached } }, error: null }) };
   assert.deepEqual(await confirmedUser(reader), { ...user, emailVerified: false, signedInAt: 0 });
+  let expired = 0;
   response = null;
-  assert.equal(await confirmedUser(reader), null);
+  assert.equal(await confirmedUser(reader, () => expired++), null);
+  assert.equal(expired, 1);
   response = { user: { id: 'two' } };
-  assert.equal(await confirmedUser(reader), null);
+  assert.equal(await confirmedUser(reader, () => expired++), null);
+  assert.equal(expired, 1);
 });
 
 it('Amplify returns a second step without a session and sends codes only to the verification endpoint', async t => {

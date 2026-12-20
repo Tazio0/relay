@@ -148,6 +148,10 @@ test('social-only accounts get provider guidance and no unusable enrollment form
   await page.goto('/app/settings');
   await expect(page.getByText(/Manage two-step verification with your sign-in provider/)).toBeVisible();
   await expect(button(page, 'Set up authenticator')).toHaveCount(0);
+  const reset = page.waitForRequest('**/auth/request-password-reset');
+  await button(page, 'Send reset link').click();
+  expect((await reset).postDataJSON().redirectTo).toBe(new URL('/sign-in?next=%2Fapp%2Fsettings', page.url()).href);
+  await expect(page.getByText(/a reset link is on its way/)).toBeVisible();
 });
 
 test('a backend without password reset delivery never reports a sent link', async ({ page }) => {

@@ -99,7 +99,7 @@ A Gmail address works with a Relay password. **Continue with Google** uses a sep
 
 After signing in with a password, someone whose Relay account is linked to GitHub can continue with that account or sign out and create a separate one with another email. The original account keeps its workspaces. If you originally used GitHub and have no password, choose **Continue with GitHub**.
 
-**Forgot your password?** asks Amplify to send a one-time link. Check the inbox for your account email, including spam, or Mailpit when running locally. Use the link within an hour and sign in with the new password. Amplify limits repeat sends to about one per minute.
+**Forgot your password?** asks Amplify to send a one-time link. Check the inbox for your account email, including spam, or Mailpit when running locally. Use the link within an hour and sign in with the new password. Relay budgets three reset requests per email per hour on hosted forms. Amplify also limits repeat sends.
 
 For password sign-ins, open **Settings → Two-step verification → Set up authenticator**. Enter your current Relay password, scan the QR code or enter the setup key in an authenticator app, then verify a six-digit code. Save the one-time backup codes somewhere separate from your phone. You can replace the codes or turn off verification with your password in Settings. Each replacement invalidates all older backup codes. Social sign-ins use the provider’s own MFA settings.
 
@@ -131,20 +131,21 @@ Use the branch selector in **Inspect** to browse another branch independently of
 
 ## Sessions and request limits
 
-Signing out closes open workspaces and stops assistant sharing in other tabs on the same origin. A successful password reset asks other signed-in tabs to confirm their session again. Relay also checks on focus, when a tab becomes visible, and every minute while visible. It hides private content if Amplify cannot confirm the same user. A changed membership or repository list ends the assistant connection. Review the updated summary before sharing again.
+A verified session takes you straight from **Sign in** or **Create an account** to your workspaces or a validated return destination. A fresh password login can still offer the GitHub account choice. Reset links still open the new password form. Relay removes the reset token from the address bar as soon as it reads the link.
 
-When an administrator changes a provider client ID, users need to grant repository access again. A cancelled or failed grant also clears the previous grant for that provider. A password reset link is removed from the address bar once read. If you reload the reset screen before submitting, open the link again.
+Relay keeps an active account signed in across browser restarts. After 30 days of inactivity the browser session expires. Signing out clears local access in other open tabs. A password reset ends the account’s sessions. If the connection drops, Relay hides private content and retries automatically.
 
-The server uses the following initial limits per signed-in account per running worker. They apply across workspaces. An HTTP 429 response includes `Retry-After` in seconds.
+Open **Settings → Signed-in devices** to review recent sign-ins, end a particular session or sign out everywhere. Reviewing active sessions requires a sign-in within the last 15 minutes. Verify your email and enroll an authenticator before creating invitations, changing other members’ access, or connecting and disconnecting repositories.
 
-| Operation | Requests per rolling minute |
-| --- | ---: |
-| Assistant questions | 10, one at a time |
-| Repository consent starts | 15 |
-| Repository provider actions | 90 |
-| Manual or browser-triggered sync | 60 |
+| Operation | Shared limit per account |
+| --- | --- |
+| Assistant questions | 10 per minute, one at a time per worker |
+| Repository consent and administration checks | 15 per minute |
+| Provider requests and history checks | 90 per minute |
+| Manual sync requests and runs | 10 per minute each |
+| Join links | 10 per hour across all workspaces |
 
-The AI route also honours provider cooldowns. A worker restart resets its counters. Separate workers have separate counters. For a shared production quota, configure an edge or shared-store limit during deployment. The limits above do not cover Amplify’s own sign-in endpoints, webhooks or scheduled syncs.
+Shared limits use PostgreSQL. HTTP 429 responses include `Retry-After` in seconds. The assistant also honors provider cooldowns. Scheduled syncs and webhooks use their own authentication. See [security controls and release checks](docs/security.md) for hosted form limits, provider constraints, the OWASP checklist and local secret scanning.
 
 ## Verify
 

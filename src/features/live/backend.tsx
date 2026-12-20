@@ -73,8 +73,9 @@ export function BackendProvider({ children }: { children: ReactNode }) {
     const current = ++generation.current;
     if (!built?.auth || !config.configured) return;
     let user;
+    let expired = false;
     try {
-      user = await confirmedUser(built.auth);
+      user = await confirmedUser(built.auth, () => { expired = true; });
     } catch {
       if (generation.current === current) setSession({ status: 'unavailable' });
       return;
@@ -100,6 +101,8 @@ export function BackendProvider({ children }: { children: ReactNode }) {
     if (!user && (signedIn.current || last)) {
       // Remove private content now, but let the browser process Set-Cookie before navigating.
       setSession({ status: 'loading' });
+      // Leave another tab's new identity alone when just the cached user ID differs.
+      if (expired) capSessionCookies(config.url, 0);
       recordActivity(0);
       await clearProviderCookies();
       if (generation.current !== current) return;
