@@ -1,5 +1,6 @@
 'use client';
 
+import type { AuthClientApi, TwoFactorApi } from '@aws-amplifygen3/auth-js';
 import { Icon } from '../ui/Icon.tsx';
 import { useText } from '../preferences/Preferences.tsx';
 import { browserClient, confirmedUser } from '../../live/auth.ts';
@@ -17,8 +18,9 @@ type AuthResult = { data?: unknown; error: AuthError | null };
 export interface AuthPort {
   listAccounts(): Promise<{data: {accounts: {providerId: string}[]} | null; error: AuthError | null}>;
   linkAccount(p: {provider: SignInProvider; callbackURL: string}): Promise<{data?: {url:string|null} | null;error:unknown}>;
-  getMethods(): Promise<{data: {emailAndPassword?: {requireEmailVerification: boolean}; social: {id:string}[]; oauth: {id:string}[]} | null}>;
-  signIn: { social(p: {provider:SignInProvider;callbackURL:string}): Promise<{data?:{url:string|null};error:unknown}>; email(p: { email: string; password: string }): Promise<AuthResult> };
+  getMethods: AuthClientApi['getMethods'];
+  twoFactor: Pick<TwoFactorApi, 'enable' | 'verifyTotp' | 'verifyBackupCode' | 'generateBackupCodes' | 'disable'>;
+  signIn: { social(p: {provider:SignInProvider;callbackURL:string}): Promise<{data?:{url:string|null};error:unknown}>; email: AuthClientApi['signIn']['email'] };
   signUp: { email(p: { email: string; password: string; name?: string; callbackURL?: string }): Promise<AuthResult> };
   signOut(): Promise<{ error: { message?: string } | null }>;
   $fetch(path: string): Promise<unknown>;
@@ -27,7 +29,7 @@ export interface AuthPort {
   resetPassword(p: { token: string; newPassword: string }): Promise<AuthResult>;
 }
 
-export type SessionState = { status: 'loading' } | { status: 'signed-out' } | { status: 'signed-in'; user: { id: string; email: string } };
+export type SessionState = { status: 'loading' } | { status: 'signed-out' } | { status: 'signed-in'; user: { id: string; email: string; twoFactorEnabled: boolean } };
 
 type Backend = { api: LiveApi; auth: AuthPort; session: SessionState; refreshSession: () => Promise<void> };
 const Ctx = createContext<Backend | null>(null);

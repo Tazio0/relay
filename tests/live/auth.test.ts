@@ -26,7 +26,7 @@ for (const [provider, url] of [
 
 it('checks the cookie session through Amplify before trusting a cached identity', async t => {
   const cached = { id: 'one', email: 'old@example.org' };
-  const user = { id: 'one', email: 'fresh@example.org' };
+  const user = { id: 'one', email: 'fresh@example.org', twoFactorEnabled: true };
   let response: unknown = { user };
   t.mock.method(globalThis, 'fetch', async (input: string, init: RequestInit) => {
     assert.equal(new URL(input).pathname, '/auth/get-session');
@@ -42,4 +42,35 @@ it('checks the cookie session through Amplify before trusting a cached identity'
   assert.equal(await confirmedUser(reader), null);
   response = { user: { id: 'two' } };
   assert.equal(await confirmedUser(reader), null);
+});
+
+it('Amplify returns a second step without a session and sends codes only to the verification endpoint', async t => {
+  const paths: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (input: string, init: RequestInit) => {
+    const url = new URL(input);
+    assert.equal(url.search, '');
+    assert.equal(init.cache, 'no-store');
+    assert.equal(init.redirect, 'error');
+    assert.equal(init.method, 'POST');
+    paths.push(url.pathname);
+    if (url.pathname === '/auth/sign-in/email') {
+      return Response.json({ twoFactorRedirect: true, twoFactorMethods: ['totp'] });
+    }
+    const backup = url.pathname.endsWith('verify-backup-code');
+    assert.deepEqual(JSON.parse(String(init.body)), { code: backup ? 'backup-test' : '001234', trustDevice: false });
+    return Response.json({ code: backup ? 'INVALID_BACKUP_CODE' : 'INVALID_CODE', message: 'Invalid code' }, { status: 401 });
+  });
+  const { auth } = browserClient({ configured: true, url: 'http://localhost:4555', key: 'test' });
+  const result = await auth.signIn.email({ email: 'test@example.org', password: 'example-password' });
+  assert.equal(result.error, null);
+  assert.equal(result.data.twoFactorRedirect, true);
+  assert.deepEqual(result.data.twoFactorMethods, ['totp']);
+  assert.equal(result.data.session, null);
+  const app = await auth.twoFactor.verifyTotp({ code: '001234', trustDevice: false });
+  assert.equal(app.error?.status, 401);
+  assert.equal(app.data.session, null);
+  const backup = await auth.twoFactor.verifyBackupCode({ code: 'backup-test', trustDevice: false });
+  assert.equal(backup.error?.status, 401);
+  assert.equal(backup.data.session, null);
+  assert.deepEqual(paths, ['/auth/sign-in/email', '/auth/two-factor/verify-totp', '/auth/two-factor/verify-backup-code']);
 });

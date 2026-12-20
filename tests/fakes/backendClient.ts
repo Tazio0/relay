@@ -33,6 +33,13 @@ export function createClient(url: string, _publishableKey: string, _options?: un
   };
 
   const auth = {
+    twoFactor: {
+      enable: (p: unknown) => post('/auth/two-factor/enable', p),
+      verifyTotp: (p: unknown) => credential('/auth/two-factor/verify-totp', p),
+      verifyBackupCode: (p: unknown) => credential('/auth/two-factor/verify-backup-code', p),
+      generateBackupCodes: (p: unknown) => post('/auth/two-factor/generate-backup-codes', p),
+      disable: (p: unknown) => post('/auth/two-factor/disable', p),
+    },
     listAccounts: () => post('/auth/list-accounts', {}),
     linkAccount: (p: { provider: string; callbackURL: string }) => post('/auth/link-social',p),
     getMethods: () => post('/auth/methods', {}),

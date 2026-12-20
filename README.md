@@ -95,9 +95,13 @@ This check uses anonymous, read-only GitHub requests and Relay’s default branc
 
 ## Check sign-in configuration
 
+A Gmail address works with a Relay password. **Continue with Google** uses a separate Google OAuth registration and appears only when the backend advertises it.
+
 After signing in with a password, someone whose Relay account is linked to GitHub can continue with that account or sign out and create a separate one with another email. The original account keeps its workspaces. If you originally used GitHub and have no password, choose **Continue with GitHub**.
 
 **Forgot your password?** asks Amplify to send a one-time link. Check the inbox for your account email, including spam, or Mailpit when running locally. Use the link within an hour and sign in with the new password. Amplify limits repeat sends to about one per minute.
+
+For password sign-ins, open **Settings → Two-step verification → Set up authenticator**. Enter your current Relay password, scan the QR code or enter the setup key in an authenticator app, then verify a six-digit code. Save the one-time backup codes somewhere separate from your phone. You can replace the codes or turn off verification with your password in Settings. Each replacement invalidates all older backup codes. Social sign-ins use the provider’s own MFA settings.
 
 Run `npm run auth:check` in the project folder to check local settings for each sign-in and repository connection separately. It prints missing variable names and never contacts a provider. Follow the [registration steps](docs/preview.md#sign-in-and-repository-access) before running `npm run auth:configure`. A temporary error loading sign-in methods can now be retried without losing the email address you entered.
 

@@ -19,6 +19,10 @@
         "enabled": true,
         "minPasswordLength": 12
       },
+      // Opt-in password protection through an authenticator app and one-time backup codes.
+      "plugins": {
+        "twoFactor": { "enabled": true }
+      },
       "account": {
         "accountLinking": {
           "enabled": true

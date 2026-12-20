@@ -68,3 +68,20 @@ test('Google and LinkedIn can be configured independently without replacing GitH
   assert.notEqual(run({LINKEDIN_LOGIN_CLIENT_ID:'bad?id'}).status,0);
   assert.equal(readFileSync(file,'utf8'),saved);
 });
+
+test('Relay enables authenticator MFA and preserves it when registering Google sign-in', async t => {
+  const ts = (await import('typescript')).default;
+  const cwd = mkdtempSync(join(tmpdir(), 'relay-mfa-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const file = join(cwd, 'amplify.jsonc');
+  writeFileSync(file, readFileSync('amplify.jsonc'));
+  const result = spawnSync(process.execPath, [resolve('scripts/configure-auth.mjs')], {
+    cwd, encoding: 'utf8', env: { GOOGLE_LOGIN_CLIENT_ID: 'test.apps.googleusercontent.com' }, timeout: 15000,
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const { auth } = ts.parseConfigFileTextToJson(file, readFileSync(file, 'utf8')).config.backend;
+  assert.equal(auth.socialProviders.google.clientId, 'test.apps.googleusercontent.com');
+  assert.equal(auth.emailAndPassword.enabled, true);
+  assert.equal(auth.plugins.twoFactor.enabled, true);
+  assert.notEqual(auth.plugins.twoFactor.otp?.enabled, true);
+});

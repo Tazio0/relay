@@ -6,6 +6,7 @@ import { accountDestination } from '../../live/nav.ts';
 import { liveConfig } from '../../live/config.ts';
 import { afterSocialLogin, consentUrl, names, signInProviders, type SignInProvider } from '../../live/providers.ts';
 import { useText } from '../preferences/Preferences.tsx';
+import { TwoFactorSettings } from './TwoFactorSettings.tsx';
 import { useBackend, type AuthPort } from './backend.tsx';
 
 // Cross-origin Amplify sign-ins land on / before the SDK exchanges its one-time code
@@ -40,7 +41,7 @@ export async function linkedProviders(auth: AuthPort) {
 export function useMethods(withAccounts: boolean, activeScreen = true) {
   const { auth } = useBackend();
   const [attempt, setAttempt] = useState(0);
-  const [methods, setMethods] = useState<{ enabled: SignInProvider[]; linked: string[]; verifyEmail: boolean } | null>(null);
+  const [methods, setMethods] = useState<{ enabled: SignInProvider[]; linked: string[]; verifyEmail: boolean; reset: boolean; totp: boolean } | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   useEffect(() => {
     if (!activeScreen) return;
@@ -52,12 +53,16 @@ export function useMethods(withAccounts: boolean, activeScreen = true) {
       const entries = data.social;
       const enabled = signInProviders.filter(p => entries.some(item => item.id === p));
       let linked: string[] = [];
-      if (withAccounts && enabled.length) {
+      const totp = data.twoFactor?.totp === true;
+      if (withAccounts && (totp || enabled.length)) {
         const accounts = await linkedProviders(auth);
         if (!accounts) throw new Error('accounts');
         linked = accounts;
       }
-      if (active) setMethods({ enabled, linked, verifyEmail: data.emailAndPassword?.requireEmailVerification === true });
+      if (active) setMethods({
+        enabled, linked, totp, verifyEmail: data.emailAndPassword?.requireEmailVerification === true,
+        reset: data.emailAndPassword?.passwordReset !== false,
+      });
     })().catch(() => { if (active) setUnavailable(true); });
     return () => { active = false; };
   }, [auth, attempt, withAccounts, activeScreen]);
@@ -146,15 +151,18 @@ export function LoginMethods() {
     setError(true);
   }
   if (unavailable) return <section className="stack card"><h2>{t('Sign-in methods')}</h2><MethodsRetry retry={retry} /></section>;
-  if (!methods?.enabled.length) return null;
+  if (!methods) return null;
   const { enabled: available, linked } = methods;
-  return <section className="stack card">
-    <h2>{t('Sign-in methods')}</h2>
-    <p className="muted">{t('Add another way to sign in to this account. Repository access is separate.')}</p>
-    <div className="btn-row">{available.map(p => <button type="button" className="btn btn-quiet" key={p}
-      disabled={pending || linked.includes(p)} onClick={() => void link(p)}>
-      <ProviderMark provider={p} />{names[p]} · {t(linked.includes(p) ? 'Linked' : 'Link account')}
-    </button>)}</div>
-    {error && <p role="alert">{t('Unable to link this account. Please try again.')}</p>}
-  </section>;
+  return <>
+    {available.length > 0 && <section className="stack card">
+      <h2>{t('Sign-in methods')}</h2>
+      <p className="muted">{t('Add another way to sign in to this account. Repository access is separate.')}</p>
+      <div className="btn-row">{available.map(p => <button type="button" className="btn btn-quiet" key={p}
+        disabled={pending || linked.includes(p)} onClick={() => void link(p)}>
+        <ProviderMark provider={p} />{names[p]} · {t(linked.includes(p) ? 'Linked' : 'Link account')}
+      </button>)}</div>
+      {error && <p role="alert">{t('Unable to link this account. Please try again.')}</p>}
+    </section>}
+    {methods.totp && <TwoFactorSettings hasPassword={linked.includes('credential')} />}
+  </>;
 }

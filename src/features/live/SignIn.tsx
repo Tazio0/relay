@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { accountDestination } from '../../live/nav.ts';
 import { Notice, Wordmark } from '../ui/primitives.tsx';
 import { linkedProviders, ProviderMark, SocialLogin, useMethods } from './SocialLogin.tsx';
+import { SecondStep } from './SecondStep.tsx';
 import { canSaveSession } from '../../live/auth.ts';
 import { BackendProvider, endSession, notifySessionChange, useBackend, type AuthError } from './backend.tsx';
 
@@ -25,11 +26,12 @@ function Form() {
   const [msg, setMsg] = useState<{ tone: 'err' | 'ok'; text: string } | null>(null);
   const [next, setNext] = useState('/app');
   const [githubUser, setGithubUser] = useState<string | null>(null);
+  const [challenge, setChallenge] = useState<{ authenticator: boolean } | null>(null);
   const [token, setToken] = useState<string | null>(null);
 
-  const credentials = mode === 'sign-in' || mode === 'sign-up';
+  const credentials = !challenge && (mode === 'sign-in' || mode === 'sign-up');
   const newPassword = mode === 'sign-up' || mode === 'reset';
-  const options = useMethods(false, credentials && session.status === 'signed-out');
+  const options = useMethods(false, (credentials || mode === 'forgot') && session.status === 'signed-out');
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
@@ -55,7 +57,7 @@ function Form() {
   }, []);
 
   function switchMode(nextMode: Mode) {
-    setPassword(''); setToken(null); setReveal(false); setMsg(null); setMode(nextMode);
+    setChallenge(null); setPassword(''); setToken(null); setReveal(false); setMsg(null); setMode(nextMode);
     const query = new URLSearchParams();
     if (next !== '/app') query.set('next', next);
     if (nextMode !== 'sign-in') query.set('mode', nextMode);
@@ -111,6 +113,32 @@ function Form() {
     setMsg({ tone: 'err', text });
   }
 
+  async function finishCredentials(verify?: boolean, verifiedId?: string) {
+    // A successful registration and saving a usable session are separate steps.
+    // Never submit another registration or promise an email on a session failure.
+    const active = await auth.getSession().catch(() => null);
+    if (!active || active.error || !active.data.session?.user?.id ||
+        (verifiedId && active.data.session.user.id !== verifiedId)) {
+      switchMode('sign-in');
+      setMsg(verify && active && !active.error
+        ? { tone: 'ok', text: 'Check your email for a verification link, then sign in.' }
+        : { tone: 'err', text: 'Your session could not be saved. Allow cookies and try again.' });
+      return;
+    }
+    if (mode === 'sign-in') {
+      // Only inspect the authenticated user's own methods. An address alone
+      // must never be enough to discover a GitHub link.
+      setPassword('');
+      const accounts = await linkedProviders(auth);
+      if (!accounts || accounts.includes('github')) {
+        setGithubUser(accounts ? active.data.session.user.id : null);
+        await refreshSession();
+        return;
+      }
+    }
+    window.location.replace(next);
+  }
+
   async function submit(ev: FormEvent<HTMLFormElement>) {
     ev.preventDefault();
     if (busy) return;
@@ -137,32 +165,25 @@ function Form() {
       if (credentials) {
         const account = { email: address, password: secret };
         const verify = mode === 'sign-up' && options.methods?.verifyEmail;
-        const result = mode === 'sign-in' ? await auth.signIn.email(account)
-          : await auth.signUp.email(verify ? { ...account, callbackURL: back.href } : account);
-        if (result.error) return failure(result.error);
-        // A successful registration and saving a usable session are separate steps.
-        // Never submit another registration or promise an email on a session failure.
-        const active = await auth.getSession().catch(() => null);
-        if (!active || active.error || !active.data.session?.user?.id) {
-          switchMode('sign-in');
-          setMsg(verify && active && !active.error
-            ? { tone: 'ok', text: 'Check your email for a verification link, then sign in.' }
-            : { tone: 'err', text: 'Your session could not be saved. Allow cookies and try again.' });
-          return;
-        }
         if (mode === 'sign-in') {
-          // Only inspect the authenticated user's own methods. An address alone
-          // must never be enough to discover a GitHub link.
-          setPassword('');
-          const accounts = await linkedProviders(auth);
-          if (!accounts || accounts.includes('github')) {
-            setGithubUser(accounts ? active.data.session.user.id : null);
-            await refreshSession();
+          const result = await auth.signIn.email(account);
+          if (result.error) return failure(result.error);
+          if (result.data?.twoFactorRedirect) {
+            setPassword('');
+            const methods = result.data.twoFactorMethods;
+            setChallenge({ authenticator: !methods?.length || methods.includes('totp') });
             return;
           }
+        } else {
+          const result = await auth.signUp.email(verify ? { ...account, callbackURL: back.href } : account);
+          if (result.error) return failure(result.error);
         }
-        window.location.replace(next);
+        await finishCredentials(verify);
       } else if (mode === 'forgot') {
+        if (options.methods?.reset === false) {
+          setMsg({ tone: 'err', text: 'Password reset emails are unavailable on this deployment.' });
+          return;
+        }
         const r = await auth.requestPasswordReset({ email: address, redirectTo: back.href });
         if (r.error) return failure(r.error);
         setMsg({ tone: 'ok', text: 'If an account exists for that address, a reset link is on its way.' });
@@ -200,6 +221,13 @@ function Form() {
       </div>
     );
   }
+
+  if (challenge) return <SecondStep authenticator={challenge.authenticator}
+    onBack={expired => {
+      switchMode('sign-in');
+      if (expired) setMsg({ tone: 'err', text: 'Verification expired. Sign in again.' });
+    }}
+    onVerified={id => finishCredentials(false, id)} />;
 
   const suggestAccount = mode === 'sign-in' && (msg?.text === duplicateEmail || msg?.text === wrongCredentials);
   return (

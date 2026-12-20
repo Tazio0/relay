@@ -35,9 +35,12 @@ export async function confirmedUser(auth: SessionReader) {
   const { data, error } = await auth.getSession();
   const id = data?.session?.user?.id;
   if (error || !id) return null;
-  const current = await auth.$fetch('/get-session') as { user?: { id?: unknown; email?: unknown } } | null;
+  const current = await auth.$fetch('/get-session') as { user?: { id?: unknown; email?: unknown; twoFactorEnabled?: unknown } } | null;
   if (current?.user?.id !== id) return null;
-  return { id, email: typeof current.user.email === 'string' ? current.user.email : '' };
+  return {
+    id, email: typeof current.user.email === 'string' ? current.user.email : '',
+    twoFactorEnabled: current.user.twoFactorEnabled === true,
+  };
 }
 
 // The SDK falls back to in-memory storage when cookies are blocked. A redirect
