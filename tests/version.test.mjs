@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { it } from 'node:test';
+import { URL } from 'node:url';
 import pkg from '../package.json' with { type: 'json' };
 
 it('keeps the application, lockfile, release notes and version tags aligned', () => {
