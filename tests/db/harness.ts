@@ -58,11 +58,20 @@ function migrationFiles(): string[] {
   return readdirSync(dir).filter((f) => /^\d{14}_[a-z0-9_]+\.sql$/.test(f)).sort();
 }
 
-async function apply(admin: Query): Promise<void> {
+type UpgradeFixture = { before: string; seed: (query: Query) => Promise<void> };
+
+async function apply(admin: Query, fixture?: UpgradeFixture): Promise<void> {
   await admin(readFileSync(join(ROOT, 'tests', 'db', 'emulation.sql'), 'utf8'));
-  for (const f of migrationFiles()) {
+  const files = migrationFiles();
+  if (fixture && !files.includes(fixture.before)) throw new Error('Unknown upgrade boundary: ' + fixture.before);
+  for (const f of files) {
     const sql = readFileSync(join(ROOT, 'migrations', f), 'utf8');
     try {
+      if (fixture?.before === f) {
+        await admin('begin');
+        await fixture.seed(admin);
+        await admin('commit');
+      }
       await admin('begin');
       await admin(sql);
       await admin('commit');
@@ -103,7 +112,25 @@ function wrap(pool: pg.Pool, stop: () => Promise<void>): Db {
   };
 }
 
-export async function startDb(): Promise<Db> {
+async function initialize(pool: pg.Pool, db: Db, fixture?: UpgradeFixture): Promise<Db> {
+  try {
+    await serialized(async () => {
+      // Transactions and the fixture's session claims must stay on one connection.
+      const client = await pool.connect();
+      try {
+        await apply((text, params) => client.query(text, params), fixture);
+      } finally {
+        client.release();
+      }
+    });
+    return db;
+  } catch (e) {
+    await db.stop();
+    throw e;
+  }
+}
+
+export async function startDb(fixture?: UpgradeFixture): Promise<Db> {
   const url = process.env.RELAY_TEST_DATABASE_URL;
   if (url) {
     const name = `relay_test_${Date.now().toString(36)}_${Math.floor(Math.random() * 1e6)}`;
@@ -130,8 +157,7 @@ export async function startDb(): Promise<Db> {
         await root.end();
       }
     });
-    await serialized(() => apply(db.admin));
-    return db;
+    return initialize(pool, db, fixture);
   }
 
   const bin = findBinDir();
@@ -156,11 +182,5 @@ export async function startDb(): Promise<Db> {
     try { run(join(bin, 'pg_ctl'), ['-D', data, '-m', 'immediate', '-w', 'stop']); } catch { /* already stopped */ }
     rmSync(dir, { recursive: true, force: true });
   });
-  try {
-    await serialized(() => apply(db.admin));
-  } catch (e) {
-    await db.stop();
-    throw e;
-  }
-  return db;
+  return initialize(pool, db, fixture);
 }

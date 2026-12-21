@@ -74,8 +74,8 @@ jobs:
       # The test databases share cluster-level roles, so avoid a race on first creation.
       - run: node --test --test-concurrency=1 tests/db/rls.test.ts
       - run: npx --no-install playwright install --with-deps chromium
-      - run: npm run verify
-      - run: npm run security:build
+      - run: npm run verify -- --amplify
+      - run: npm run security:build -- --amplify
 
   release:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'

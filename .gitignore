@@ -4,6 +4,7 @@ dist/
 .next-dev/
 .next-live/
 .amplify/
+.open-next/
 .test-build/
 out/
 coverage/

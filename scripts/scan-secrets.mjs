@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -14,13 +14,55 @@ function scan(args, input) {
 function check(args) {
   if (scan(args)) throw Error('Possible credential detected. Inspect locally with Gitleaks --redact=100 and rotate any exposed secret.');
 }
-function checkCanary(folder) {
+function checkFile(path, forbidden) {
+  const bytes = readFileSync(path);
+  if (bytes.includes('RELAY_CI_SERVER_ONLY_') || forbidden.some(value => bytes.includes(value))) {
+    throw Error('A server-only value reached the build output.');
+  }
+}
+function checkCanary(folder, forbidden = []) {
   for (const entry of readdirSync(folder, { withFileTypes: true })) {
     const path = join(folder, entry.name);
-    if (entry.isDirectory()) checkCanary(path);
-    else if (entry.isFile() && readFileSync(path).includes('RELAY_CI_SERVER_ONLY_')) {
-      throw Error('A server-only environment variable reached the browser bundle.');
+    if (entry.isDirectory()) checkCanary(path, forbidden);
+    else if (entry.isFile()) checkFile(path, forbidden);
+  }
+}
+
+function manifest(path) {
+  try { return JSON.parse(readFileSync(path, 'utf8')); }
+  catch { throw Error('Missing or invalid Next.js build manifest.'); }
+}
+
+function checkAmplify() {
+  const server = '.amplify/compute/default';
+  const prerender = '.next/prerender-manifest.json';
+  const actions = '.next/server/server-reference-manifest.json';
+  const preview = manifest(join(server, prerender)).preview;
+  const actionKey = manifest(join(server, actions)).encryptionKey;
+  const previewKeys = [preview?.previewModeSigningKey, preview?.previewModeEncryptionKey];
+  const keys = [...previewKeys, actionKey];
+  if (keys.some(key => typeof key !== 'string' || key.length < 32)) throw Error('Unexpected Next.js key format.');
+  checkCanary('.amplify/static', keys);
+  checkFile('.amplify/deployment-manifest.json', keys);
+  checkCanary('.amplify/compute');
+  check(['dir', '.amplify/static']);
+  check(['dir', '.amplify/deployment-manifest.json']);
+
+  // Next generates fresh server keys on every build. Mask only those values in
+  // their expected server files, leaving all other files and fields scannable.
+  const dir = mkdtempSync(join(tmpdir(), 'relay-compute-'));
+  try {
+    cpSync('.amplify/compute', dir, { recursive: true });
+    for (const [file, values] of [[prerender, previewKeys], [actions, [actionKey]], ['index.mjs', keys]]) {
+      const path = join(dir, 'default', file);
+      let source = readFileSync(path, 'utf8');
+      for (const value of values) source = source.replaceAll(value, '[generated]');
+      writeFileSync(path, source);
     }
+    checkCanary(dir, keys);
+    check(['dir', dir]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 }
 
@@ -55,5 +97,6 @@ if (mode === 'staged') {
     checkCanary(folder);
     check(['dir', folder]);
   }
+  if (process.argv.includes('--amplify')) checkAmplify();
 } else throw Error('Expected staged, history or build.');
 console.log('Credential scan passed (' + mode + ').');

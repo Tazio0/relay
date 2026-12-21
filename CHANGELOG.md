@@ -1,8 +1,20 @@
 # Relay release history
 
+## 1.0.0
+
+Relay tracks the impact of changes across a workspace and checks release evidence against the selected GitHub branch and commit. This version brings the account, repository and security changes from 0.3.0-rc.1 into the first stable release build.
+
+- Sign up with email or GitHub. Return directly to your workspace while signed in. Google and LinkedIn require separate provider configuration.
+- Reset a password by email, enroll an authenticator, save backup codes and review or revoke sessions. Active sessions renew for up to 30 days at a time.
+- Verify your email and enroll an authenticator before managing invitations and repository connections.
+
+### Upgrading from 0.2.0
+
+Review the [preview and recovery steps](docs/preview.md) and [security checks](docs/security.md) before promotion. Apply the four migrations from 20261220120000 through 20261220140000 with the matching Amplify auth configuration. The upgrade disconnects non-GitHub repositories, removes access grants and retains historical records. A web rollback alone cannot reverse those database changes.
+
 ## 0.3.0-rc.1
 
-Release candidate for hosted verification. Production rollout is pending.
+Release candidate for hosted verification.
 
 - Simplified signup and recovery. Existing sessions return directly to the workspace. Password sign-in keeps the choice for a GitHub-linked account.
 - Added 30-day rolling sessions, device review and revocation, recent sign-ins, authenticator enrollment and one-time backup codes.
