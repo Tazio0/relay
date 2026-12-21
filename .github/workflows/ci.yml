@@ -1,9 +1,51 @@
 name: CI
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '23 5 * * *'
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm run security:install
+      - run: npm run security:scan
+      - run: npm audit --audit-level=high
+
+  codeql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          languages: javascript-typescript
+          build-mode: none
+          queries: security-extended
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          upload: never
+          output: codeql-results
+      - name: Block high or critical results without printing source
+        run: node scripts/check-codeql.mjs codeql-results
+
   check:
+    needs: security
+    timeout-minutes: 35
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -20,13 +62,28 @@ jobs:
     env:
       RELAY_TEST_DATABASE_URL: postgres://postgres:relay_ci_test_only@localhost:5432/postgres
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'
           cache: npm
-      - run: npm ci
+      - run: npm run security:install
+      - run: npm ci --ignore-scripts
       # The test databases share cluster-level roles, so avoid a race on first creation.
       - run: node --test --test-concurrency=1 tests/db/rls.test.ts
-      - run: npx playwright install --with-deps chromium
-      - run: npm run verify
+      - run: npx --no-install playwright install --with-deps chromium
+      - run: npm run verify -- --amplify
+      - run: npm run security:build -- --amplify
+
+  release:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: [security, codeql, check]
+    permissions: {}
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 5
+    steps:
+      - name: Record the approved revision for the separate Amplify release
+        run: echo "Verified revision $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"

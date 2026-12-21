@@ -3,7 +3,7 @@ import { it } from 'node:test';
 import { diagnose, pipelineJobs, pushEvents, projectTree } from '../../src/server/project.ts';
 import { classes, packages, declarations, folders } from '../../src/server/diagrams.ts';
 import { inspect } from '../../src/server/inspect.ts';
-import { projectChecks, result } from '../../src/domain/project.ts';
+import { result } from '../../src/domain/project.ts';
 import { train, type Card } from '../../src/domain/suggestions.ts';
 import type { ServiceDb } from '../../src/server/serviceDb.ts';
 import type { Read } from '../../src/server/providerRepos.ts';
@@ -45,6 +45,8 @@ it('initial scan checks the exact SHA, newest run and conventions without readin
 });
 it('draws folders from metadata and types from bounded source without returning source literals', async () => {
   const data = await projectTree(opts, head);
+  assert.ok(folders(data).includes('src/jobs'));
+  await assert.rejects(projectTree(opts, head, 'src/../hidden'), /selection/);
   const d = packages(data, '');
   assert.ok(d.edges.find((e) => e.to === 'src/jobs' && e.from === 'src'));
   const code =
@@ -120,12 +122,6 @@ it('loads the actual jobs and step outcomes and refuses cross-branch or mismatch
     ['pass', 'fail'],
   );
   await assert.rejects(pipelineJobs({ ...opts, read: lookup, branch: 'main' }, 11, 1), /selection/);
-  const gitlab: Read = async (path) =>
-    path.includes('/jobs?')
-      ? [{ name: 'Lint', id: 9, stage: 'test', pipeline: { id: 10 }, commit: { id: head }, status: 'running' }]
-      : { sha: head, id: 10, ref: branch };
-  const gl = await pipelineJobs({ ...opts, provider: 'gitlab', read: gitlab }, 10, 1);
-  assert.equal(gl.jobs[0]?.state, 'running');
   await assert.rejects(
     pipelineJobs(
       {
@@ -157,20 +153,6 @@ it('matches push actors by exact ref, independently of commit authors', async ()
   assert.equal(gh.items.length, 1);
   assert.equal(gh.items[0]!.title, 'pusher · pushed ' + branch);
   assert.ok(gh.items[0]!.path.includes(before + '...' + head));
-  const gl = await pushEvents(
-    {
-      ...opts,
-      provider: 'gitlab',
-      read: async () => [
-        {
-          author_username: 'sam',
-          push_data: { ref_type: 'branch', ref: branch, commit_to: head, commit_from: before },
-        },
-      ],
-    },
-    1,
-  );
-  assert.match(gl.items[0]!.title, /sam/);
 });
 it('learns from solved cards, keeps feedback personal and abstains for unrelated work', () => {
   const card: Card = {
@@ -195,47 +177,6 @@ it('learns from solved cards, keeps feedback personal and abstains for unrelated
   assert.deepEqual(train([source], [{ card_id: 'task', source_id: 'source', helpful: false }], 'u')(card), []);
 });
 
-it('maps GitLab folders before any blobs and can descend into an independently paged subtree', async () => {
-  const calls: URL[] = [];
-  const options = {
-    ...opts,
-    provider: 'gitlab' as const,
-    read: async (query: string) => {
-      const url = new URL(query, 'https://gitlab.com');
-      calls.push(url);
-      assert.equal(url.searchParams.get('ref'), head);
-      if (url.searchParams.has('path')) {
-        assert.equal(url.searchParams.get('path'), 'source/lib #1');
-        return [{ type: 'blob', path: 'source/lib #1/unit.ts', id: head }];
-      }
-      if (url.searchParams.get('recursive'))
-        return Array.from({ length: 100 }, (_, i) => ({
-          path: 'docs/doc' + url.searchParams.get('page') + '-' + i,
-          type: 'tree',
-        }));
-      return [
-        { type: 'tree', path: 'source' },
-        { type: 'blob', id: head, path: 'README.md' },
-        { type: 'blob', id: head, path: '.gitlab-ci.yml' },
-      ];
-    },
-  };
-  const first = await projectTree(options, head);
-  assert.equal(calls.length, 5);
-  assert.ok(first.limited);
-  assert.ok(folders(first).includes('source'));
-  assert.ok(packages(first, '').nodes.some((n) => n.name === 'source'));
-  assert.deepEqual(
-    projectChecks(first).map((c) => c.state),
-    ['pass', 'unknown', 'pass', 'unknown'],
-  );
-  const nested = await projectTree(options, head, 'source/lib #1');
-  assert.ok(!nested.limited);
-  assert.deepEqual(folders(nested, 'source/lib #1'), ['source', 'source/lib #1']);
-  assert.equal(packages(nested, 'source/lib #1').nodes.length, 1);
-  await assert.rejects(projectTree(options, head, 'source/../hidden'), /selection/);
-  assert.equal(calls.length, 6);
-});
 it('distinguishes cancelled and skipped CI from passed, running and failed checks', () => {
   assert.deepEqual(
     ['canceled', 'cancelled', 'skipped', 'success', 'in_progress', 'failure', 'stale', 'error', 'timed_out'].map(

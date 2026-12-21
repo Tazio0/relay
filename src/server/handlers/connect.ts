@@ -16,7 +16,7 @@ export type ConnectDeps = {
   githubStatus?: { missing: string[]; invalid: string[] };
   db: ServiceDb | null;
   /** The signed-in person of this request, as verified by the auth backend. Never taken from the body. */
-  session: (req: Request) => Promise<{ userId: string } | null>;
+  session: (req: Request) => Promise<{ userId: string; adminSecurity: boolean } | null>;
   fetch: FetchLike;
   now: () => Date;
   nonce: () => string;
@@ -45,12 +45,13 @@ export async function startRoute(req: Request, d: ConnectDeps): Promise<Response
   const body = await readObject(req);
   if (body instanceof Response) return body;
   if (typeof body.workspaceId !== 'string' || !UUID.test(body.workspaceId)) return jsonResponse(400, { error: 'bad-workspace' });
-  const admission = requestLimits.admit(me.userId, 'consent');
+  const admission = await requestLimits.admit(me.userId, 'consent');
   if (admission instanceof Response) return admission;
   const confirm = body.purpose === 'confirm';
 
   let repo: string | undefined;
   if (!confirm) {
+    if (!me.adminSecurity) return jsonResponse(403, { error: 'security', message: 'Verify your email and set up two-step verification in Settings before managing access.' });
     const parsed = parseRepositoryInput(typeof body.repository === 'string' ? body.repository : '');
     if (!parsed.ok) return jsonResponse(400, { error: 'bad-repository', message: parsed.reason });
     repo = parsed.fullName;
@@ -136,6 +137,7 @@ export async function callbackRoute(req: Request, d: ConnectDeps): Promise<Respo
       return see(d, `/app/${r.workspaceId}?tab=repositories&confirmed=1`, pickerCookie ? [clearIntent(d), pickerCookie] : clear);
     }
     let verifiedToken: string | undefined;
+    if (me && !me.adminSecurity) return see(d, FAIL_PATH(workspace, 'security'), clear);
     const r = await completeConnection(deps, { sessionUserId: me?.userId ?? null, intentToken, query }, token=>{verifiedToken=token;});
     if (!r.ok) return see(d, FAIL_PATH(workspace, r.code), clear);
     const installation = await call<string>(d.db, 'connect_installation', { p_workspace: r.workspaceId, p_user: r.userId, p_external_id: r.installation.id, p_account: r.installation.account, p_permissions: r.installation.permissions });

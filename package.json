@@ -1,6 +1,6 @@
 {
   "name": "relay",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "Relay tells a software team which completed work needs checking again after a change.",
@@ -17,6 +17,7 @@
     "release:check": "node scripts/check-release.mjs",
     "dev": "next dev",
     "build": "next build",
+    "build:amplify": "node scripts/build-amplify.mjs",
     "start": "next start",
     "typecheck": "node scripts/typecheck.mjs",
     "lint": "eslint .",
@@ -31,7 +32,11 @@
     "test:server": "node --test \"tests/server/*.test.ts\"",
     "build:e2e-live": "node scripts/build-e2e-live.mjs",
     "test:e2e-live": "playwright test --config playwright.live.config.ts",
-    "backend:check": "node scripts/check-backend.mjs"
+    "backend:check": "node scripts/check-backend.mjs",
+    "security:install": "sh scripts/install-scanner.sh",
+    "security:hooks": "git config --local core.hooksPath .githooks",
+    "security:scan": "node scripts/scan-secrets.mjs history",
+    "security:build": "node scripts/scan-secrets.mjs build"
   },
   "engines": {
     "node": ">=22.18.0"
@@ -43,10 +48,12 @@
     "@aws-amplifygen3/postgrest-js": "^1.0.0",
     "@aws-sdk/credential-providers": "^3.1189.0",
     "next": "^15.5.29",
+    "qrcode.react": "4.2.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
+    "@aws-amplifygen3/adapter-nextjs": "1.1.0",
     "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^9.39.5",
     "@playwright/test": "^1.66.0",

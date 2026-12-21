@@ -23,7 +23,7 @@ describe('repository identifiers', () => {
     if (r.ok) { assert.equal(r.fullName, full); assert.equal(r.url, `https://github.com/${full}`); }
   });
   const bad = [
-    '', 'orders-api', 'a/b/c', '/a/b', 'a//b', 'http://github.com/a/b', 'https://gitlab.com/a/b', 'https://github.com.evil.example/a/b', 'https://evil.example/github.com/a/b',
+    '', 'orders-api', 'a/b/c', '/a/b', 'a//b', 'http://github.com/a/b', 'https://example.org/a/b', 'https://github.com.evil.example/a/b', 'https://evil.example/github.com/a/b',
     'https://user:pw@github.com/a/b', 'https://github.com:8443/a/b', 'git@github.com:a/b.git', 'ssh://github.com/a/b', 'file:///etc/passwd', 'javascript:alert(1)',
     'a/b c', 'a/\nb', 'a/b\tc', '-a/b', 'a_b/c', 'a/..', 'a/.', 'https://github.com/a/b/pulls/1', 'a/b;rm -rf', `a/${'x'.repeat(101)}`, `${'x'.repeat(40)}/b`, `x/${'y'.repeat(300)}`,
   ];

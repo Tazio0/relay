@@ -6,7 +6,7 @@ import { providers } from '../../../live/providers.ts';
 
 export const dynamic = 'force-dynamic';
 export function GET() {
-  return jsonResponse(200, { github: !!grantConfig('github'), gitlab: !!grantConfig('gitlab') });
+  return jsonResponse(200, { github: !!grantConfig('github') });
 }
 
 export function DELETE(request: Request) {

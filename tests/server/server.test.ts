@@ -38,10 +38,21 @@ describe('configuration', () => {
     const g = githubConfig(GOOD_ENV);
     assert.ok(g.configured && g.privateKey.includes('\n') && g.privateKey.startsWith('-----BEGIN'));
   });
+  it('allows only a backend origin using HTTPS or loopback HTTP', () => {
+    const config = (url: string) => backendConfig({ ...GOOD_ENV, AMPLIFY_BACKEND_URL: url });
+    for (const url of ['http://backend.example', 'https://user:password@backend.example', 'https://backend.example/auth',
+      'https://backend.example?config=x', 'https://backend.example#fragment', 'file:///local', 'invalid']) {
+      assert.deepEqual(config(url), { configured: false, missing: ['AMPLIFY_BACKEND_URL'] });
+    }
+    for (const host of ['localhost', '127.0.0.1', '[::1]']) {
+      const url = 'http://' + host + ':9000';
+      assert.deepEqual(config(' ' + url + '/ '), { configured: true, url, publishableKey: 'pk' });
+    }
+  });
   it('publishes only booleans', () => {
     assert.deepEqual(runtimeStatus({}), { backend: false, github: false, scheduledSync: false });
     assert.deepEqual(runtimeStatus({ ...GOOD_ENV, RELAY_SYNC_TOKEN: 'x'.repeat(40) }), { backend: true, github: true, scheduledSync: true });
-    assert.equal(runtimeStatus({ ...GOOD_ENV, RELAY_SYNC_TOKEN: 'short' }).scheduledSync, false);
+    assert.equal(runtimeStatus({ ...GOOD_ENV, RELAY_SYNC_TOKEN: 'short'.padEnd(32) }).scheduledSync, false);
   });
 });
 
@@ -78,7 +89,14 @@ describe('webhook route', () => {
     const raw = JSON.stringify(payload);
     return new Request('https://relay.example/api/github/webhook', { method: 'POST', body: raw, headers: { 'content-type': 'application/json', 'x-github-event': o.event ?? 'push', 'x-github-delivery': o.id ?? 'delivery-0001', ...(o.sign === false ? {} : { 'x-hub-signature-256': signBody(raw, secret) }) } });
   };
-  it('says what is missing instead of failing mysteriously', async () => {
+  it('rejects incomplete configuration and weak webhook secrets without disclosing details', async () => {
+    const f = fakeDb({});
+    const response = await webhookRoute(post(pushPayload()), {
+      secret: 'short'.padEnd(16), store: createWebhookStore(f.db), now: () => NOW,
+    });
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { error: 'not-configured' });
+    assert.equal(f.calls.length, 0);
     assert.equal((await webhookRoute(post(pushPayload()), { secret: undefined, store: null, now: () => NOW })).status, 503);
     assert.equal((await webhookRoute(post(pushPayload()), { secret, store: null, now: () => NOW })).status, 503);
   });
@@ -153,7 +171,7 @@ function connectWorld(o: { user?: string | null; can?: boolean; userInstallation
     workspace_connections: () => [{ installation_id: 'inst-uuid', external_installation_id: 9001, repositories: [{ id: 'repo-uuid', provider_repo_id: 4242 }, { id: 'repo-other', provider_repo_id: 5555 }] }],
     record_entitlements: () => o.recorded ?? 1,
   });
-  const deps: ConnectDeps = { github: GH_CFG, db: f.db, session: async () => (o.user === null ? null : { userId: o.user ?? 'user-alice' }), fetch: gh.fetch, now: () => NOW, nonce: () => 'nonce-for-tests-0123456789', origin: ORIGIN };
+  const deps: ConnectDeps = { github: GH_CFG, db: f.db, session: async () => (o.user === null ? null : { userId: o.user ?? 'user-alice', adminSecurity: true }), fetch: gh.fetch, now: () => NOW, nonce: () => 'nonce-for-tests-0123456789', origin: ORIGIN };
   return { gh, f, deps };
 }
 const startReq = (body: unknown, h: Record<string, string> = {}) => new Request(`${ORIGIN}/api/github/start`, { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', origin: ORIGIN, ...h } });
@@ -180,11 +198,13 @@ describe('connection routes', () => {
       ['form post', new Request(`${ORIGIN}/api/github/start`, { method: 'POST', body: 'x=1', headers: { 'content-type': 'application/x-www-form-urlencoded', origin: ORIGIN } }), 415],
       ['bad json', new Request(`${ORIGIN}/api/github/start`, { method: 'POST', body: '{', headers: { 'content-type': 'application/json', origin: ORIGIN } }), 400],
       ['bad workspace', startReq({ workspaceId: 'ws-1', repository: 'a/b' }), 400],
-      ['bad repository', startReq({ workspaceId: WS, repository: 'https://gitlab.com/a/b' }), 400],
+      ['bad repository', startReq({ workspaceId: WS, repository: 'https://example.org/a/b' }), 400],
     ];
     for (const [name, req, status] of bad) assert.equal((await startRoute(req, w.deps)).status, status, name);
     assert.equal((await startRoute(startReq({ workspaceId: WS, repository: 'a/b' }), connectWorld({ user: null }).deps)).status, 401);
     assert.equal((await startRoute(startReq({ workspaceId: WS, repository: 'a/b' }), connectWorld({ can: false }).deps)).status, 403);
+    const insecure = { ...w.deps, session: async () => ({ userId: 'user-alice', adminSecurity: false }) };
+    assert.equal((await startRoute(startReq({ workspaceId: WS, repository: 'a/b', adminSecurity: true }), insecure)).status, 403);
     assert.equal(w.f.calls.length, 0, 'nothing reached the database before the cheap checks passed');
   });
   it('asks the database who may connect using the verified session, then sets a short-lived, HttpOnly intent cookie', async () => {

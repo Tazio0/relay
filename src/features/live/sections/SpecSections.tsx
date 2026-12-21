@@ -1,6 +1,7 @@
 'use client';
 
 import { READINESS_CATEGORIES, defaultCategoryPolicy } from '../../../domain/readinessCategories.ts';
+import { isSecurityFinding } from '../../../domain/securityDocs.ts';
 import { roleLabel } from '../../../domain/roles.ts';
 import { buildSuggestions, type EvidenceFinding } from '../../../domain/intelligence.ts';
 import { StatePill, TableWrap } from '../../ui/primitives.tsx';
@@ -10,7 +11,7 @@ export function GreenCheckPanel({ c }: { c: Ctx }) {
   const policy = defaultCategoryPolicy();
   const findings = c.snap.findings.map((finding) => ({
     id: finding.id,
-    category: finding.kind === 'security' ? 'Security' : finding.kind === 'docs' ? 'Documentation' : 'Requirements',
+    category: isSecurityFinding(finding) ? 'Security' : finding.kind === 'docs' ? 'Documentation' : 'Requirements',
   }));
   const mandatory = READINESS_CATEGORIES.filter((category) => policy[category] === 'mandatory');
   const evidenceCount = c.snap.records.length;
@@ -55,7 +56,7 @@ export function GreenCheckPanel({ c }: { c: Ctx }) {
 }
 
 export function SecuritySection({ c }: { c: Ctx }) {
-  const findings = c.snap.findings.filter((finding) => finding.key.toLowerCase().includes('security') || finding.key.toLowerCase().includes('secret') || finding.kind === 'blocking');
+  const findings = c.snap.findings.filter(isSecurityFinding);
   return (
     <div className="stack">
       <h2 id="section-heading" tabIndex={-1}>Security</h2>
@@ -93,7 +94,7 @@ export function DocumentationSection({ c }: { c: Ctx }) {
 export function SuggestionsSection({ c }: { c: Ctx }) {
   const evidence: EvidenceFinding[] = c.snap.findings.map((finding) => ({
     fingerprint: finding.id,
-    category: finding.kind === 'security' ? 'security' : finding.key.toLowerCase().includes('doc') ? 'documentation' : 'issues',
+    category: isSecurityFinding(finding) ? 'security' : finding.key.toLowerCase().includes('doc') ? 'documentation' : 'issues',
     title: finding.title,
     detail: finding.gating ? 'This finding is release-blocking until reviewed.' : 'This finding is advisory.',
     revision: c.snap.records[0]?.revision ?? 'unknown',
@@ -116,13 +117,7 @@ export function SuggestionsSection({ c }: { c: Ctx }) {
 }
 
 export function IntegrationsSection({ c }: { c: Ctx }) {
-  const counts = c.snap.repositories.reduce(
-    (out, repo) => {
-      out[repo.provider ?? 'github']++;
-      return out;
-    },
-    { github: 0, gitlab: 0 },
-  );
+  const connected = c.snap.repositories.filter(r => r.status === 'active' || r.status === 'paused').length;
   return (
     <div className="stack">
       <h2 id="section-heading" tabIndex={-1}>Integrations</h2>
@@ -131,8 +126,7 @@ export function IntegrationsSection({ c }: { c: Ctx }) {
         <table>
           <thead><tr><th>Provider</th><th>Connected repositories</th><th>Write scope</th></tr></thead>
           <tbody>
-            <tr><th scope="row">GitHub</th><td>{counts.github}</td><td>Read-only unless a separate write grant is configured</td></tr>
-            <tr><th scope="row">GitLab</th><td>{counts.gitlab}</td><td>Read-only unless explicit write scope is granted</td></tr>
+            <tr><th scope="row">GitHub</th><td>{connected}</td><td>Read-only unless a separate write grant is configured</td></tr>
           </tbody>
         </table>
       </TableWrap>

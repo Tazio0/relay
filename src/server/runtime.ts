@@ -13,14 +13,34 @@ import { createRunnerStore, createWebhookStore } from './stores.ts';
 /** The one place that reads the environment and builds real dependencies. Route files stay thin. */
 const nativeFetch: FetchLike = (url, init) => fetch(url, { ...init, redirect: 'error', cache: 'no-store', signal: init?.signal ?? AbortSignal.timeout(12000) }) as unknown as ReturnType<FetchLike>;
 
-export async function sessionOf(req: Request): Promise<{ userId: string } | null> {
+type SessionDetails = { id: string; createdAt: string; userAgent: string; email: string };
+export async function sessionOf(req: Request, history = false): Promise<{ userId: string; adminSecurity: boolean; details?: SessionDetails } | null> {
   const be = backendConfig();
   if (!be.configured) return null;
   try {
-    const auth = createServerAuth({ baseUrl: `${be.url}/auth`, publishableKey: be.publishableKey, cookies: await cookies() });
+    let details: SessionDetails | undefined;
+    const auth = createServerAuth({
+      baseUrl: `${be.url}/auth`,
+      publishableKey: be.publishableKey,
+      cookies: await cookies(),
+      fetch: async (input, init) => {
+        const response = await fetch(input, { ...init, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(12_000) });
+        // The SDK maps getUser to user fields only. For history, take the session
+        // metadata from that same authoritative response, never the request body.
+        if (history && response.ok) {
+          const { session, user } = await response.clone().json();
+          if (session?.id && session.userId === user?.id && Number.isFinite(Date.parse(session.createdAt))) {
+            details = { id: session.id, createdAt: session.createdAt, userAgent: session.userAgent ?? '', email: user.emailVerified ? user.email : '' };
+          }
+        }
+        return response;
+      },
+    });
     const { data } = await auth.getUser();
     const id = data?.user?.id;
-    return typeof id === 'string' && id.length > 0 && req.method !== '' ? { userId: id } : null;
+    return typeof id === 'string' && id.length > 0 && req.method !== '' ? {
+      ...(details ? { details } : {}), userId: id, adminSecurity: data.user?.emailVerified === true && data.user.twoFactorEnabled === true,
+    } : null;
   } catch {
     return null;
   }

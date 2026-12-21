@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { createWorkspace, seed, seedRepository, signUp, uniqueEmail, userId } from './helpers.ts';
+import { PASSWORD, createWorkspace, seed, seedRepository, signUp, uniqueEmail, userId } from './helpers.ts';
 
 test('signing out clears a second tab with the assistant open and requires a new session', async ({
   page,
@@ -16,7 +16,9 @@ test('signing out clears a second tab with the assistant open and requires a new
   await page.getByRole('button', { name: 'Sign out' }).click();
   const cleared = await clearing;
   expect(cleared.status()).toBe(200);
-  expect((await cleared.headerValues('set-cookie')).filter((c) => c.includes('Max-Age=0'))).toHaveLength(5);
+  const expired = (await cleared.headerValues('set-cookie'))
+    .filter(c => c.includes('Max-Age=0')).map(c => c.split('=')[0]).sort();
+  expect(expired).toEqual(['relay_github_grant', 'relay_github_intent', 'relay_github_state']);
   await expect(page).toHaveURL(/\/sign-in$/);
   await expect(peer).toHaveURL(/\/sign-in\?next=/);
   await expect(peer.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
@@ -26,15 +28,81 @@ test('signing out clears a second tab with the assistant open and requires a new
   await expect(peer.getByText('Private workspace')).toHaveCount(0);
 });
 
+test('a failed sign-out request still hides both workspaces when local credentials clear', async ({ page, context }) => {
+  await signUp(page, uniqueEmail('logout'));
+  await createWorkspace(page, 'Sign-out test', 'Owner');
+  const peer = await context.newPage();
+  await peer.goto(page.url());
+  await expect(peer.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await page.route('**/auth/sign-out', route => route.abort());
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  for (const tab of [page, peer]) {
+    await expect(tab).toHaveURL(/\/sign-in\?next=/);
+    await expect(tab.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
+  }
+});
+
 test('session expiry detected on focus removes visible workspace data', async ({ page }) => {
   await signUp(page, uniqueEmail('expired'));
   await createWorkspace(page, 'Team private', 'Operator');
   await page.getByRole('button', { name: 'AI assistant' }).click();
+  const grant = 'relay_github_grant';
+  const domain = new URL(page.url()).hostname;
+  await page.context().addCookies([{ name: grant, value: 'test-only', domain, path: '/api/providers/github', httpOnly: true }]);
+  const hasGrant = async () => (await page.context().cookies()).some(cookie => cookie.name === grant);
+  expect(await hasGrant()).toBe(true);
   await page.route('**/auth/get-session', (r) => r.fulfill({ json: { data: { session: null }, error: null } }));
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(page).toHaveURL(/\/sign-in\?next=/);
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByText('Team private')).toHaveCount(0);
+  expect(await hasGrant()).toBe(false);
+});
+
+test('a password reset rechecks other tabs even when the SDK still has a cached user', async ({ page, context }) => {
+  await signUp(page, uniqueEmail('reset-tabs'));
+  await createWorkspace(page, 'Private before reset', 'Owner');
+  const reset = await context.newPage();
+  await reset.goto('/sign-in?token=test-only');
+  await reset.getByLabel('New password', { exact: true }).fill(PASSWORD + 'new');
+  let revoked = false;
+  await context.route('**/auth/reset-password', route => {
+    revoked = true;
+    return route.fulfill({ json: { data: null, error: null } });
+  });
+  await context.route('**/auth/get-session', route => {
+    if (revoked && route.request().postDataJSON()?.fresh) {
+      return route.fulfill({ json: { data: { session: null }, error: null } });
+    }
+    return route.continue();
+  });
+  await reset.getByRole('button', { name: 'Change password' }).click();
+  await expect(reset.getByText('Your password was changed. Sign in with the new one.')).toBeVisible();
+  await expect(page).toHaveURL(/\/sign-in\?next=/);
+  await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
+  await expect(page.getByText('Private before reset')).toHaveCount(0);
+});
+
+test('the assistant checks the current account before sharing a workspace', async ({ page }) => {
+  await signUp(page, uniqueEmail('stale-assistant'));
+  await createWorkspace(page, 'Confidential', 'Owner');
+  await page.getByRole('button', { name: 'AI assistant' }).click();
+  const dialog = page.getByRole('dialog', { name: 'AI assistant' });
+  await dialog.getByLabel('Model ID').fill('example-model');
+  await dialog.getByLabel('API key', { exact: true }).fill('sk-' + 'example'.repeat(4));
+  await dialog.getByLabel('Question', { exact: true }).fill('Ready?');
+  let sent = false;
+  await page.route('**/api/assistant', route => {
+    sent = true;
+    return route.fulfill({ json: { answer: 'Unexpected request' } });
+  });
+  await page.route('**/auth/get-session', route => {
+    if (!route.request().postDataJSON()?.fresh) return route.continue();
+    return route.fulfill({ json: { data: { session: { user: { id: 'other' } } }, error: null } });
+  });
+  await dialog.getByRole('button', { name: 'Ask', exact: true }).click();
+  await expect(page).toHaveURL(/\/sign-in\?next=/);
+  expect(sent).toBe(false);
 });
 
 test('expired repository access stops sharing before another provider request', async ({ page, request }) => {
@@ -122,4 +190,73 @@ test('reset tokens leave the URL and sign-in errors do not echo provider details
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('main').getByRole('alert')).toContainText('Check your email and password');
   await expect(page.getByText('private provider diagnostic')).toHaveCount(0);
+});
+
+test('returning users skip both account forms and keep a safe invitation destination', async ({page, context}) => {
+  await signUp(page, uniqueEmail('returning'));
+  const peer = await context.newPage();
+  await peer.goto('/sign-in?mode=sign-up&next=https%3A%2F%2Fexample.org');
+  await expect(peer).toHaveURL(/\/app$/);
+  await expect(peer.getByRole('heading', { name: 'Your workspaces' })).toBeVisible();
+  await peer.goto('/sign-in?next=%2Fapp%23join');
+  await expect(peer).toHaveURL(/\/app#join$/);
+  await expect(peer.getByLabel('Join link', { exact: true })).toBeVisible();
+});
+
+test('a temporary outage hides private data and retries without destroying the session', async ({page}) => {
+  await signUp(page, uniqueEmail('outage'));
+  await createWorkspace(page, 'Private during outage', 'Owner');
+  const before = page.url();
+  await page.route('**/auth/get-session', route => route.abort());
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.getByText(/Retrying automatically/)).toBeVisible();
+  await expect(page.getByText('Private during outage')).toHaveCount(0);
+  await page.unroute('**/auth/get-session');
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await expect(page).toHaveURL(before);
+});
+
+test('a background session check does not renew 30 days of inactivity', async ({page}) => {
+  await signUp(page, uniqueEmail('idle'));
+  await page.evaluate(() => {
+    localStorage.setItem('relay:last-activity', String(Date.now() - 30 * 86_400_000));
+    window.dispatchEvent(new Event('focus'));
+  });
+  await expect(page).toHaveURL(/\/sign-in\?next=/);
+  await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
+});
+
+test('review and revoke a different browser, then sign out everywhere', async ({ page, browser, baseURL }) => {
+  const email = uniqueEmail('devices');
+  await signUp(page, email);
+  const other = await browser.newContext({ baseURL });
+  try {
+    const peer = await other.newPage();
+    const signIn = async () => {
+      await peer.goto('/sign-in');
+      await peer.getByLabel('Email address').fill(email);
+      await peer.getByLabel('Password', { exact: true }).fill(PASSWORD);
+      await peer.getByRole('button', { name: 'Sign in', exact: true }).click();
+      await expect(peer).toHaveURL(/\/app$/);
+    };
+    await signIn();
+    await page.goto('/app/settings');
+    await page.getByRole('button', { name: 'Review devices' }).click();
+    await expect(page.getByText('This browser', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'End session' }).click();
+    await expect(page.getByText('Session ended.')).toBeVisible();
+    await peer.reload();
+    await expect(peer).toHaveURL(/\/sign-in\?next=/);
+    await signIn();
+    await page.getByRole('button', { name: 'Sign out everywhere' }).click();
+    await page.getByRole('button', { name: /including this one/ }).click();
+    await expect(page).toHaveURL(/\/sign-in$/);
+    await peer.reload();
+    await expect(peer).toHaveURL(/\/sign-in\?next=/);
+  } finally {
+    await other.close();
+  }
 });

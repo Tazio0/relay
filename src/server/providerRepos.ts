@@ -5,8 +5,6 @@ import { createAppJwt } from '../integrations/github/appAuth.ts';
 import { API_VERSION } from '../integrations/github/constants.ts';
 import type { Choice, Listing, Provider } from '../live/providers.ts';
 import { githubConfig } from './config.ts';
-import { resourcesTouched, type PathedResource } from './mapping.ts';
-import { normalizePath } from '../domain/glob.ts';
 import { call, type ServiceDb } from './serviceDb.ts';
 
 type Row = Record<string, unknown>;
@@ -36,16 +34,17 @@ export function publicProviderReader(provider: Provider, transport: typeof fetch
 }
 
 function reader(provider: Provider, token: string | null, transport: typeof fetch, scope: string): Read {
-  const base = provider === 'github' ? 'https://api.github.com' : 'https://gitlab.com/api/v4';
+  if (provider !== 'github') throw new Error('provider');
+  const base = 'https://api.github.com';
   const grant = token === null ? 'anonymous-' + provider : createHash('sha256').update(provider + ':' + token).digest('hex');
   return async (path, graph) => {
     if (!path.startsWith('/') || /[\\#\r\n]/.test(path) || path.startsWith('//') ||
-        !new URL(base + path).href.startsWith(base + '/') || (graph && (provider !== 'github' || path !== '/graphql')))
+        !new URL(base + path).href.startsWith(base + '/') || (graph && path !== '/graphql'))
       throw new Error('provider-path');
     if (graph && token === null) throw new Error('forbidden');
     const headers = new Headers({ Accept: 'application/json' });
     if (token !== null) headers.set('Authorization', 'Bearer ' + token);
-    if (provider === 'github') headers.set('X-GitHub-Api-Version', API_VERSION);
+    headers.set('X-GitHub-Api-Version', API_VERSION);
     if (graph) headers.set('Content-Type','application/json');
     // Never serve a cached body without the provider revalidating this exact grant and request.
     const key = JSON.stringify([grant,scope,path]);
@@ -92,8 +91,9 @@ function reader(provider: Provider, token: string | null, transport: typeof fetc
 
 export function normalizeRepo(raw: unknown, provider: Provider): Choice | null {
   const r = asRow(raw);
-  const name = provider === 'github' ? r.full_name : r.path_with_namespace;
-  if (!positive(r.id) || typeof name !== 'string' || name.length > 512 || !/^[a-zA-Z0-9_.-]+(?:\/[a-zA-Z0-9_.-]+)+$/.test(name)
+  if (provider !== 'github') return null;
+  const name = r.full_name;
+  if (!positive(r.id) || typeof name !== 'string' || !/^[a-zA-Z0-9_.-]{1,100}\/[a-zA-Z0-9_.-]{1,100}$/.test(name)
     || name.split('/').some(segment => segment === '.' || segment === '..') || r.archived === true) return null;
   const visibility = r.visibility === 'public' || r.visibility === 'internal' ? r.visibility : 'private';
   return { id: r.id, name, visibility, branch: typeof r.default_branch === 'string' ? r.default_branch : null };
@@ -101,10 +101,6 @@ export function normalizeRepo(raw: unknown, provider: Provider): Choice | null {
 export async function browse(provider: Provider, read: Read, page: number, installation: unknown, accountPage: number): Promise<Listing> {
   if (![page,accountPage].every(n => positive(n) && n <= 10000)) throw new Error('page');
   const choices = (rows: Row[]) => rows.map(row => normalizeRepo(row, provider)).filter((r): r is Choice => r !== null);
-  if (provider === 'gitlab') {
-    const rows = list(await read('/projects?membership=true&archived=false&order_by=last_activity_at&sort=desc&per_page=50&page=' + page));
-    return { repos: choices(rows), more: rows.length === 50 };
-  }
   const response = asRow(await read('/user/installations?per_page=50&page=' + accountPage));
   const accounts = list(response.installations).flatMap(row => {
     const login = asRow(row.account).login;
@@ -134,86 +130,4 @@ export async function attachGithub(target: Target, read: Read, page: number, ins
     p_account: account, p_permissions: asRow(info.permissions) });
   return call<string>(db, 'connect_repository', { p_workspace: workspace, p_user: user, p_installation: inst, p_provider_repo_id: id,
     p_full_name: repo.name, p_visibility: repo.visibility, p_default_branch: repo.branch, p_entitlement_minutes: 60 });
-}
-
-async function rows(db: ServiceDb, table: string, columns: string, field: string, id: string) {
-  const { data, error } = await db.from(table).select(columns).eq(field, id);
-  if (error || !data) throw new Error('database');
-  return data;
-}
-export async function gitlabSnapshot(read: Read, repo: Choice, previous: string | null) {
-  const path = '/projects/' + repo.id;
-  const timestamp = new Date().toISOString();
-  const tip = repo.branch ? asRow(await read(path + '/repository/branches/' + encodeURIComponent(repo.branch))) : {};
-  const sha = asRow(tip.commit).id;
-  if (repo.branch && (typeof sha !== 'string' || !/^[a-f0-9]{40,64}$/.test(sha))) throw new Error('provider-format');
-  const head = typeof sha === 'string' ? sha : null;
-  const changed: string[] = [];
-  let complete = previous !== null && head !== null;
-  const omissions = ['Only the default branch is tracked.'];
-  if (previous && head && previous !== head) {
-    try {
-      const delta = asRow(await read(path + '/repository/compare?straight=true&from=' + previous + '&to=' + head));
-      const diff = list(delta.diffs);
-      for (const d of diff.slice(0,150)) {
-        for (const key of ['old_path','new_path']) if (typeof d[key] === 'string') changed.push(d[key]);
-      }
-      if (delta.compare_timeout || diff.length > 150 || diff.some(x => x.too_large || x.collapsed || typeof x.old_path !== 'string' || typeof x.new_path !== 'string') || changed.some(p => normalizePath(p) === null) || diff.length === 0) {
-        complete = false;
-        omissions.push('Some file changes may be missing.');
-      }
-    } catch { complete = false; omissions.push('Changed paths could not be compared.'); }
-  }
-  const activity = await Promise.all([['issues','issues','issues'],['pull_requests','merge_requests','merge requests'],['checks','pipelines','pipelines']].map(async ([kind,endpoint,label]) => {
-    try {
-      // A project-wide latest pipeline can be a merge request for a different revision.
-      const pipelines = endpoint === 'pipelines';
-      const suffix = pipelines
-        ? '?per_page=1&order_by=id&sort=desc&sha=' + head + '&ref=' + encodeURIComponent(repo.branch ?? '')
-        : '?per_page=20&state=opened';
-      const items = pipelines && !head ? [] : list(await read(path + '/' + endpoint + suffix));
-      if (pipelines && items.some(item => item.sha !== head || item.ref !== repo.branch)) throw new Error('provider-format');
-      const scope = pipelines
-        ? (items.length ? 'Latest pipeline · ' + String(items[0]?.status ?? 'unknown') + ' · ' + repo.branch + ' · ' + head?.slice(0,12) : 'No visible pipeline on the default branch revision.')
-        : `${items.length}${items.length === 20 ? '+' : ''} open ${label}`;
-      return { kind, state: 'limited', last_success_at: timestamp, scope_note: scope, omissions: ['Up to 20 results. No release gates are approved by this summary.'], next_action: 'Review on GitLab.' };
-    } catch {
-      return { kind, state: 'limited', last_success_at: null, scope_note: 'Could not read ' + label, omissions: ['Read failed'], next_action: 'Check GitLab permissions and retry.' };
-    }
-  }));
-  return { head, complete, changed: [...new Set(changed)], sources: [
-    { kind: 'git', state: 'limited', last_success_at: timestamp, scope_note: head ? repo.branch + ' · ' + head : 'Empty project', omissions, next_action: 'Use Sync now to check GitLab for new commits.' },
-    ...activity,
-  ] };
-}
-
-// If the provider cannot prove the changed paths, mark every active resource in
-// this repository as potentially affected instead of silently keeping checks fresh.
-export function gitlabAffectedResources(resources: readonly PathedResource[], snapshot: { complete: boolean; changed: string[] }): string[] {
-  const active = resources.filter(r => !r.archivedAt);
-  const matched = resourcesTouched(active, snapshot.changed);
-  return !snapshot.complete || matched.length === 200
-    ? active.map(r => r.id).sort()
-    : matched;
-}
-
-export async function attachGitlab(target: Target, read: Read, action: 'connect' | 'sync' | 'confirm') {
-  const { workspace, user, db, id } = target;
-  const repo = normalizeRepo(await read('/projects/' + id), 'gitlab');
-  if (!repo || repo.id !== id) throw new Error('selection-changed');
-  const stored = (await rows(db, 'repositories', 'id,provider,provider_repo_id,status', 'workspace_id', workspace))
-    .find(r => r.provider === 'gitlab' && Number(r.provider_repo_id) === id);
-  const repoId = stored ? String(stored.id) : null;
-  const previous = repoId && repo.branch ? (await rows(db, 'monitored_refs', 'ref,head_sha', 'repository_id', repoId))
-    .find(r => r.ref === repo.branch)?.head_sha : null;
-  const prior = typeof previous === 'string' ? previous : null;
-  const snapshot = action === 'confirm' ? null : await gitlabSnapshot(read, repo, prior);
-  const resources = snapshot?.head && snapshot.head !== prior && repoId
-    ? (await rows(db, 'resources', 'id,paths,archived_at', 'repository_id', repoId))
-      .filter(r => !r.archived_at).map(r => ({ id: String(r.id), paths: r.paths as string[] })) : [];
-  return call<string>(db, 'save_gitlab_project', {
-    p_workspace: workspace, p_user: user, p_action: action, p_project: id, p_path: repo.name, p_visibility: repo.visibility,
-    p_branch: repo.branch, p_sha: snapshot?.head ?? null, p_previous: prior,
-    p_resources: snapshot ? gitlabAffectedResources(resources, snapshot) : [], p_sources: snapshot?.sources ?? [],
-  });
 }

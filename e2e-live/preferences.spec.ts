@@ -43,7 +43,7 @@ for (const width of [360, 768, 1440]) {
     await expect(html).toHaveAttribute('data-theme', 'OLED');
 
     await button('OLED').click();
-    await page.getByRole('button', { name: 'Sign out' }).click();
+    await page.getByRole('button', { name: 'Sign out', exact: true }).click();
     await page.waitForURL(/\/sign-in/);
     await page.getByLabel('Email address').waitFor();
     await noThemeControls(page);

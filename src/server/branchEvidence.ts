@@ -22,15 +22,16 @@ export function label(x: unknown) {
   if (typeof x !== 'string' || !x.trim()) throw new Error('provider-format');
   return x.slice(0, 250);
 }
-export const basePath = (provider: Provider, repo: Choice) =>
-  provider === 'github' ? '/repos/' + repo.name : '/projects/' + repo.id;
+export function basePath(provider: Provider, repo: Choice) {
+  if (provider !== 'github') throw new Error('provider');
+  return '/repos/' + repo.name;
+}
 const enc = encodeURIComponent;
 
 export async function readTip(provider: Provider, repo: Choice, branch: string, read: Read) {
   if (!isBranch(branch)) throw new Error('branch');
-  const gh = provider === 'github';
-  const tip = row(await read(basePath(provider, repo) + (gh ? '/branches/' : '/repository/branches/') + enc(branch)));
-  const head = row(tip.commit)[gh ? 'sha' : 'id'];
+  const tip = row(await read(basePath(provider, repo) + '/branches/' + enc(branch)));
+  const head = row(tip.commit).sha;
   if (tip.name !== branch || !validHead(head)) throw new Error('provider-format');
   return { head, protected: typeof tip.protected === 'boolean' ? tip.protected : null, tip };
 }
@@ -108,56 +109,6 @@ async function githubReview(
   return check(pr.reviewDecision === 'APPROVED' ? 'approved and mergeable' : 'mergeable, no review rule', 'pass');
 }
 
-async function gitlabReview(
-  read: Read,
-  base: string,
-  id: number,
-  head: string,
-  requireReview: boolean,
-): Promise<Check> {
-  const path = base + '/merge_requests/' + id;
-  const mr = row(await read(path));
-  if (mr.iid !== id || mr.sha !== head || mr.state !== 'opened') throw new Error('provider-format');
-  const check = (source: string, outcome: Outcome): Check => ({ name: 'MR !' + id, source, outcome });
-  const status = mr.detailed_merge_status;
-  if (mr.has_conflicts === true || status === 'conflict') return check('merge conflict', 'fail');
-  if (mr.blocking_discussions_resolved === false || status === 'discussions_not_resolved')
-    return check('unresolved discussion', 'fail');
-  if (
-    mr.draft ||
-    ['not_approved', 'ci_still_running', 'checking', 'preparing', 'draft_status'].includes(String(status))
-  )
-    return check('waiting for review or pipeline', 'pending');
-  if (
-    ['ci_must_pass', 'need_rebase', 'blocked_status', 'requested_changes', 'security_policy_violations'].includes(
-      String(status),
-    )
-  )
-    return check('merge requirements unsatisfied', 'fail');
-  if (
-    status !== 'mergeable' ||
-    mr.has_conflicts !== false ||
-    mr.blocking_discussions_resolved !== true ||
-    mr.draft !== false
-  )
-    return check('merge or discussion status unavailable', 'unknown');
-  // The summary flag covers blocking discussions. Also inspect individual resolvable notes.
-  const discussions = rows(await read(path + '/discussions?per_page=100'));
-  if (discussions.length >= 100) return check('discussion coverage incomplete', 'unknown');
-  for (const group of discussions) {
-    for (const note of rows(group.notes)) {
-      if (note.resolvable === true && note.resolved !== true)
-        return check('unresolved review discussion', note.resolved === false ? 'fail' : 'unknown');
-      if (typeof note.resolvable !== 'boolean') return check('discussion status unavailable', 'unknown');
-    }
-  }
-  if (requireReview) {
-    const a = row(await read(path + '/approvals'));
-    if (a.approved !== true || !rows(a.approved_by).length) return check('approval required', 'pending');
-  }
-  return check('mergeable, discussions resolved', 'pass');
-}
-
 // Reads are bounded. Any truncated or unavailable gating input prevents a clean report.
 export async function observe(
   provider: Provider,
@@ -166,8 +117,7 @@ export async function observe(
   policy: BranchPolicy,
   read: Read,
 ): Promise<Observation> {
-  const gh = provider === 'github',
-    base = basePath(provider, repo);
+  const base = basePath(provider, repo);
   const { head, protected: locked, tip } = await readTip(provider, repo, branch, read);
   const e: Observation = { head, protected: locked, checks: [], reviews: [], required: [], blockers: null, gaps: [] };
   async function collect(description: string, task: () => Promise<void>) {
@@ -184,24 +134,6 @@ export async function observe(
     return items.slice(0, 100);
   }
   const ci = async () => {
-    if (!gh) {
-      const list = bounded(
-        await read(base + '/pipelines?sha=' + head + '&ref=' + enc(branch) + '&order_by=id&sort=desc&per_page=100'),
-      );
-      const seen = new Set<string>();
-      for (const p of list) {
-        if (p.sha !== head || p.ref !== branch || !positive(p.id)) throw new Error('provider-format');
-        const key = JSON.stringify([label(p.source), p.name]);
-        if (seen.has(key)) continue;
-        seen.add(key);
-        e.checks.push({
-          name: p.name ? label(p.name) : label(p.source),
-          source: 'Pipeline #' + p.id,
-          outcome: outcome(p.status),
-        });
-      }
-      return;
-    }
     const path = base + '/commits/' + head;
     const runs = row(await read(path + '/check-runs?filter=latest&per_page=100'));
     const items = bounded(runs.check_runs);
@@ -224,7 +156,6 @@ export async function observe(
       e.checks.push({ name: label(s.context), source: 'Commit status', outcome: outcome(s.state) });
   };
   const workflows = async () => {
-    if (!gh) return;
     const data = row(await read(base + '/actions/runs?head_sha=' + head + '&branch=' + enc(branch) + '&per_page=100'));
     const runs = bounded(data.workflow_runs);
     if (runs.length !== data.total_count) e.gaps.push('Some workflows were omitted.');
@@ -239,7 +170,7 @@ export async function observe(
     }
   };
   const protection = async () => {
-    if (!gh || !locked) return;
+    if (!locked) return;
     function add(x: Row, app: unknown) {
       const name = label(x.context);
       if (name !== x.context || (app != null && app !== -1 && !positive(app))) throw new Error('provider-format');
@@ -264,36 +195,21 @@ export async function observe(
     }
   };
   const issues = async () => {
-    const list = bounded(
-      await read(
-        base +
-          '/issues?state=' +
-          (gh ? 'open' : 'opened&scope=all') +
-          '&labels=' +
-          enc(policy.blocker) +
-          '&per_page=100',
-      ),
-    );
-    if (list.some((x) => !positive(gh ? x.number : x.iid) || x.state !== (gh ? 'open' : 'opened')))
+    const list = bounded(await read(base + '/issues?state=open&labels=' + enc(policy.blocker) + '&per_page=100'));
+    if (list.some((x) => !positive(x.number) || x.state !== 'open'))
       throw new Error('provider-format');
-    e.blockers = list.filter((x) => !gh || !x.pull_request).length;
+    e.blockers = list.filter((x) => !x.pull_request).length;
   };
   const reviews = async () => {
-    const path = gh
-      ? '/pulls?state=open&head=' + enc(repo.name.split('/')[0] + ':' + branch)
-      : '/merge_requests?state=opened&scope=all&source_branch=' + enc(branch);
+    const path = '/pulls?state=open&head=' + enc(repo.name.split('/')[0] + ':' + branch);
     const items = rows(await read(base + path + '&per_page=6'));
     if (items.length > 5) e.gaps.push('More than five open requests for this branch.');
     for (const item of items.slice(0, 5)) {
-      const id = gh ? item.number : item.iid;
-      const source = gh ? row(item.head) : item;
-      if (!positive(id) || source.sha !== head || (gh ? row(source.repo).id : item.source_project_id) !== repo.id)
+      const id = item.number;
+      const source = row(item.head);
+      if (!positive(id) || source.sha !== head || row(source.repo).id !== repo.id)
         throw new Error('provider-format');
-      e.reviews.push(
-        await (gh
-          ? githubReview(read, repo, id, head, policy.requireReview)
-          : gitlabReview(read, base, id, head, policy.requireReview)),
-      );
+      e.reviews.push(await githubReview(read, repo, id, head, policy.requireReview));
     }
   };
   await Promise.all([

@@ -9,6 +9,7 @@ import { ProviderMark } from './SocialLogin.tsx';
 type Space = { id: string; name: string; role: string; canConnect: boolean };
 type PickerProps = { query?: URLSearchParams; spaces?: Space[]; workspace?: string; canConnect?: boolean };
 const errors: Record<string,string> = {
+  security: 'Verify your email and set up two-step verification in Settings before managing access.',
   session: 'Your session expired. Sign in again.',
   role: 'You need permission to connect repositories in this workspace.',
   'rate-limit': 'The provider is busy. Try again in a few minutes.',
@@ -32,14 +33,14 @@ export function RepoPicker(props: PickerProps) {
     const wanted = (props.query ?? new URLSearchParams(location.search)).get('pick');
     if (isProvider(wanted)) setProvider(wanted);
     void fetch('/api/providers', {cache:'no-store'}).then(r => r.json()).then(h => { if (active) setStatus(h); })
-      .catch(() => { if (active) setStatus({github:false, gitlab:false}); });
+      .catch(() => { if (active) setStatus({github:false}); });
     return () => { active=false; };
   }, [props.query]);
   if (!status || (!provider && !providers.some(p => status[p]))) return null;
   return <section className="card stack picker" aria-label={t('Choose a repository')}>
     <h2>{t('Choose a repository')}</h2>
     <div className="btn-row">{providers.map(p => <button type="button" key={p} className="btn btn-quiet" disabled={!status[p]}
-      aria-pressed={p===provider} onClick={()=>setProvider(p)}><ProviderMark provider={p}/>{names[p]}</button>)}</div>
+      aria-pressed={p===provider} onClick={()=>setProvider(p)}><ProviderMark />{names[p]}</button>)}</div>
     {provider && (status[provider] ? <Browser key={provider} provider={provider} {...props}/> :
       <p role="status">{t('Repository access is unavailable on this server.')}</p>)}
   </section>;
@@ -97,9 +98,12 @@ function Browser({ provider, query, workspace, spaces, canConnect }: PickerProps
         id=result.data;
         setCreated(id); setTarget(id);
       }
-      const confirm = !!workspace && canConnect === false;
-      const saved = await providerRequest(provider,{ action:confirm ? 'confirm' : 'connect', workspace:id, page, installation:listing?.installation, accountPage, id:selected.id });
-      window.location.assign('/app/' + id + '?tab=repositories&' + (confirm ? 'verified' : 'added') + '=' + provider + (saved.id ? '&inspect='+encodeURIComponent(saved.id) : '') + (saved.scan==='retry'?'&scan=retry':''));
+      if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)) throw new Error('create');
+      const saved = await providerRequest(provider,{ action:'connect', workspace:id, page, installation:listing?.installation, accountPage, id:selected.id });
+      const params = new URLSearchParams({ tab: 'repositories', added: provider });
+      if (saved.id) params.set('inspect', saved.id);
+      if (saved.scan === 'retry') params.set('scan', 'retry');
+      window.location.assign('/app/' + encodeURIComponent(id) + '?' + params.toString());
     } catch (e) {
       if (e instanceof Error && e.message === 'authorize') {setListing(null);setAuth(true);}
       else setError(e instanceof Error ? e.message : 'read-failed');
@@ -114,11 +118,11 @@ function Browser({ provider, query, workspace, spaces, canConnect }: PickerProps
     if (listing) {setListing(null); setPage(n=>n+1);}
   },[findNext,listing,error,auth,repos.length,page]);
   const chooseAccount = (id?: number) => { setInstallation(id); setPage(1); };
-  const blocked = workspace && !canConnect && provider === 'github';
+  const blocked = workspace && !canConnect;
   return <>
     {auth && <div className="stack">
       {(query ?? new URLSearchParams(location.search)).get('consent')==='failed' && <p role="alert">{t('Access was not granted. You can try again.')}</p>}
-      <p className="muted">{t(provider === 'gitlab' ? 'Allow read-only GitLab API access to list your projects. Choose what to share with Relay.' : 'Allow Relay to list repositories you can access through the GitHub App.')}</p>
+      <p className="muted">{t('Allow Relay to list repositories you can access through the GitHub App.')}</p>
       <button type="button" className="btn btn-accent" disabled={busy} onClick={()=>void authorize()}>{t('Allow access on')} {names[provider]}</button>
     </div>}
     {error && <div className="notice err" role="alert">{t(error==='create' ? 'Could not create the workspace. Check its name.' : errors[error] ?? errors['read-failed']!)}{' '}
@@ -163,7 +167,7 @@ function Browser({ provider, query, workspace, spaces, canConnect }: PickerProps
         </>}
         {blocked ? <p>{t('Use Confirm my own access on GitHub below.')}</p> :
           <button type="button" className="btn btn-accent" disabled={busy || (!target && (!name.trim() || !display.trim()))} onClick={()=>void add()}>
-            {t(busy ? 'Working…' : workspace && !canConnect ? 'Confirm access' : target ? 'Connect repository' : 'Create workspace and connect')}
+            {t(busy ? 'Working…' : target ? 'Connect repository' : 'Create workspace and connect')}
           </button>}
       </div>}
     </>}

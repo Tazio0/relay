@@ -7,7 +7,7 @@ import {
   evaluateCategoryPolicy,
   type CategoryEvidence,
 } from '../src/domain/readinessCategories.ts';
-import { sanitizeAggregateReport, scanSecurityAndDocs } from '../src/domain/securityDocs.ts';
+import { isSecurityFinding, sanitizeAggregateReport, scanSecurityAndDocs } from '../src/domain/securityDocs.ts';
 import {
   buildSuggestions,
   deduplicateFindings,
@@ -42,9 +42,17 @@ it('evaluates ten-category policies without vacuous readiness', () => {
   assert.equal(evaluateCategoryPolicy(policy, evidence).verdict, 'Ready');
 });
 
+it('recognizes security findings by kind or legacy key without including unrelated blockers', () => {
+  assert.ok(isSecurityFinding({ kind: 'security', key: 'permissions' }));
+  assert.ok(isSecurityFinding({ kind: 'secret', key: 'config' }));
+  assert.ok(isSecurityFinding({ kind: 'advisory', key: 'legacy-SECURITY' }));
+  assert.ok(isSecurityFinding({ kind: 'blocking', key: 'secret-detected' }));
+  assert.equal(isSecurityFinding({ kind: 'blocking', key: 'missing-approval' }), false);
+});
+
 it('redacts security findings and persists aggregate-only evidence', () => {
   const findings = scanSecurityAndDocs(
-    'const token = "ghp_123456789012345678901234567890123456";',
+    'const token = "ghp_' + '123456789012345678901234567890123456";',
     'src/config.ts',
   );
   assert.ok(findings.some((finding) => finding.kind === 'secret'));

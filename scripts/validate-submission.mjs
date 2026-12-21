@@ -15,7 +15,7 @@ const check = (name, ok) => {
 };
 
 const body = docs.article.split('<!-- END BODY -->')[0]
-  .replace(/<!--[^]*?-->/g, '').replace(/^#.*$/gm, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
+  .replace(/<!--[^]*?-->/g, ' ').replace(/^#.*$/gm, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
 const words = (body.match(/[\p{L}\d]+(?:[’'-][\p{L}\d]+)*/gu) ?? []).length;
 const categories = s => s.match(/#(?:workplace-efficiency|daily-life-enhancement|commercial-potential|social-good|personal-expression)\b/g) ?? [];
 check('Required files, MIT licence and README', names.every(name => docs[name].trim()) &&
@@ -24,7 +24,7 @@ check('Article body of at least 500 words (' + words + ')', words >= 500);
 check('One workplace-efficiency category', [docs.article, docs.project, description].every(s => categories(s).join('') === '#workplace-efficiency'));
 check('First video description token', /^#AWSAmplifyCompetition\s/.test(description));
 check('Monthly estimate and pricing source', [docs.costs, body].every(s => /USD \d/.test(s)) &&
-  docs.costs.includes('https://aws.amazon.com/amplify/pricing/'));
+  [...docs.costs.matchAll(/\]\(([^)\s]+)\)/g)].some(([,url]) => url === 'https://aws.amazon.com/amplify/pricing/'));
 check('Test data disclosed', [script, description].every(s => /simulated/i.test(s) && /fictional/i.test(s)));
 
 function milliseconds(time) {

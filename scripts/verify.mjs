@@ -1,7 +1,7 @@
 // One repeatable verification command: `npm run verify`.
 // Runs every check in order, keeps going after a failure so one run shows everything, prints a table, and exits
 // non-zero if anything failed. Flags: --skip-e2e (no browsers), --skip-live (no emulated-backend browser run),
-// --report <file> (also write the table to a file).
+// --amplify (package the production build for hosting), --report <file> (also write the table to a file).
 //
 // Prerequisites: Node 22.18+ (CI uses 24), `npm ci`, PostgreSQL 16 server binaries for the database tests
 // (or set RELAY_TEST_DATABASE_URL), and Chromium for Playwright (`npx playwright install chromium`).
@@ -17,7 +17,7 @@ const steps = [
   ['lint', ['run', 'lint']],
   ['typecheck', ['run', 'typecheck']],
   ['tests (domain, engine, GitHub, server, database, live)', ['test']],
-  ['production build', ['run', 'build']],
+  ['production build', ['run', args.includes('--amplify') ? 'build:amplify' : 'build']],
   ...(skipE2e ? [] : [['browser journeys on the production build', ['run', 'test:e2e']]]),
   ...(skipLive ? [] : [
     ['build for the emulated-backend run', ['run', 'build:e2e-live']],
@@ -29,7 +29,14 @@ const rows = [];
 for (const [name, npmArgs] of steps) {
   const t0 = Date.now();
   console.log(`\n=== ${name}: npm ${npmArgs.join(' ')}`);
-  const r = spawnSync('npm', npmArgs, { stdio: 'inherit', shell: process.platform === 'win32' });
+  const env = { ...process.env };
+  if (name === 'production build' && env.GITHUB_ACTIONS === 'true') {
+    for (const key of ['GITHUB_LOGIN_CLIENT_SECRET', 'GOOGLE_LOGIN_CLIENT_SECRET', 'LINKEDIN_LOGIN_CLIENT_SECRET',
+      'GITHUB_APP_CLIENT_SECRET', 'GITHUB_APP_PRIVATE_KEY', 'GITHUB_WEBHOOK_SECRET', 'RELAY_STATE_SECRET', 'RELAY_SYNC_TOKEN']) {
+      env[key] = 'RELAY_CI_SERVER_ONLY_' + key;
+    }
+  }
+  const r = spawnSync('npm', npmArgs, { env, stdio: 'inherit', shell: process.platform === 'win32' });
   rows.push({ name, ok: r.status === 0, seconds: Math.round((Date.now() - t0) / 1000) });
 }
 

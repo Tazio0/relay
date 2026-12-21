@@ -27,8 +27,8 @@ function answer(body: unknown, openAI: boolean) {
     .slice(0, 10000);
 }
 
-// A same-origin relay for a caller's own key. No service role, database,
-// agent tools, redirects, logs, model URLs, provider errors or shared conversation state.
+// Only the quota check receives the verified user ID. No request contents go to storage.
+// No agent tools, redirects, logs, model URLs, provider errors or shared conversation state.
 export async function askRoute(req: Request, { session, send, limits = requestLimits }: Deps) {
   if (!sameSiteRequest(req)) return fail(403, 'origin');
   if (!isJson(req)) return fail(415, 'format');
@@ -73,7 +73,7 @@ export async function askRoute(req: Request, { session, send, limits = requestLi
   const body = openAI
     ? { model, store: false, instructions, input, max_output_tokens: 1600 }
     : { model, system: instructions, messages: [{ role: 'user', content: input }], max_tokens: 1200 };
-  const admission = limits.admit(user.userId, 'assistant');
+  const admission = await limits.admit(user.userId, 'assistant');
   if (admission instanceof Response) return admission;
   const timeout = AbortSignal.timeout(45000);
   try {

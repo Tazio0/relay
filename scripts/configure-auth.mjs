@@ -8,7 +8,7 @@ const file = 'amplify.jsonc';
 const source = readFileSync(file,'utf8');
 const {config, error} = ts.parseConfigFileTextToJson(file,source);
 if (error || !config?.backend?.auth?.emailAndPassword?.enabled) throw new Error('Check the Amplify auth configuration.');
-// Parse text without executing or expanding any settings. Only the two public IDs
+// Parse text without executing or expanding any settings. Only public login IDs
 // can be written to amplify.jsonc. Keep backend secrets out of process.env.
 function local(path) {
   if (!existsSync(path)) return {};
@@ -16,7 +16,10 @@ function local(path) {
   catch { throw new Error('Cannot read ' + path + '. Check its format and permissions.'); }
 }
 const env = { ...local('.env.local'), ...process.env };
-const { GITHUB_LOGIN_CLIENT_ID: github } = env;
+const logins = Object.entries({ github: 'GitHub', google: 'Google', linkedin: 'LinkedIn' }).map(([key, name]) => {
+  const prefix = key.toUpperCase() + '_LOGIN_CLIENT_';
+  return { key, name, id: env[prefix + 'ID']?.trim(), secret: prefix + 'SECRET' };
+});
 const auth = config.backend.auth;
 if (process.argv.length > 2) {
   if (process.argv.length !== 3 || process.argv[2] !== '--check') throw new Error('Expected --check or no arguments.');
@@ -32,25 +35,26 @@ if (process.argv.length > 2) {
     if (!secrets[key]?.trim()) issues.push('missing backend ' + key);
     report(provider + ' sign-in', issues);
   }
-  login('GitHub', github, auth.socialProviders?.github, 'GITHUB_LOGIN_CLIENT_SECRET');
+  for (const {key, name, id, secret} of logins) {
+    const registration = auth.socialProviders?.[key];
+    if (key === 'github' || id || registration || secrets[secret]) login(name, id, registration, secret);
+  }
   const gh = githubConfig(env);
-  const gitlabIssues = ['GITLAB_CLIENT_ID','GITLAB_CLIENT_SECRET'].filter(key => !env[key]?.trim());
-  if ((env.RELAY_STATE_SECRET?.trim().length ?? 0) < 32) gitlabIssues.push('RELAY_STATE_SECRET');
-  if (secrets.GITLAB_CLIENT_SECRET && secrets.GITLAB_CLIENT_SECRET !== env.GITLAB_CLIENT_SECRET)
-    gitlabIssues.push('backend and server secrets differ');
   report('GitHub repository access', gh.configured ? [] : [...gh.missing,...gh.invalid]);
-  report('GitLab repository access', gitlabIssues);
   console.log('Local settings only. Verify the live callbacks and repository grants separately.');
   process.exit(process.exitCode ?? 0);
 }
-if (!github) throw new Error('Set GITHUB_LOGIN_CLIENT_ID to the registered public GitHub client ID.');
-if (!/^[a-zA-Z0-9._-]{4,256}$/.test(github)) throw new Error('Client ID has an unexpected format.');
+const supplied = logins.filter(login => login.id);
+if (!supplied.length) throw new Error('Set a public login client ID for GitHub, Google or LinkedIn.');
+for (const {name, id} of supplied) {
+  if (!/^[a-zA-Z0-9._-]{4,256}$/.test(id)) throw new Error(name + ' client ID has an unexpected format.');
+}
 // Let existing users add a login in Settings. Never mark an unverified provider as trusted.
 auth.account ??= {};
 auth.account.accountLinking ??= { enabled: true };
-if (github) {
-  auth.socialProviders ??= {};
-  auth.socialProviders.github = { clientId:github, clientSecret:'${env:GITHUB_LOGIN_CLIENT_SECRET}' };
+auth.socialProviders ??= {};
+for (const {key, id, secret} of supplied) {
+  auth.socialProviders[key] = { ...auth.socialProviders[key], clientId:id, clientSecret:'${env:' + secret + '}' };
 }
 // Keep comments and settings outside the auth object intact.
 const ast = ts.parseJsonText(file,source);

@@ -10,7 +10,7 @@ import { jsonResponse, readObject, sameSiteRequest, UUID } from '../../../../ser
 import { renewFromPicker } from '../../../../server/handlers/connect.ts';
 import { finishGrant, currentGrant, grantConfig, removeGrant, startGrant } from '../../../../server/providerAuth.ts';
 import { inspect } from '../../../../server/inspect.ts';
-import { attachGithub, attachGitlab, browse, positive, providerReader, RateLimit } from '../../../../server/providerRepos.ts';
+import { attachGithub, browse, positive, providerReader, RateLimit } from '../../../../server/providerRepos.ts';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -43,7 +43,8 @@ export async function POST(req: Request, route: Route) {
   const b = await readObject(req);
   if (b instanceof Response) return b;
   if (typeof b.action !== 'string') return jsonResponse(400, {});
-  const admission = requestLimits.admit(me.userId, b.action === 'authorize' || b.action === 'renew' ? 'consent' : 'provider');
+  if (b.action === 'connect' && !me.adminSecurity) return jsonResponse(403, { error: 'security' });
+  const admission = await requestLimits.admit(me.userId, b.action === 'authorize' || b.action === 'renew' ? 'consent' : 'provider');
   if (admission instanceof Response) return admission;
   if (b.action === 'authorize') {
     const result = startGrant(ctx, b.workspace);
@@ -52,7 +53,7 @@ export async function POST(req: Request, route: Route) {
     return response;
   }
   const access = currentGrant(req, ctx);
-  if (!access && provider==='github' && b.action==='issueList'){
+  if (!access && b.action==='issueList'){
     try{return jsonResponse(200,await issueBoard(createServiceDb(be.url),ctx.user,'',b))}
     catch(e){return e instanceof Error&&e.message==='authorize'?jsonResponse(401,{error:'authorize'}):jsonResponse(403,{error:'access'})}
   }
@@ -61,7 +62,7 @@ export async function POST(req: Request, route: Route) {
   if (!positive(page) || !positive(accountPage)) return jsonResponse(400, {});
   const read = providerReader(provider, access.token, fetch, JSON.stringify([ctx.user,b.workspace]));
   try {
-    if(provider==='github'&&['issueList','issueCreate','issueMove'].includes(b.action)){
+    if(['issueList','issueCreate','issueMove'].includes(b.action)){
       const db=createServiceDb(be.url);
       try { return jsonResponse(200,await issueBoard(db,ctx.user,access.token,b)); }
       catch(error){
@@ -71,7 +72,7 @@ export async function POST(req: Request, route: Route) {
         throw error;
       }
     }
-    if (provider === 'github' && b.action === 'renew') {
+    if (b.action === 'renew') {
       if (typeof b.workspace !== 'string' || !UUID.test(b.workspace)) return jsonResponse(400, {});
       const confirmed = await renewFromPicker(createServiceDb(be.url), ctx.user, b.workspace, access,
         (url, init) => fetch(url, { ...init, cache: 'no-store', redirect: 'error', credentials: 'omit' }));
@@ -88,23 +89,19 @@ export async function POST(req: Request, route: Route) {
     if (b.action === 'list') {
       const result = await browse(provider, read, page, b.installation, accountPage);
       const github = githubConfig();
-      if (provider === 'github' && github.configured) result.installUrl = 'https://github.com/apps/' + github.appSlug + '/installations/new';
+      if (github.configured) result.installUrl = 'https://github.com/apps/' + github.appSlug + '/installations/new';
       return jsonResponse(200, result);
     }
     if (typeof b.workspace !== 'string' || !UUID.test(b.workspace) || !positive(b.id) ||
-      (b.action !== 'connect' && !(provider === 'gitlab' && (b.action === 'sync' || b.action === 'confirm')))) return jsonResponse(400, {});
+      b.action !== 'connect') return jsonResponse(400, {});
     const db = createServiceDb(be.url);
-    if (b.action === 'connect' && !(await call<boolean>(db,'user_can_connect',{p_workspace:b.workspace,p_user:ctx.user}))) {
+    if (!(await call<boolean>(db,'user_can_connect',{p_workspace:b.workspace,p_user:ctx.user}))) {
       return jsonResponse(403, { error: 'role' });
     }
     const target = { user: ctx.user, workspace: b.workspace, id: b.id, db };
-    const id = provider === 'github' ? await attachGithub(target, read, page, b.installation, accountPage)
-      : await attachGitlab(target, read, b.action);
-    if (b.action==='connect') {
-      const report=await scanImport(db,ctx.user,b.workspace,id,provider,read).catch(()=>null);
-      return jsonResponse(200,{id,scan:report?'complete':'retry'});
-    }
-    return jsonResponse(200, { id });
+    const id = await attachGithub(target, read, page, b.installation, accountPage);
+    const report = await scanImport(db, ctx.user, b.workspace, id, provider, read).catch(() => null);
+    return jsonResponse(200, { id, scan: report ? 'complete' : 'retry' });
   } catch (e) {
     if (e instanceof RateLimit) return jsonResponse(429, {error:'rate-limit'}, {'Retry-After':String(e.seconds)});
     if (e instanceof Error && e.message==='selection') return jsonResponse(400,{error:'selection'});

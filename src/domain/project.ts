@@ -77,7 +77,7 @@ export function projectChecks(tree: Tree): Indicator[] {
     ),
     check(
       'CI configuration',
-      /^(\.github\/workflows\/[^/]+\.ya?ml|\.gitlab-ci\.ya?ml|Jenkinsfile|azure-pipelines\.ya?ml|\.circleci\/config\.yml)$/i,
+      /^(\.github\/workflows\/[^/]+\.ya?ml|Jenkinsfile|azure-pipelines\.ya?ml|\.circleci\/config\.yml)$/i,
       'Check whether CI is configured outside the repository.',
     ),
     check('Ignore rules', /(^|\/)\.gitignore$/, 'Check that generated files and local secrets are excluded.'),

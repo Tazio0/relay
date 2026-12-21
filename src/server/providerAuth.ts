@@ -7,12 +7,9 @@ export type GrantConfig = { clientId: string; clientSecret: string; key: string 
 export function grantConfig(provider: Provider, env: Env = process.env): GrantConfig | null {
   const key = env.RELAY_STATE_SECRET?.trim();
   if (!key || key.length < 32) return null;
-  if (provider === 'github') {
-    const g = githubConfig(env);
-    return g.configured ? { clientId: g.clientId, clientSecret: g.clientSecret, key } : null;
-  }
-  const clientId = env.GITLAB_CLIENT_ID?.trim(), clientSecret = env.GITLAB_CLIENT_SECRET?.trim();
-  return clientId && clientSecret ? { clientId, clientSecret, key } : null;
+  if (provider !== 'github') return null;
+  const g = githubConfig(env);
+  return g.configured ? { clientId: g.clientId, clientSecret: g.clientSecret, key } : null;
 }
 
 type Context = { user: string; origin: string; provider: Provider; config: GrantConfig };
@@ -56,10 +53,9 @@ export function grantCookie(ctx: Context, token: string, lifetime: number) {
 }
 export function startGrant(ctx: Context, workspace: unknown) {
   const state = random(), verifier = random();
-  const url = new URL(ctx.provider === 'github' ? 'https://github.com/login/oauth/authorize' : 'https://gitlab.com/oauth/authorize');
+  const url = new URL('https://github.com/login/oauth/authorize');
   url.search = new URLSearchParams({ client_id: ctx.config.clientId, redirect_uri: callback(ctx), response_type: 'code',
-    state, code_challenge_method: 'S256', code_challenge: digest(verifier).toString('base64url'),
-    ...(ctx.provider === 'gitlab' ? { scope: 'read_api' } : {}) }).toString();
+    state, code_challenge_method: 'S256', code_challenge: digest(verifier).toString('base64url') }).toString();
   const ws = typeof workspace === 'string' && UUID.test(workspace) ? workspace : '';
   return { url: url.href, cookie: seal(ctx, 'state', { state, verifier, ws }, 600) };
 }
@@ -74,7 +70,7 @@ export async function finishGrant(req: Request, ctx: Context, transport: typeof 
   let ok = false;
   if (valid && code && code.length <= 1024 && !params.has('error')) {
     try {
-      const response = await transport(ctx.provider === 'github' ? 'https://github.com/login/oauth/access_token' : 'https://gitlab.com/oauth/token', {
+      const response = await transport('https://github.com/login/oauth/access_token', {
         method: 'POST', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(12000), headers: { Accept: 'application/json' },
         body: new URLSearchParams({ code, redirect_uri: callback(ctx), grant_type: 'authorization_code',
           client_id: ctx.config.clientId, client_secret: ctx.config.clientSecret, code_verifier: flow.verifier! }),

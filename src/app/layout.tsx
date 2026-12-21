@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { headers } from 'next/headers';
 import type { ReactNode } from 'react';
 import { PreferencesProvider, Text } from '../features/preferences/Preferences.tsx';
 import './globals.css';
@@ -26,10 +27,12 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#000000' };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  // Per-request rendering keeps the theme initializer and Next's scripts on the same nonce.
+  const nonce = (await headers()).get('x-relay-nonce') ?? undefined;
   return (
     <html lang="en" suppressHydrationWarning>
-      <head><script dangerouslySetInnerHTML={{ __html: init }} /></head>
+      <head><script nonce={nonce} dangerouslySetInnerHTML={{ __html: init }} /></head>
       <body>
         <PreferencesProvider>
         <a className="skip-link" href="#main"><Text>Skip to the content</Text></a>

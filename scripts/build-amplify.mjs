@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 
 const result = spawnSync(
   'npx',
-  ['--yes', '@aws-amplifygen3/adapter-nextjs@1.1.0', 'build'],
+  ['--no-install', '@aws-amplifygen3/adapter-nextjs', 'build'],
   { stdio: 'inherit', shell: process.platform === 'win32' },
 );
 
@@ -21,4 +21,7 @@ source = source.replace(
   'serverEntry: "./server.js",\n  moduleSystem: "cjs",',
   'serverEntry: "./server.js",\n  moduleSystem: "esm",',
 );
+if (!source.includes('serverEntry: "./server.js",\n  moduleSystem: "esm",')) {
+  throw new Error('Unexpected Amplify proxy format. Verify the Next.js server entrypoint before deploying.');
+}
 writeFileSync(proxy, source);

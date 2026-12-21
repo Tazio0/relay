@@ -26,13 +26,16 @@ export const jsonResponse = (status: number, body: unknown, headers: Record<stri
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'private, no-store', ...headers } });
 
 export function readCookie(req: Request, name: string): string | null {
+  let value: string | null = null;
   for (const part of (req.headers.get('cookie') ?? '').split(';')) {
     const i = part.indexOf('=');
     if (i > 0 && part.slice(0, i).trim() === name) {
-      try { return decodeURIComponent(part.slice(i + 1).trim()); } catch { return null; }
+      // The Cookie header lacks path/domain information. Don't guess between duplicate grants.
+      if (value !== null) return null;
+      try { value = decodeURIComponent(part.slice(i + 1).trim()); } catch { return null; }
     }
   }
-  return null;
+  return value;
 }
 
 export function setCookie(name: string, value: string, o: { origin: string; path: string; maxAge: number }): string {
@@ -50,6 +53,8 @@ export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 
 // Browser submissions must originate on this exact site. Allow HTTP only in local development.
 export function sameSiteRequest(req: Request) {
+  const site = req.headers.get('sec-fetch-site');
+  if (site !== null && site !== 'same-origin') return false;
   const url = new URL(sameOrigin(req));
   const host = req.headers.get('host');
   return (!host || host.toLowerCase() === url.host) && req.headers.get('origin') === url.origin &&

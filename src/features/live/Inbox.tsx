@@ -56,7 +56,7 @@ export function Inbox({ c, events, close, manage }: {
           <legend>{t('Watched repositories')}</legend>
           {snap.repositories.map(r=><label key={r.id}><input type="checkbox" checked={!form.muted.includes(r.id)}
             onChange={e=>setDraft({...form,muted:e.target.checked? form.muted.filter(x=>x!==r.id):[...form.muted,r.id]})}/>
-            <span>{r.full_name}</span><small>{r.provider==='gitlab'?'GitLab':'GitHub'}</small></label>)}
+            <span>{r.full_name}</span><small>GitHub</small></label>)}
           {!snap.repositories.length && <p className="muted">{t('No repository is connected.')}</p>}
         </fieldset>
         <footer className="row between">

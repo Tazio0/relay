@@ -1,5 +1,7 @@
 'use client';
 
+import { SignInHistory } from './SignInHistory.tsx';
+
 import { Commands, useCommandPanel } from './Commands.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { useText } from '../preferences/Preferences.tsx';
@@ -132,16 +134,6 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
       let refreshed = false;
       for (const repositoryId of ids) {
         try {
-          const gitlab = snap.repositories.find((r) => r.provider === 'gitlab' && r.id === repositoryId);
-          if (gitlab) {
-            await providerRequest('gitlab', {
-              action: 'sync',
-              workspace: snap.workspace.id,
-              id: Number(gitlab.provider_repo_id),
-            });
-            refreshed = true;
-            continue;
-          }
           const queued = await api.requestSync(repositoryId);
           if (!queued.ok) continue;
           const response = await fetch('/api/sync', {
@@ -556,6 +548,7 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
             {tr('Relay workspace')} {snap.workspace.name}
           </h1>
           <main id="main" tabIndex={-1} style={{ minWidth: 0 }}>
+            <SignInHistory />
             {section === 'overview' ? (
               <Overview
                 c={ctx}

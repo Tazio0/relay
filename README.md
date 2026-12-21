@@ -8,10 +8,10 @@ A solo AWS Amplify Your Ideas project by Tazio Petersen in the workplace-efficie
 
 ## First sign-in
 
-1. Continue with GitHub or GitLab when the host has enabled them, or sign in with email. If you already use email, you can add a provider under **Settings → Sign-in methods**. If a teammate sent a join link, open that link first.
+1. If you have a join link, open it first. Choose **Create an account** and enter your email and a password of 12 to 128 characters, or choose GitHub, Google or LinkedIn when available. You can link another login in **Settings → Sign-in methods**. Only GitHub can connect repositories.
 2. Follow the five short chapters, or skip them. Relay remembers either choice with your account. Open **Settings → Replay tutorial** from the workspace list or an individual workspace to see them again.
 3. Join the workspace you were invited to or create one. A new workspace starts empty. Owners can invite teammates and set their access in **Members**.
-4. After a provider sign-in the repository picker opens automatically. Allow read access, choose a repository, then select an existing workspace or create one. You can also open **Repositories** in a workspace at any time. Run **Sync now** and open **Sources** to review what Relay could read. You can also import a reviewed `.relay.json` file under **Add resources from a manifest**. Check the [manifest format](schemas/relay.manifest.v1.schema.json) or validate a file locally at `/import`. Choose a repository for automatic path matching or use shared workspace resources.
+4. After GitHub sign-in the repository picker opens automatically. Allow read access, choose a repository, then select an existing workspace or create one. You can also open **Repositories** in a workspace at any time. Run **Sync now** and open **Sources** to review what Relay could read. You can also import a reviewed `.relay.json` file under **Add resources from a manifest**. Check the [manifest format](schemas/relay.manifest.v1.schema.json) or validate a file locally at `/import`. Choose a repository for automatic path matching or use shared workspace resources.
 5. In **Impact**, review a detected change or record one yourself. Trace its paths in **Dependency graph**. Review proposed work in **Recovery**, then track tasks and comments in **Workboard**.
 6. In **Releases**, select the repository, branch, revision and required checks. Inspect missing evidence and stale results before sign-off. A different branch or revision invalidates the previous human decision.
 
@@ -85,22 +85,25 @@ Running `npm run dev` separately starts only the web server. For sign-in, it nee
 
 ## Check a public branch
 
-Run either command with an existing public repository. The optional last argument is the branch. Replace the examples with your own GitHub owner and repository or numeric GitLab project ID.
+Replace the example with your public GitHub repository. The branch is optional.
 
 ```sh
 npm run check:repo -- github Tazio0/portfolio main
-npm run check:repo -- gitlab 34675721 main
 ```
 
-These checks use anonymous, read-only provider requests and Relay’s default branch policy. They never send stored grants, create a workspace or write to a repository. The report includes the observed commit and a control that changes the candidate only in memory. A different candidate must return **Unknown**. Exit code 0 means the branch passed, 1 means it did not reach Ready and 2 means the check could not run. Anonymous API quotas and unavailable review or protection data can prevent a complete result. A branch check cannot sign off a release.
+This check uses anonymous, read-only GitHub requests and Relay’s default branch policy. It never sends stored grants, creates a workspace or writes to a repository. The report includes the observed commit and a control that changes the candidate only in memory. A different candidate must return **Unknown**. Exit code 0 means the branch passed, 1 means it did not reach Ready and 2 means the check could not run. Anonymous API quotas and unavailable review or protection data can prevent a complete result. A branch check cannot sign off a release.
 
 ## Check sign-in configuration
 
+A Gmail address works with a Relay password. **Continue with Google** uses a separate Google OAuth registration and appears only when the backend advertises it.
+
+After signing in with a password, someone whose Relay account is linked to GitHub can continue with that account or sign out and create a separate one with another email. The original account keeps its workspaces. If you originally used GitHub and have no password, choose **Continue with GitHub**.
+
+**Forgot your password?** asks Amplify to send a one-time link. Check the inbox for your account email, including spam, or Mailpit when running locally. Use the link within an hour and sign in with the new password. Relay budgets three reset requests per email per hour on hosted forms. Amplify also limits repeat sends.
+
+For password sign-ins, open **Settings → Two-step verification → Set up authenticator**. Enter your current Relay password, scan the QR code or enter the setup key in an authenticator app, then verify a six-digit code. Save the one-time backup codes somewhere separate from your phone. You can replace the codes or turn off verification with your password in Settings. Each replacement invalidates all older backup codes. Social sign-ins use the provider’s own MFA settings.
+
 Run `npm run auth:check` in the project folder to check local settings for each sign-in and repository connection separately. It prints missing variable names and never contacts a provider. Follow the [registration steps](docs/preview.md#sign-in-and-repository-access) before running `npm run auth:configure`. A temporary error loading sign-in methods can now be retried without losing the email address you entered.
-
-## Connect GitLab.com
-
-The [provider setup guide](docs/preview.md#sign-in-and-repository-access) covers both providers. GitLab uses a separate read-only grant. The picker lists active projects you belong to, including projects in subgroups. Relay reads the default branch and compares revisions on refresh. It reports limited summaries of open issues, merge requests and the latest pipeline for the exact default branch revision. Use **Sync now** with a current grant. Automatic catch-up on entry can also use the current grant. GitLab has no background worker or webhook ingestion. Use the branch inspector for SHA-specific pipelines and review evidence. Regular release gates for GitLab use manual sign-off. The default-branch summary cannot approve a release.
 
 ## Connect GitHub
 
@@ -124,24 +127,25 @@ A read-only scan runs after connection on the default branch. **Repositories →
 
 Use the branch selector in **Inspect** to browse another branch independently of the monitored release. **Pipelines** opens the provider’s actual jobs and available steps. Active runs refresh every 30 seconds while visible. **Pushes** lists matching events in recent provider history with actor, branch and revision links. History can be delayed or incomplete. **Commits** lists authors separately.
 
-**Diagrams** automatically maps folders on the chosen branch. A connection manager can enable source inspection to infer classes, members and inheritance from a bounded sample of supported languages. The scanner reads up to 18 files of 96 KB each per selection. It does not execute code. Choose a narrower folder for large repositories. The project tree is limited to 3,500 GitHub files or five pages of 100 GitLab entries per selection. Choosing a GitLab folder loads that subtree independently. Component diagrams use visible workspace dependencies. Job diagrams use the reported step order when available. Download SVG, PNG or editable PlantUML directly from the browser.
+**Diagrams** automatically maps folders on the chosen branch. A connection manager can enable source inspection to infer classes, members and inheritance from a bounded sample of supported languages. The scanner reads up to 18 files of 96 KB each per selection. It does not execute code. Choose a narrower folder for large repositories. The project tree is limited to 3,500 files per selection. Component diagrams use visible workspace dependencies. Job diagrams use the reported step order when available. Download SVG, PNG or editable PlantUML directly from the browser.
 
 ## Sessions and request limits
 
-Signing out closes open workspaces and stops assistant sharing in other tabs on the same origin. Browsers without cross-tab notifications recheck the session on focus, when a tab becomes visible, and every minute while visible. A changed membership or repository list ends the assistant connection. Review the updated summary before sharing again.
+A verified session takes you straight from **Sign in** or **Create an account** to your workspaces or a validated return destination. A fresh password login can still offer the GitHub account choice. Reset links still open the new password form. Relay removes the reset token from the address bar as soon as it reads the link.
 
-When an administrator changes a provider client ID, users need to grant repository access again. A cancelled or failed grant also clears the previous grant for that provider. A password reset link is removed from the address bar once read. If you reload the reset screen before submitting, open the link again.
+Relay keeps an active account signed in across browser restarts. After 30 days of inactivity the browser session expires. Signing out clears local access in other open tabs. A password reset ends the account’s sessions. If the connection drops, Relay hides private content and retries automatically.
 
-The server uses the following initial limits per signed-in account per running worker. They apply across workspaces. An HTTP 429 response includes `Retry-After` in seconds.
+Open **Settings → Signed-in devices** to review recent sign-ins, end a particular session or sign out everywhere. Reviewing active sessions requires a sign-in within the last 15 minutes. Verify your email and enroll an authenticator before creating invitations, changing other members’ access, or connecting and disconnecting repositories.
 
-| Operation | Requests per rolling minute |
-| --- | ---: |
-| Assistant questions | 10, one at a time |
-| Repository consent starts | 15 |
-| Repository provider actions | 90 |
-| Manual or browser-triggered sync | 60 |
+| Operation | Shared limit per account |
+| --- | --- |
+| Assistant questions | 10 per minute, one at a time per worker |
+| Repository consent and administration checks | 15 per minute |
+| Provider requests and history checks | 90 per minute |
+| Manual sync requests and runs | 10 per minute each |
+| Join links | 10 per hour across all workspaces |
 
-The AI route also honours provider cooldowns. A worker restart resets its counters. Separate workers have separate counters. For a shared production quota, configure an edge or shared-store limit during deployment. The limits above do not cover Amplify’s own sign-in endpoints, webhooks or scheduled syncs.
+Shared limits use PostgreSQL. HTTP 429 responses include `Retry-After` in seconds. The assistant also honors provider cooldowns. Scheduled syncs and webhooks use their own authentication. See [security controls and release checks](docs/security.md) for hosted form limits, provider constraints, the OWASP checklist and local secret scanning.
 
 ## Verify
 
@@ -156,7 +160,9 @@ Verification runs lint, type checks, automated tests, a production build and bro
 
 ## Release status
 
-The local Amplify backend has been exercised with three independent accounts. Local GitHub sign-in, repository selection and two reads of a private repository succeeded with the registered apps. A read-only probe reached a public GitLab project anonymously. Hosted Amplify permissions, hosted GitHub sign-in and access, GitLab sign-in and private project access, signed GitHub delivery and rollback remain open. A passing CI run alone does not establish release readiness. Run `npm run release:check -- https://your-host` against the target origin, then complete the [authenticated preview checks](docs/preview.md).
+Each candidate has a [version and changelog](CHANGELOG.md). The server reports its package version in the `X-Relay-Version` response header on `/api/health`. Run `npm run release:check -- https://your-host` from the intended revision to compare versions and confirm signup, password reset and authenticator availability. The check makes no account changes.
+
+The local Amplify backend has been exercised with three independent accounts. Local GitHub sign-in, repository selection and two reads of a private repository succeeded with the registered apps. Hosted Amplify permissions, hosted GitHub sign-in and access, signed GitHub delivery and rollback remain open. A passing CI run alone does not establish release readiness. Run `npm run release:check -- https://your-host` against the target origin, then complete the [authenticated preview checks](docs/preview.md).
 
 ## Competition materials
 

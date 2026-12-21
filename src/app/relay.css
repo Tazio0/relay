@@ -413,3 +413,18 @@ textarea,
     gap: 5px;
   }
 }
+
+.two-factor input { display: block; width: 100%; max-width: 23rem; margin-top: .4rem; }
+.two-factor svg { max-width: 100%; height: auto; }
+.two-factor summary { cursor: pointer; }
+.two-factor code { overflow-wrap: anywhere; user-select: all; }
+.two-factor .backup-codes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: .75rem;
+  list-style: none;
+  margin: 0;
+  padding: 1rem;
+  background: var(--s2);
+  border-radius: 6px;
+}

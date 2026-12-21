@@ -18,8 +18,9 @@ export function fakeGitHub(routes: Route[]) {
     const u = new URL(url);
     const req: Req = { method: init?.method ?? 'GET', url, path: u.pathname, query: u.searchParams, headers: lower(init?.headers), body: init?.body };
     log.push(req);
-    const route = routes.find((r) => (r.method ?? 'GET') === req.method && r.path.test(`${u.host}${u.pathname}`.replace(/^api\.github\.com/, '')));
-    const m = route ? route.path.exec(`${u.host}${u.pathname}`.replace(/^api\.github\.com/, '')) : null;
+    const path = u.host === 'api.github.com' ? u.pathname : u.host + u.pathname;
+    const route = routes.find((r) => (r.method ?? 'GET') === req.method && r.path.test(path));
+    const m = route ? route.path.exec(path) : null;
     const reply: Reply = route && m ? await route.reply(m, req) : { status: 404, body: { message: 'Not Found' } };
     const headers = lower(reply.headers);
     const status = reply.status ?? 200;

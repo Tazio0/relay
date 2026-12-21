@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { sameSharingScope, workspaceBrief } from '../../live/assistant.ts';
+import { confirmedUser } from '../../live/auth.ts';
 import { connectAgent } from '../../live/agentBridge.ts';
 import { useText } from '../preferences/Preferences.tsx';
 import { Icon } from '../ui/Icon.tsx';
@@ -87,8 +88,9 @@ export function Assistant({ c }: { c: Ctx }) {
     };
   }, [sharing]);
   async function fresh(signal: AbortSignal) {
-    const session = await auth.getSession();
-    if (session.error || session.data.session?.user?.id !== snap.meId) throw new Error('session');
+    const user = await confirmedUser(auth).catch(() => null);
+    signal.throwIfAborted();
+    if (user?.id !== snap.meId) throw new Error('session');
     const r = await api.loadSnapshot(snap.workspace.id, snap.meId);
     signal.throwIfAborted();
     if (!r.ok || !sameSharingScope(snap, r.data)) throw new Error('access');

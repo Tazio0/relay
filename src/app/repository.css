@@ -156,6 +156,10 @@ kbd { display:inline-flex; align-items:center; justify-content:center; padding:1
 .auth-wrap .social .btn:hover:not(:disabled) { background:var(--button); }
 .auth-wrap .social .btn:disabled { opacity:1; color:var(--ink-3); }
 .auth-wrap .rowbtn { font-size:13px; }
+.auth-wrap .account-choice { overflow-wrap:anywhere; }
+.auth-wrap .account-choice button { width:100%; white-space:normal; }
+.auth-wrap .account-choice .btn { min-height:44px; }
+.auth-wrap .account-choice svg { flex-shrink:0; }
 .workspace-dashboard { padding-block:clamp(24px,5vh,54px); max-width:1080px; margin:auto; }
 .list-title { display:flex; align-items:center; gap:12px; justify-content:space-between; padding-bottom:18px; border-bottom:1px solid var(--line); }
 .list-title h1 { font-size:clamp(22px,3vw,28px); margin:0; letter-spacing:-.035em; }
@@ -257,6 +261,9 @@ tr[id^="repo-"]:focus td { background:var(--tint); }
   .start-here > svg { width:20px; }
   .workspace-columns { margin-top:16px; }
   .auth-wrap .card { padding:19px; }
+  .auth-wrap .card input { font-size:16px; }
+  .auth-wrap .card :is(input,button[type=submit]),.auth-wrap .social .btn { min-height:44px; }
+  .auth-wrap .rowbtn { min-height:36px; }
   .site-header nav .small { display:none; }
   .settings-page .swatches button { min-width:0; overflow-wrap:anywhere; }
 }

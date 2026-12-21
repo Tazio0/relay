@@ -11,7 +11,7 @@ const lanes = { todo: 'To do', doing: 'In progress', review: 'In review', done: 
 export function Boards({ c }: { c: Ctx }) {
   const [github, setGithub] = useState(false);
   const repo = c.snap.repositories.find(
-    (r) => r.id === c.selectedId && r.status === 'active' && r.provider !== 'gitlab',
+    (r) => r.id === c.selectedId && r.status === 'active',
   );
   if (!repo) return <Kanban c={c} />;
   return (

@@ -5,6 +5,7 @@ import { Appearance, useText } from '../preferences/Preferences.tsx';
 import { useEffect, useState } from 'react';
 import { Wordmark } from '../ui/primitives.tsx';
 import { BackendProvider, RequireSession, SignOut } from './backend.tsx';
+import { Devices } from './Devices.tsx';
 import { LoginMethods } from './SocialLogin.tsx';
 import { Tutorial } from './Tutorial.tsx';
 
@@ -33,6 +34,7 @@ function Settings({ email }: { email: string }) {
       <main id="main" tabIndex={-1} className="walkthrough settings-page">
         <h1>{tr("Settings")}</h1>
         <Appearance />
+        <Devices />
         <LoginMethods />
         {workspace && <section className="preference">
           <div><h2>{tr('AI assistant')}</h2><p className="muted">{tr('Ask with your API key or connect an MCP agent for this workspace.')}</p></div>

@@ -33,12 +33,36 @@ export function createClient(url: string, _publishableKey: string, _options?: un
   };
 
   const auth = {
+    twoFactor: {
+      enable: (p: unknown) => post('/auth/two-factor/enable', p),
+      verifyTotp: (p: unknown) => credential('/auth/two-factor/verify-totp', p),
+      verifyBackupCode: (p: unknown) => credential('/auth/two-factor/verify-backup-code', p),
+      generateBackupCodes: (p: unknown) => post('/auth/two-factor/generate-backup-codes', p),
+      disable: (p: unknown) => post('/auth/two-factor/disable', p),
+    },
+    listSessions: () => post('/auth/list-sessions', {}),
+    revokeSession: (p: unknown) => post('/auth/revoke-session', p),
+    async revokeSessions() {
+      const result = await post('/auth/revoke-sessions', {});
+      write(null);
+      return result;
+    },
+    resendVerificationEmail: (p: unknown) => post('/auth/send-verification-email', p),
     listAccounts: () => post('/auth/list-accounts', {}),
     linkAccount: (p: { provider: string; callbackURL: string }) => post('/auth/link-social',p),
     getMethods: () => post('/auth/methods', {}),
     signIn: { social: (p: {provider: string; callbackURL: string}) => post('/auth/sign-in/social',p), email: (p: { email: string; password: string }) => credential('/auth/sign-in/email', p) },
     signUp: { email: (p: { email: string; password: string; name?: string }) => credential('/auth/sign-up/email', p) },
-    async signOut() { await post('/auth/sign-out', {}).catch(() => undefined); write(null); return { error: null }; },
+    async signOut() {
+      const { error } = await post('/auth/sign-out', {}).catch(() => ({error: {message: 'Sign-out failed'}}));
+      write(null);
+      return { error };
+    },
+    async $fetch(path: string) {
+      if (path !== '/get-session') throw new Error('Unknown auth request');
+      const r = await post('/auth' + path, { fresh: true });
+      return (r.data as { session: unknown } | null)?.session ?? null;
+    },
     async getSession() {
       const r = await post('/auth/get-session', {});
       return { data: { session: (r.data as { session: { user: { id: string; email: string } } | null } | null)?.session ?? null }, error: r.error ?? null };

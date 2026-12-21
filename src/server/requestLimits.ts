@@ -1,8 +1,11 @@
+import { backendConfig } from './config.ts';
+import { createServiceDb } from './dataApi.ts';
+import { call, type ServiceDb } from './serviceDb.ts';
 import { createHash } from 'node:crypto';
 import { jsonResponse } from './http.ts';
 
 const windowMs = 60_000;
-const perMinute = { assistant: 10, consent: 15, provider: 90, sync: 60 };
+const perMinute = { assistant: 10, consent: 15, provider: 90, sync: 10 };
 type Action = keyof typeof perMinute;
 type Bucket = { timestamps: number[]; blockedUntil: number; active: boolean };
 
@@ -62,4 +65,39 @@ export function retrySeconds(value: string | null, now: number = Date.now()) {
   return Number.isFinite(seconds) ? Math.max(1, Math.min(86_400, Math.ceil(seconds))) : 60;
 }
 
-export const requestLimits = createRequestLimits();
+type Admission = ReturnType<ReturnType<typeof createRequestLimits>['admit']>;
+export type Limits = { admit(user: string, action: Action): Admission | Promise<Admission> };
+
+export async function takeSlot(db: ServiceDb, subject: string, action: Action | 'registration' | 'reset' | 'login') {
+  const seconds = await call<number>(db, 'take_request_slot', {
+    p_subject: createHash('sha256').update(subject).digest('hex'), p_operation: action,
+  });
+  if (!Number.isSafeInteger(seconds) || seconds < 0 || seconds > 3600) throw new Error('Limit unavailable');
+  return seconds;
+}
+
+export function sharedLimits(database: () => ServiceDb | null): Limits {
+  const local = createRequestLimits();
+  return {
+    async admit(user, action) {
+      const admission = local.admit(user, action);
+      if (admission instanceof Response) return admission;
+      try {
+        const db = database();
+        if (!db) return admission;
+        const wait = await takeSlot(db, user, action);
+        if (!wait) return admission;
+        admission.release();
+        return rejected(action, wait);
+      } catch {
+        admission.release();
+        return jsonResponse(503, { error: 'limit-unavailable' }, { 'Retry-After': '10' });
+      }
+    },
+  };
+}
+
+export const requestLimits = sharedLimits(() => {
+  const config = backendConfig();
+  return config.configured ? createServiceDb(config.url) : null;
+});

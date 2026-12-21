@@ -1,5 +1,6 @@
 // Read-only deployment preflight. No sign-up, repository mutations or credentials.
 import { URL } from 'node:url';
+import pkg from '../package.json' with { type: 'json' };
 import { chromium } from '@playwright/test';
 
 function check(ok, name) {
@@ -21,11 +22,12 @@ async function run() {
     const status = await request('/api/health');
     const health = status.ok() ? await status.json() : {};
     check(health.ok === true && /no-store/i.test(status.headers()['cache-control'] || ''), 'Uncached health response');
+    check(status.headers()['x-relay-version'] === pkg.version, 'Deployed version matches ' + pkg.version);
     check(health.backend === true, 'Amplify configuration present');
     check(health.github === true, 'GitHub App configuration present');
     const flags = await request('/api/providers');
     const providers = flags.ok() ? await flags.json() : {};
-    check(providers.github === true && providers.gitlab === true, 'GitHub and GitLab repository permissions configured');
+    check(providers.github === true, 'GitHub repository permissions configured');
     check((await request('/demo')).status() === 404, 'Retired route unavailable');
     check(/no-store/i.test((await request('/app/settings')).headers()['cache-control'] || ''), 'Account pages excluded from caching');
     for (const width of [360, 1440]) {
@@ -36,15 +38,22 @@ async function run() {
       await page.setViewportSize({ width, height: 850 });
       const home = await page.goto('/');
       check(home?.status() === 200 && new URL(page.url()).origin === target.origin, 'Home page at ' + width + 'px');
+      const methods = width === 360 && health.backend === true
+        ? page.waitForResponse(r => new URL(r.url()).pathname === '/auth/methods' && r.request().method() === 'GET')
+          .then(r => r.ok() ? r.json() : null).catch(() => null)
+        : null;
       await page.getByRole('link', { name: 'Create an account' }).click();
+      if (methods) {
+        const config = await methods;
+        check(config?.emailAndPassword?.enabled === true && config.emailAndPassword.signUp === true, 'Email sign-up enabled');
+        check(config?.emailAndPassword?.passwordReset === true, 'Password reset enabled');
+        check(config?.twoFactor?.totp === true, 'Authenticator enrollment enabled');
+      }
       if (health.backend === true) {
         await page.getByRole('button', { name: 'Create account', exact: true }).waitFor();
-        for (const provider of ['GitHub','GitLab']) {
-          const button = page.getByRole('button',{name:'Continue with ' + provider});
-          await page.waitForFunction(name => Array.from(globalThis.document.querySelectorAll('button')).some(b =>
-            !b.disabled && b.textContent.includes(name)) || globalThis.document.querySelector('.social .muted'), provider, {timeout:8000}).catch(() => {});
-          check(await button.isEnabled(), provider + ' sign-in enabled at ' + width + 'px');
-        }
+        const github = page.getByRole('button', { name: 'Continue with GitHub', disabled: false });
+        const enabled = await github.waitFor({ state: 'visible' }).then(() => true, () => false);
+        check(enabled, 'GitHub sign-in enabled at ' + width + 'px');
         check(await page.getByLabel('Email address').isVisible() && await page.getByLabel('Password', { exact: true }).isVisible(), 'Sign-up form at ' + width + 'px');
       } else {
         check(false, 'Sign-up requires backend configuration');

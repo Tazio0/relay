@@ -19,6 +19,13 @@
         "enabled": true,
         "minPasswordLength": 12
       },
+      "emailVerification": { "sendOnSignUp": true },
+      "rateLimit": { "enabled": true },
+      "session": { "expiresIn": 2592000, "updateAge": 3600, "freshAge": 900 },
+      // Opt-in password protection through an authenticator app and one-time backup codes.
+      "plugins": {
+        "twoFactor": { "enabled": true }
+      },
       "account": {
         "accountLinking": {
           "enabled": true

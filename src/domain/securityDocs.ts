@@ -1,3 +1,8 @@
+/** A release blocker can be unrelated to security. Older findings encode the topic in the key. */
+export function isSecurityFinding(finding: { kind: string; key: string }): boolean {
+  return /^(security|secret)$/i.test(finding.kind) || /security|secret/i.test(finding.key);
+}
+
 export type SecurityFinding = {
   kind: 'secret' | 'dependency' | 'documentation' | 'configuration';
   severity: 'high' | 'medium' | 'low';
