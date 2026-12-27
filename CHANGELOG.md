@@ -1,5 +1,10 @@
 # Relay release history
 
+## 1.0.2
+
+- Update Better Auth to 1.7.32 for the Amplify authentication client to address GHSA-q747-mqgr-4gh7. Remove the scoped override once Amplify ships a patched dependency.
+- Include the repository setup improvements from 1.0.1. No database migration is required.
+
 ## 1.0.1
 
 - Check email verification and Relay authenticator enrollment before creating a workspace from the repository picker or connecting a repository.

@@ -1,6 +1,6 @@
 {
   "name": "relay",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "type": "module",
   "description": "Relay tells a software team which completed work needs checking again after a change.",
@@ -72,6 +72,9 @@
   "overrides": {
     "next": {
       "postcss": "^8.5.23"
+    },
+    "@aws-amplifygen3/auth-js": {
+      "better-auth": "1.7.32"
     }
   }
 }
