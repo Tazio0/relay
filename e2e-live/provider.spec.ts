@@ -20,6 +20,13 @@ test('a signed-in user can filter and choose a project while creating their firs
     repos:[{id:43,name:'group/infra',visibility:'private',branch:'trunk'},{id:77,name:'group/client',visibility:'public',branch:'main'}],
     installation:5, accounts:[{id:5,login:'group'}], more:false,
   } : {}}));
+  let enrolled = false;
+  await page.route('**/auth/get-session', async route => {
+    const response = await route.fetch();
+    const body = await response.json();
+    Object.assign(body.data.session.user, { emailVerified: true, twoFactorEnabled: enrolled });
+    await route.fulfill({ response, json: body });
+  });
   await page.goto('/app?pick=github');
   await expect(page.locator('.repo-list button')).toHaveCount(2);
   await page.getByRole('searchbox').fill('INFRA');
@@ -28,6 +35,11 @@ test('a signed-in user can filter and choose a project while creating their firs
   const choice=page.locator('.picker-choice');
   await expect(choice.getByLabel('Workspace name')).toHaveValue('infra');
   await choice.getByLabel(/What should your team/).fill('Owner');
+  await expect(choice.getByRole('button',{name:'Create workspace and connect'})).toHaveCount(0);
+  await expect(choice.getByRole('link')).toHaveAttribute('href', '/app/settings?setup=repository');
+  enrolled = true;
+  await choice.getByRole('button',{name:'Check verification status'}).click();
+  await expect(choice.getByLabel('Workspace name')).toHaveValue('infra');
   const connect = page.waitForRequest('**/api/providers/github');
   await choice.getByRole('button',{name:'Create workspace and connect'}).click();
   const payload = (await connect).postDataJSON();

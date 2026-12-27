@@ -1,5 +1,11 @@
 # Relay release history
 
+## 1.0.1
+
+- Check email verification and Relay authenticator enrollment before creating a workspace from the repository picker or connecting a repository.
+- Open security settings in another tab and keep the selected repository available while the user completes setup. GitHub-only users get instructions for creating a Relay password.
+- Keep the existing server checks and database schema unchanged.
+
 ## 1.0.0
 
 Relay tracks the impact of changes across a workspace and checks release evidence against the selected GitHub branch and commit. This version brings the account, repository and security changes from 0.3.0-rc.1 into the first stable release build.

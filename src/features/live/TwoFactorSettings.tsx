@@ -121,7 +121,7 @@ export function TwoFactorSettings({ hasPassword, reset }: { hasPassword: boolean
             <button key={action} className="btn" type="button" disabled={busy} onClick={() => start(action)}>{tr(labels[action])}</button>)}
         </div>
       </> : <>
-        <p className="muted">{tr('Manage two-step verification with your sign-in provider. Setting up an authenticator in Relay requires a Relay password.')}</p>
+        <p className="muted">{tr(reset ? 'Use the reset link to create a Relay password. Then sign in with your email and password and choose Set up authenticator. GitHub stays linked.' : 'Manage two-step verification with your sign-in provider. Setting up an authenticator in Relay requires a Relay password.')}</p>
         {reset && (sent ? <p role="status">{tr('If an account exists for that address, a reset link is on its way.')}</p>
           : <button className="btn" type="button" disabled={busy} onClick={() => void requestPassword()}>{tr('Send reset link')}</button>)}
       </>}

@@ -9,7 +9,7 @@ import { effectiveSources } from '../../../live/derive.ts';
 import { CONNECT_ERRORS } from '../../../live/connectMessages.ts';
 import { Notice, TableWrap } from '../../ui/primitives.tsx';
 import { BranchBadge, BranchInspector } from '../BranchInspector.tsx';
-import { RepoPicker, providerRequest } from '../RepoPicker.tsx';
+import { RepoPicker, RepositorySetup, providerRequest } from '../RepoPicker.tsx';
 import { Field, when, type Ctx } from '../common.tsx';
 
 type Sync = { ran: number; results: { status: string; reason?: string }[] };
@@ -163,10 +163,10 @@ export function Repositories({ c, startImport }: { c: Ctx; startImport?: boolean
           <h3 style={{ margin: 0 }}>{tr("Connect a repository")}</h3>
           <p className="muted" style={{ margin: 0 }}>Relay reads your repository through a read-only GitHub App that you install on the repositories you choose. It never writes to a repository and never asks for a personal access token.</p>
           {canConnect ? (
-            <form onSubmit={(e) => void start('connect', e)} className="row" style={{ alignItems: 'end', flexWrap: 'wrap' }}>
+            <RepositorySetup><form onSubmit={(e) => void start('connect', e)} className="row" style={{ alignItems: 'end', flexWrap: 'wrap' }}>
               <Field label={tr("Repository")} hint={tr("owner/name or a github.com address")}><input type="text" value={repo} onChange={(e) => setRepo(e.target.value)} autoComplete="off" spellCheck={false} style={{ minWidth: '18rem' }} /></Field>
               <button type="submit" className="btn btn-accent" disabled={!repo.trim()}>{tr("Continue on GitHub")}</button>
-            </form>
+            </form></RepositorySetup>
           ) : <p className="muted small" style={{ margin: 0 }}>{canConnect === null ? 'Checking what you may do…' : 'Only an owner, or a lead the owner has allowed, can connect a repository.'}</p>}
           {!snap.expiredAccess && renewal}
         </div>

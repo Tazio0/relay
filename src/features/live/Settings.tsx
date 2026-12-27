@@ -12,8 +12,10 @@ import { Tutorial } from './Tutorial.tsx';
 function Settings({ email }: { email: string }) {
   const tr = useText();
   const [replay, setReplay] = useState(false);
+  const [setup, setSetup] = useState(false);
   const [workspace, setWorkspace] = useState('');
   useEffect(() => {
+    setSetup(new URLSearchParams(location.search).get("setup") === "repository");
     const id = new URLSearchParams(window.location.search).get('workspace');
     if (id && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)) setWorkspace(id);
   }, []);
@@ -33,9 +35,10 @@ function Settings({ email }: { email: string }) {
       </header>
       <main id="main" tabIndex={-1} className="walkthrough settings-page">
         <h1>{tr("Settings")}</h1>
-        <Appearance />
+        {setup ? <p>{tr('After saving your backup codes, return to the repository tab to finish connecting.')}</p> : <Appearance />}
         <Devices />
         <LoginMethods />
+        {setup && <Appearance />}
         {workspace && <section className="preference">
           <div><h2>{tr('AI assistant')}</h2><p className="muted">{tr('Ask with your API key or connect an MCP agent for this workspace.')}</p></div>
           <a className="btn" href={`/app/${workspace}?assistant=open`}>{tr('Open assistant')}</a>

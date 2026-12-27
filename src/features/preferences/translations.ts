@@ -1,5 +1,12 @@
 // Catalog keys are authored interface strings only. Never translate workspace data.
 const catalog: Record<string, [string, string]> = {
+  "Verify your email in Relay, then set up an authenticator before connecting a repository.": ["Bevestig jou e-pos in Relay en stel dan ’n verifikasieprogram op voordat jy ’n bewaarplek koppel.", "Verifica tu correo en Relay y configura una aplicación de autenticación antes de conectar un repositorio."],
+  "Connecting a repository requires an authenticator in Relay, even if you sign in with GitHub.": ["Om ’n bewaarplek te koppel, vereis Relay ’n verifikasieprogram, selfs as jy met GitHub aanmeld.", "Conectar un repositorio requiere un autenticador en Relay, incluso si inicias sesión con GitHub."],
+  "Open security settings in a new tab": ["Maak sekuriteitsinstellings in ’n nuwe oortjie oop", "Abrir ajustes de seguridad en otra pestaña"],
+  "Return to this tab after setup to finish connecting.": ["Keer ná opstelling terug na hierdie oortjie om die koppeling te voltooi.", "Vuelve a esta pestaña tras la configuración para terminar de conectar."],
+  "Check verification status": ["Kontroleer verifikasiestatus", "Comprobar estado de verificación"],
+  "Use the reset link to create a Relay password. Then sign in with your email and password and choose Set up authenticator. GitHub stays linked.": ["Gebruik die herstelskakel om ’n Relay-wagwoord te skep. Meld dan met jou e-pos en wagwoord aan en kies Stel verifikasieprogram op. GitHub bly gekoppel.", "Usa el enlace de restablecimiento para crear una contraseña de Relay. Inicia sesión con tu correo y contraseña y elige Configurar autenticador. GitHub seguirá vinculado."],
+  "After saving your backup codes, return to the repository tab to finish connecting.": ["Nadat jy jou rugsteunkodes gestoor het, gaan terug na die bewaarplekoortjie om die koppeling te voltooi.", "Tras guardar los códigos de respaldo, vuelve a la pestaña del repositorio para terminar la conexión."],
   "Choose a different password. This one is common or has appeared in a data breach.": ["Kies ’n ander wagwoord. Hierdie een is algemeen of was deel van ’n datalek.", "Elige otra contraseña. Esta es común o ha aparecido en una filtración de datos."],
   "Signed-in devices": ["Aangemelde toestelle", "Dispositivos conectados"],
   "After 30 days without activity, this browser signs out automatically.": ["Na 30 dae sonder aktiwiteit meld hierdie blaaier outomaties af.", "Tras 30 días de inactividad, la sesión se cierra automáticamente en este navegador."],

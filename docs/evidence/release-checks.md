@@ -1,6 +1,20 @@
 # Release checks
 
-The candidate is on the private `relay/takeover` branch. No hosted environment has been signed off.
+## Relay 1.0.1 on 27 December 2026
+
+The hosted 1.0.0 check reached the GitHub repository list after a fresh sign-in. Both connection paths stopped at the account security requirement before import. The patch moves setup ahead of those actions and retains server enforcement.
+
+For 1.0.1, the local run with isolated PostgreSQL 16 and test concurrency set to two passed all 506 tests without skips. The provider and authenticator browser suites passed across runs with simulated authentication. The picker test checked that the selected repository was retained when verification status changed. Hosted enrollment, repository import, sync and branch monitoring still require a verified account.
+
+## Relay 1.0.0 on 26 December 2026
+
+From `main` at `1406a30`, run `npm run release:check -- https://relay-q8jfpo.amplify.app` to repeat the signed-out checks. All 18 passed. The host reported version 1.0.0 and configured Amplify and GitHub access. The version header alone cannot identify the deployed commit. A separate health request reported scheduled sync disabled.
+
+At 360 and 1440 pixels, the homepage opened the signup form with an enabled GitHub button. Neither viewport showed horizontal overflow or browser exceptions. The service advertised email signup, password reset and authenticator enrollment.
+
+The next [preview checks](../preview.md) require authenticated sessions. Verify the GitHub callback, repository reads, roles and revocation before signing off. This run did not exercise signed webhook delivery or rollback.
+
+Locally, `npm test` passed 412 tests with 12 skipped and zero failures. The offline submission check passed with 11 review items open and the video URL pending.
 
 ## Phase 6 checks on 16 December 2026
 

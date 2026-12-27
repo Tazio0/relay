@@ -24,6 +24,20 @@ export async function providerRequest(provider: Provider, body: Record<string, u
   return result;
 }
 
+export function RepositorySetup({ children }: { children: React.ReactNode }) {
+  const { session, refreshSession } = useBackend();
+  const t = useText();
+  if (session.status !== 'signed-in') return null;
+  const { emailVerified, twoFactorEnabled } = session.user;
+  if (emailVerified && twoFactorEnabled) return <>{children}</>;
+  return <div className="notice warn stack">
+    <p>{t(emailVerified ? 'Connecting a repository requires an authenticator in Relay, even if you sign in with GitHub.' : 'Verify your email in Relay, then set up an authenticator before connecting a repository.')}</p>
+    <a href="/app/settings?setup=repository" target="_blank" rel="noopener noreferrer">{t('Open security settings in a new tab')}</a>
+    <p>{t('Return to this tab after setup to finish connecting.')}</p>
+    <button type="button" className="btn btn-small" onClick={() => void refreshSession()}>{t('Check verification status')}</button>
+  </div>;
+}
+
 export function RepoPicker(props: PickerProps) {
   const [status, setStatus] = useState<ProviderStatus | null>(null);
   const [provider, setProvider] = useState<Provider | null>(null);
@@ -165,10 +179,10 @@ function Browser({ provider, query, workspace, spaces, canConnect }: PickerProps
           <label>{t('Workspace name')} <input type="text" maxLength={80} value={name} onChange={e=>setName(e.target.value)}/></label>
           <label>{t('What should your team call you?')} <input type="text" maxLength={60} value={display} onChange={e=>setDisplay(e.target.value)}/></label>
         </>}
-        {blocked ? <p>{t('Use Confirm my own access on GitHub below.')}</p> :
+        {blocked ? <p>{t('Use Confirm my own access on GitHub below.')}</p> : <RepositorySetup>
           <button type="button" className="btn btn-accent" disabled={busy || (!target && (!name.trim() || !display.trim()))} onClick={()=>void add()}>
             {t(busy ? 'Working…' : target ? 'Connect repository' : 'Create workspace and connect')}
-          </button>}
+          </button></RepositorySetup>}
       </div>}
     </>}
   </>;

@@ -144,9 +144,9 @@ test('an expired second step returns to sign-in with the password cleared', asyn
 test('social-only accounts get provider guidance and no unusable enrollment form', async ({ page }) => {
   await signUp(page, uniqueEmail('social-only'));
   await page.route('**/auth/methods', r => r.fulfill({ json: methods }));
-  await page.route('**/auth/list-accounts', r => r.fulfill({ json: { data: { accounts: [{ providerId: 'google' }] }, error: null } }));
-  await page.goto('/app/settings');
-  await expect(page.getByText(/Manage two-step verification with your sign-in provider/)).toBeVisible();
+  await page.route('**/auth/list-accounts', r => r.fulfill({ json: { data: { accounts: [{ providerId: 'github' }] }, error: null } }));
+  await page.goto('/app/settings?setup=repository');
+  await expect(page.getByText(/Use the reset link to create a Relay password/)).toBeVisible();
   await expect(button(page, 'Set up authenticator')).toHaveCount(0);
   const reset = page.waitForRequest('**/auth/request-password-reset');
   await button(page, 'Send reset link').click();
