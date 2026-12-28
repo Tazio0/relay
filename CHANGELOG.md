@@ -1,5 +1,10 @@
 # Relay release history
 
+## 1.0.7
+
+- Render a sign-in status screen on Amplify returns before JavaScript starts, with recovery for interrupted sign-in.
+- Name the failing commit and suggest the next step. Show optional skips separately and keep required skips and missing evidence unresolved.
+
 ## 1.0.6
 
 - Reject changed default branches and discard GitHub results for a different revision.

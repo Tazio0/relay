@@ -26,3 +26,19 @@ test('manifest checker starts empty, reports invalid input and accepts a user fi
   await page.locator('input[type=file]').setInputFiles('tests/fixtures/manifests/web-app.relay.json');
   await expect(page.getByText('Valid.', { exact: true })).toBeVisible();
 });
+
+test('social callbacks never show the homepage, even before JavaScript loads', async ({ browser, baseURL }) => {
+  const tab = await browser.newPage({ baseURL, javaScriptEnabled: false });
+  try {
+    for (const key of ['amplifygen3_resume', 'amplifygen3_code', 'amplifygen3_mode']) {
+      await tab.goto('/?' + key + '=test-marker');
+      await expect(tab.getByRole('status')).toHaveText('Finishing sign-in…');
+      await expect(tab.locator('.home')).toHaveCount(0);
+      await expect(tab.locator('body')).not.toContainText('test-marker');
+    }
+    await tab.goto('/?ref=github');
+    await expect(tab.getByRole('link', { name: 'Create an account' })).toBeVisible();
+  } finally {
+    await tab.close();
+  }
+});

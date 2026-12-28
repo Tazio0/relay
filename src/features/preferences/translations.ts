@@ -129,6 +129,7 @@ const catalog: Record<string, [string, string]> = {
   "Request a new password reset link.": ["Vra vir ’n nuwe skakel om jou wagwoord te herstel.","Solicita otro enlace para restablecer la contraseña."],
   "Use 12 to 128 characters.": ["Gebruik 12 tot 128 karakters.","Usa entre 12 y 128 caracteres."],
   "Enter a valid email address.": ["Voer ’n geldige e-posadres in.","Introduce una dirección de correo válida."],
+  "Finishing sign-in…": ["Aanmelding word voltooi…","Completando el inicio de sesión…"],
   "Sign-in did not finish.": ["Die aanmelding is nie voltooi nie.","No se completó el inicio de sesión."],
   "Allow cookies for Relay and try again.": ["Laat koekies vir Relay toe en probeer weer.","Permite las cookies de Relay y vuelve a intentarlo."],
   "Could not create an account. Sign in or reset your password if you already have one.": ["Kon nie ’n rekening skep nie. Meld aan of herstel jou wagwoord as jy reeds een het.", "No se pudo crear la cuenta. Si ya tienes una, inicia sesión o restablece tu contraseña."],

@@ -14,7 +14,7 @@ An owner or lead can save **Release requirements** for one branch per repository
 | Unknown | Missing or stale data, unsupported evidence, a partial response, a required check that cannot be matched, or a different revision |
 | In progress | Current CI or review is pending and the other inputs are available |
 | Not ready | A known failure, conflict, open discussion, missing mandatory protection or labelled blocker |
-| Ready | All observed checks and applicable requirements passed on the selected revision within five minutes |
+| Ready | At least one CI result passed and all required checks passed on the selected revision within five minutes. Explicitly skipped optional jobs are listed separately. All other results must pass. |
 
 A known failure takes precedence over missing inputs, which take precedence over pending work. Inspect the reasons and timestamps. A successful request does not by itself imply success of a check. The branch report covers the selected source branch and its outgoing requests in that repository. It cannot guarantee the result of a future merge, deployment, or unobservable provider policy.
 

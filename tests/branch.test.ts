@@ -89,3 +89,24 @@ it('validates nested git refs and bounded requirements before remote access', ()
   ])
     assert.ok(!validPolicy({ ...defaultPolicy, ...v }));
 });
+
+it('separates optional skips from passes and never accepts an empty or required skip', () => {
+  const skip = { name: 'deploy', source: 'Check #9', outcome: 'skipped' as const, app: 99 };
+  const check = (checks: Observation['checks'], required: Observation['required'] = base.required) =>
+    assess({ ...monitor, evidence: { ...base, checks, required } }, now);
+  const optional = check([pass, skip]);
+  assert.equal(optional.state, 'Ready');
+  assert.match(optional.reasons.join(' '), /1 CI result.*passed.*optional.*deploy/i);
+  assert.equal(check([skip], []).state, 'Unknown');
+  assert.equal(check([pass, skip], [{ name: 'deploy', app: 99 }]).state, 'Unknown');
+  assert.equal(verdict({ checks: [pass, skip] }, { ...defaultPolicy, checks: ['deploy'] }), 'Unknown');
+  assert.equal(check([pass, skip, { ...skip, outcome: 'fail' }]).state, 'Not ready');
+  assert.equal(check([pass, { ...skip, outcome: 'unknown' }]).state, 'Unknown');
+  assert.equal(verdict({ checks: [pass, skip], gaps: ['partial'] }), 'Unknown');
+  assert.equal(verdict({ reviews: [skip] }), 'Unknown');
+});
+
+it('names the failing revision and gives a recovery step without guessing the cause', () => {
+  const result = assess({ ...monitor, evidence: { ...base, checks: [{ ...pass, outcome: 'fail' }] } }, now);
+  assert.match(result.reasons.join(' '), /build.*Check #1.*aaaaaaaaaaaa.*rerun/i);
+});

@@ -11,7 +11,7 @@ export const defaultPolicy: BranchPolicy = {
   requireProtection: false,
   blocker: 'release-blocker',
 };
-export type Outcome = 'pass' | 'fail' | 'pending' | 'unknown';
+export type Outcome = 'pass' | 'fail' | 'pending' | 'unknown' | 'skipped';
 export type Check = { name: string; outcome: Outcome; source: string; app?: number };
 export type Observation = {
   head: string;
@@ -94,27 +94,40 @@ export function assess(
     if (!matching.length) gaps.push('Missing required check ' + r.name + (r.app ? ' from app ' + r.app : '') + '.');
   }
   if (m.policy.requireReview && !e.reviews.length) gaps.push('An approved request for this branch head is required.');
-  for (const c of [...e.checks, ...e.reviews]) {
+  const optional = new Set<string>();
+  const passed = e.checks.filter(c => c.outcome === 'pass').length;
+  const revision = e.head.slice(0, 12);
+  for (const [i, c] of [...e.checks, ...e.reviews].entries()) {
     const reason = c.name + ' · ' + c.source;
+    const ci = i < e.checks.length;
     if (!c.name || !c.source) gaps.push('Unidentified check.');
-    else if (c.outcome === 'fail') failures.push(reason);
-    else if (c.outcome === 'pending') pending.push(reason);
-    else if (c.outcome !== 'pass') gaps.push(reason);
+    else if (c.outcome === 'fail') failures.push(ci
+      ? reason + ' failed on ' + revision + '. Review the failure and rerun the check.'
+      : reason + '. Resolve the review on ' + revision + ' and refresh evidence.');
+    else if (c.outcome === 'pending') pending.push(reason + ' is pending. Refresh evidence after it finishes.');
+    else if (c.outcome === 'skipped') {
+      if (!ci || required.some(r => r.name === c.name && (r.app === undefined || r.app === c.app)))
+        gaps.push(reason + ' was skipped. Run the required check before release.');
+      else optional.add(c.name);
+    } else if (c.outcome !== 'pass') gaps.push(reason);
   }
+  if (optional.size && !passed && !pending.length) gaps.push('No CI check passed on ' + revision + '.');
+  const notes = optional.size ? ['Optional checks (' + [...optional].join(', ') + ') were skipped.'] : [];
   const reasons = [...new Set([...failures, ...gaps, ...pending])];
   if (reasons.length)
-    return { state: failures.length ? 'Not ready' : gaps.length ? 'Unknown' : 'In progress', reasons };
+    return { state: failures.length ? 'Not ready' : gaps.length ? 'Unknown' : 'In progress', reasons: [...reasons, ...notes] };
   return {
     state: 'Ready',
     reasons: [
-      e.checks.length +
+      passed +
         ' CI result(s) passed on ' +
-        e.head.slice(0, 12) +
+        revision +
         '. ' +
         e.reviews.length +
         ' request(s) checked. No open issues labelled ' +
         m.policy.blocker +
         '.',
+      ...notes,
     ],
   };
 }

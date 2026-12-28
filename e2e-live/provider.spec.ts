@@ -264,3 +264,27 @@ test('repository verification shows pending and remaining steps, then recovers f
   await page.getByRole('button',{name:'Try again'}).click();
   await expect(page.locator('.repo-list button')).toBeVisible();
 });
+
+test('a slow GitHub return stays on sign-in and a failed exchange offers recovery', async ({ page }) => {
+  let reads = 0;
+  let finish!: () => void;
+  const pending = new Promise<void>(resolve => { finish = resolve; });
+  await page.route('**/auth/get-session', async route => {
+    reads++;
+    await pending;
+    await route.fulfill({ json: { data: { session: null }, error: null } });
+  });
+  const request = page.waitForRequest('**/auth/get-session');
+  await page.goto('/?amplifygen3_resume=mock-return');
+  await request;
+  try {
+    await expect(page.getByRole('status')).toHaveText('Finishing sign-in…');
+    await expect(page.locator('.home')).toHaveCount(0);
+  } finally {
+    finish();
+  }
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('Sign-in did not finish.');
+  await expect(page.getByRole('link', { name: 'Back to sign in' })).toHaveAttribute('href', '/sign-in');
+  await expect(page.locator('.home')).toHaveCount(0);
+  expect(reads).toBe(1);
+});

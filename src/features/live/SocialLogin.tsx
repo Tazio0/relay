@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Wordmark } from '../ui/primitives.tsx';
 import { browserClient, canSaveSession } from '../../live/auth.ts';
 import { accountDestination } from '../../live/nav.ts';
 import { liveConfig } from '../../live/config.ts';
@@ -9,25 +10,42 @@ import { useText } from '../preferences/Preferences.tsx';
 import { TwoFactorSettings } from './TwoFactorSettings.tsx';
 import { useBackend, type AuthPort } from './backend.tsx';
 
-// Cross-origin Amplify sign-ins land on / before the SDK exchanges its one-time code
-// and navigates to the original callback. Do not create a second SDK client on that page.
-let returning = false;
+// Amplify owns the exchange and navigation. Reuse one promise across React effect replays.
 export function SocialReturn() {
   const t = useText();
-  const [problem, setProblem] = useState(false);
+  const session = useRef<Promise<boolean> | null>(null);
+  const [state, setState] = useState<'waiting' | 'failed' | 'continue'>('waiting');
   useEffect(() => {
-    const q = new URLSearchParams(window.location.search);
-    if (!q.has('amplifygen3_resume') && !q.has('amplifygen3_code') && !q.has('amplifygen3_mode')) return;
-    if (returning) return;
-    returning = true;
-    const config = liveConfig();
-    if (!config.configured) { setProblem(true); return; }
-    void (async () => {
-      const { data } = await browserClient(config).auth.getSession();
-      if (!data?.session) setProblem(true);
-    })().catch(() => setProblem(true));
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    session.current ??= (async () => {
+      const config = liveConfig();
+      if (!config.configured) return false;
+      const { data, error } = await browserClient(config).auth.getSession();
+      return !error && !!data?.session;
+    })().catch(() => false);
+    void session.current.then(ok => {
+      if (!active) return;
+      // A successful exchange normally navigates immediately. Offer a way forward if it doesn't.
+      if (ok) timer = setTimeout(() => setState('continue'), 3000);
+      else setState('failed');
+    });
+    return () => { active = false; clearTimeout(timer); };
   }, []);
-  return problem ? <p role="alert">{t('Sign-in did not finish.')} <a href="/sign-in">{t('Back to sign in')}</a></p> : null;
+  return (
+    <div className="shell">
+      <header className="site-header"><Wordmark /></header>
+      <main id="main" tabIndex={-1} className="auth-wrap">
+        {state === 'failed' ? (
+          <p role="alert">{t('Sign-in did not finish.')} <a href="/sign-in">{t('Back to sign in')}</a></p>
+        ) : state === 'continue' ? (
+          <a className="btn btn-accent" href="/app">{t('Continue')}</a>
+        ) : (
+          <h1 id="auth-title"><span role="status">{t('Finishing sign-in…')}</span></h1>
+        )}
+      </main>
+    </div>
+  );
 }
 
 // Amplify may return an empty accounts array alongside a lookup error.
