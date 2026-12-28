@@ -4,13 +4,17 @@ import { Commands } from './Commands.tsx';
 import { Appearance, useText } from '../preferences/Preferences.tsx';
 import { useEffect, useState } from 'react';
 import { Wordmark } from '../ui/primitives.tsx';
-import { BackendProvider, RequireSession, SignOut } from './backend.tsx';
+import { BackendProvider, RequireSession, SignOut, useBackend } from './backend.tsx';
 import { Devices } from './Devices.tsx';
 import { LoginMethods } from './SocialLogin.tsx';
 import { Tutorial } from './Tutorial.tsx';
 
 function Settings({ email }: { email: string }) {
   const tr = useText();
+  const { session } = useBackend();
+  const setupMessage = session.status === 'signed-in' && !session.user.emailVerified
+    ? 'Choose “Send verification email” below, then follow the link in your inbox.'
+    : 'After saving your backup codes, return to the repository tab to finish connecting.';
   const [replay, setReplay] = useState(false);
   const [setup, setSetup] = useState(false);
   const [workspace, setWorkspace] = useState('');
@@ -35,7 +39,7 @@ function Settings({ email }: { email: string }) {
       </header>
       <main id="main" tabIndex={-1} className="walkthrough settings-page">
         <h1>{tr("Settings")}</h1>
-        {setup ? <p>{tr('After saving your backup codes, return to the repository tab to finish connecting.')}</p> : <Appearance />}
+        {setup ? <p>{tr(setupMessage)}</p> : <Appearance />}
         <Devices />
         <LoginMethods />
         {setup && <Appearance />}

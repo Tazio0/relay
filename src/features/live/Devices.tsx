@@ -68,7 +68,9 @@ export function Devices() {
     <p className="muted">{tr('After 30 days without activity, this browser signs out automatically.')}</p>
     <SignInHistory expanded />
     {!user.emailVerified && <>
-      <p>{tr('Verify your email and set up two-step verification in Settings before managing access.')}</p>
+      <p>{tr(user.twoFactorEnabled
+        ? 'Verify your email before managing access.'
+        : 'Verify your email and set up two-step verification in Settings before managing access.')}</p>
       <button type="button" className="btn" disabled={busy} onClick={() => void run(verify)}>{tr('Send verification email')}</button>
     </>}
     {stale ? <>

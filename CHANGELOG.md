@@ -1,5 +1,10 @@
 # Relay release history
 
+## 1.0.4
+
+- Show progress while checking repository setup and explain what remains if verification is incomplete.
+- Ask for email verification before offering authenticator instructions in Settings. Avoid asking users to set up an authenticator twice.
+
 ## 1.0.3
 
 - Validate new workspace IDs before saving them or opening a workspace. Keep the form editable if the response is invalid.

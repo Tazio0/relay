@@ -30,14 +30,37 @@ export async function providerRequest(provider: Provider, body: Record<string, u
 export function RepositorySetup({ children }: { children: React.ReactNode }) {
   const { session, refreshSession } = useBackend();
   const t = useText();
+  const [check, setCheck] = useState<'idle' | 'pending' | 'done' | 'failed'>('idle');
   if (session.status !== 'signed-in') return null;
   const { emailVerified, twoFactorEnabled } = session.user;
   if (emailVerified && twoFactorEnabled) return <>{children}</>;
+  const instructions = emailVerified
+    ? 'Connecting a repository requires an authenticator in Relay, even if you sign in with GitHub.'
+    : twoFactorEnabled
+      ? 'Verify your email in Relay before connecting a repository.'
+      : 'Verify your email in Relay, then set up an authenticator before connecting a repository.';
+
+  async function checkStatus() {
+    if (check === 'pending') return;
+    setCheck('pending');
+    try {
+      await refreshSession();
+      setCheck('done');
+    } catch {
+      setCheck('failed');
+    }
+  }
+
   return <div className="notice warn stack">
-    <p>{t(emailVerified ? 'Connecting a repository requires an authenticator in Relay, even if you sign in with GitHub.' : 'Verify your email in Relay, then set up an authenticator before connecting a repository.')}</p>
+    <p>{t(instructions)}</p>
     <a href="/app/settings?setup=repository" target="_blank" rel="noopener noreferrer">{t('Open security settings in a new tab')}</a>
     <p>{t('Return to this tab after setup to finish connecting.')}</p>
-    <button type="button" className="btn btn-small" onClick={() => void refreshSession()}>{t('Check verification status')}</button>
+    <button type="button" className="btn btn-small" disabled={check === 'pending'} onClick={() => void checkStatus()}>{t('Check verification status')}</button>
+    <span role="status">
+      {check === 'pending' && t('Checking verification status…')}
+      {check === 'done' && t('Setup is still incomplete. Follow the steps above, then check again.')}
+      {check === 'failed' && t('Could not check verification status. Try again.')}
+    </span>
   </div>;
 }
 

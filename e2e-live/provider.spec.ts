@@ -197,3 +197,70 @@ test('a broken provider listing can be retried and filters clear the selected re
   await expect(picker.locator('.picker-choice')).toHaveCount(0);
   expect(calls).toBe(2);
 });
+
+test('repository verification shows pending and remaining steps, then recovers from an unavailable session', async ({page}) => {
+  await signUp(page, uniqueEmail('check-setup'));
+  await page.route('**/api/providers', r => r.fulfill({json:{github:true}}));
+  await page.route('**/api/providers/github', r => r.fulfill({json:{
+    repos:[{id:77,name:'group/client',visibility:'public',branch:'main'}],more:false,
+  }}));
+  const flags = { emailVerified:false, twoFactorEnabled:false };
+  let hold = false;
+  let offline = false;
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/auth/get-session', async route => {
+    if (hold) await pending;
+    if (offline) return route.abort('failed');
+    const response = await route.fetch();
+    const body = await response.json();
+    Object.assign(body.data.session.user, flags);
+    await route.fulfill({response,json:body});
+  });
+  await page.goto('/app?pick=github');
+  await page.locator('.repo-list button').click();
+  const choice = page.locator('.picker-choice');
+  const check = choice.getByRole('button',{name:'Check verification status'});
+  const connect = choice.getByRole('button',{name:'Create workspace and connect'});
+  await choice.getByLabel(/What should your team/).fill('Owner');
+  await expect(choice).toContainText('Verify your email in Relay, then set up an authenticator');
+  hold = true;
+  try {
+    await check.click();
+    await expect(check).toBeDisabled({timeout:3000});
+    await expect(choice.getByRole('status')).toHaveText('Checking verification status…');
+  } finally {
+    hold = false;
+    release();
+  }
+  await expect(check).toBeEnabled();
+  await expect(choice.getByRole('status')).toContainText('Setup is still incomplete');
+  flags.twoFactorEnabled = true;
+  await check.click();
+  await expect(choice).toContainText('Verify your email in Relay before connecting a repository.');
+  await expect(choice).not.toContainText('set up an authenticator');
+  await expect(connect).toHaveCount(0);
+  flags.emailVerified = true;
+  flags.twoFactorEnabled = false;
+  await check.click();
+  await expect(choice).toContainText('requires an authenticator in Relay');
+  await expect(connect).toHaveCount(0);
+  flags.twoFactorEnabled = true;
+  await check.click();
+  await expect(connect).toBeEnabled();
+  await expect(choice.getByLabel(/What should your team/)).toHaveValue('Owner');
+  flags.emailVerified = false;
+  await page.goto('/app/settings?setup=repository');
+  await expect(page.getByText(/Choose “Send verification email”/)).toBeVisible();
+  await expect(page.getByRole('button',{name:'Send verification email'})).toBeEnabled();
+  await expect(page.getByText(/After saving your backup codes/)).toHaveCount(0);
+  await expect(page.getByText('Verify your email before managing access.')).toBeVisible();
+  await page.goto('/app?pick=github');
+  await page.locator('.repo-list button').click();
+  offline = true;
+  await check.click();
+  await expect(page.getByText(/Could not check your session/)).toBeVisible();
+  offline = false;
+  await page.getByRole('button',{name:'Try again'}).click();
+  await expect(page.locator('.repo-list button')).toBeVisible();
+});
