@@ -428,3 +428,19 @@ textarea,
   background: var(--s2);
   border-radius: 6px;
 }
+
+/* The status text remains usable when animation is off. */
+.signin-progress { display: inline-flex; align-items: center; gap: .6em; }
+.signin-progress > span {
+  width: .85em;
+  aspect-ratio: 1;
+  border: 2px solid var(--line-strong);
+  border-top-color: currentColor;
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-reduce="true"]) .signin-progress > span {
+    animation: signin-progress .9s linear infinite;
+  }
+}
+@keyframes signin-progress { to { transform: rotate(1turn); } }

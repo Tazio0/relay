@@ -1,5 +1,5 @@
 import Home from './Home.tsx';
-import { SocialReturn } from '../features/live/SocialLogin.tsx';
+import { SocialReturn } from '../features/live/SocialReturn.tsx';
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 

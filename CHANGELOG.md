@@ -1,5 +1,9 @@
 # Relay release history
 
+## 1.0.9
+
+- Load Amplify authentication only when the homepage receives a sign-in return. Show a small progress indicator that honors reduced motion.
+
 ## 1.0.8
 
 - Keep edits busy until the updated workspace is visible. Preserve refresh errors when a save succeeds but the next read fails.
