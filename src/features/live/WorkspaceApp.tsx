@@ -315,19 +315,23 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
       onWritten?: (data: T) => void,
     ): Promise<Res<T>> => {
       setBusy(true);
-      const r = await p;
-      setBusy(false);
-      if (r.ok) {
-        onWritten?.(r.data);
-        setMessage({ text: typeof okText === 'function' ? okText(r.data) : okText, tone: 'ok' });
-        await fullReload(true);
-      } else {
-        setMessage({ text: r.error.message, tone: r.error.code === '40001' ? 'warn' : 'err' });
-        // A stale write means someone else changed it: show what is there now, as the message says.
-        if (['40001', '42501', '23505'].includes(r.error.code ?? '')) await fullReload(true);
-        if (r.error.code === '28000') void refreshSession();
+      try {
+        const r = await p;
+        if (r.ok) {
+          onWritten?.(r.data);
+          // Publish success with the refreshed rows. A failed reload keeps its recovery notice.
+          if (await fullReload(true)) {
+            setMessage({ text: typeof okText === 'function' ? okText(r.data) : okText, tone: 'ok' });
+          }
+        } else {
+          setMessage({ text: r.error.message, tone: r.error.code === '40001' ? 'warn' : 'err' });
+          if (['40001', '42501', '23505'].includes(r.error.code ?? '')) await fullReload(true);
+          if (r.error.code === '28000') void refreshSession();
+        }
+        return r;
+      } finally {
+        setBusy(false);
       }
-      return r;
     },
     [fullReload, refreshSession],
   );

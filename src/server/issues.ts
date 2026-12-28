@@ -21,12 +21,13 @@ export function card(raw: unknown) {
   )
     throw new Error('selection');
   const labels = names(issue.labels);
+  const normalized = labels.map(label => label.toLowerCase());
   const lane =
     issue.state === 'closed'
       ? 'done'
-      : labels.includes(stages[1]!)
+      : normalized.includes(stages[1]!)
         ? 'review'
-        : labels.includes(stages[0]!)
+        : normalized.includes(stages[0]!)
           ? 'doing'
           : 'todo';
   return {
@@ -125,7 +126,7 @@ export async function issueBoard(
   if (current.number !== b.number || current.updated !== b.updated || current.lane !== b.from)
     throw new Error('moved');
   if (current.lane === b.lane) return current;
-  const labels = current.labels.filter((label) => !stages.includes(label));
+  const labels = current.labels.filter((label) => !stages.includes(label.toLowerCase()));
   if (b.lane === 'doing' || b.lane === 'review') labels.push('relay:' + b.lane);
   await guard();
   const updated = card(await api(path, 'PATCH', { state: b.lane === 'done' ? 'closed' : 'open', labels }));

@@ -32,8 +32,7 @@ test('an owner goes from an empty workspace to a recorded change and its impact'
   await recordChange(page, 'Rename orders.total to orders.amount', ['Orders migration']);
 
   await open(page, 'Impact');
-  const labels = (await affectedLabels(page)).slice().sort();
-  expect(labels).toEqual(['API documentation', 'Contract tests', 'Mobile app', 'Orders API', 'Partner onboarding documentation for the orders API']);
+  await expect.poll(async () => (await affectedLabels(page)).sort()).toEqual(['API documentation', 'Contract tests', 'Mobile app', 'Orders API', 'Partner onboarding documentation for the orders API']);
   await expect(page.getByTestId('live-impact-summary-detail')).toContainText(/5/);
   // The unaffected resource is named, with the reason it is not on the list.
   await expect(page.locator('section', { has: page.getByRole('heading', { name: 'Not on the list, and why' }) })).toContainText(/Brand assets/);
@@ -111,4 +110,31 @@ test('an owner links and unlinks an organisation board under the connected repos
   await page.getByRole('button', { name: 'Unlink project #12' }).click();
   await expect(announced(page)).toContainText('Project unlinked');
   await expect(page.getByText('parcelroom #12', { exact: true })).toHaveCount(0);
+});
+
+test('the saved change announcement waits for the refreshed impact rows', async ({ page }) => {
+  await signUp(page, uniqueEmail('slow-impact'));
+  await createWorkspace(page, 'Parcelroom', 'Alice');
+  await importManifest(page, MANIFEST);
+  await open(page, 'Impact');
+  await page.getByLabel('What changed', { exact: true }).fill('Update orders');
+  await page.getByLabel(/Which resources changed/).selectOption({ label: 'Orders migration' });
+  let resume!: () => void;
+  const gate = new Promise<void>(resolve => { resume = resolve; });
+  await page.route('**/data', async route => {
+    if (route.request().postDataJSON().table === 'branch_monitors') await gate;
+    await route.continue();
+  });
+  const read = page.waitForRequest(req => req.url().endsWith('/data') && req.method() === 'POST'
+    && req.postDataJSON().table === 'branch_monitors');
+  await page.getByRole('button', { name: 'Record change' }).click();
+  try {
+    await read;
+    await expect(announced(page)).not.toContainText('Change recorded.');
+    await expect(page.getByRole('button', { name: 'Refresh', exact: true })).toBeDisabled();
+  } finally {
+    resume();
+  }
+  await expect(announced(page)).toContainText('Change recorded.');
+  await expect(page.getByTestId('live-impact-summary-detail')).toContainText(/5/);
 });

@@ -77,9 +77,10 @@ jobs:
             for(const n of refs){
               const path='/issues/'+n;
               const issue=await api(path);
-              const labels=issue.labels.map(l=>l.name);
+              const names=issue.labels.map(l=>l.name);
+              const labels=names.map(name=>name.toLowerCase());
               if(issue.pull_request||issue.state==='closed'||labels.includes('relay:manual')||labels.includes(failure))continue;
-              const keep=labels.filter(l=>l!==doing&&l!==review);
+              const keep=names.filter(l=>![doing,review].includes(l.toLowerCase()));
               if(main){
                 if(!relevant.some(p=>references(p.body).includes(n)))continue;
                 await api(path,'PATCH',{state:'closed',state_reason:'completed',labels:keep});
@@ -99,7 +100,7 @@ jobs:
               if(found||batch.length<100)break;
               if(page===20)throw Error('Too many tracked incidents to deduplicate safely');
             }
-            if(found?.labels.some(l=>l.name==='relay:manual'))return;
+            if(found?.labels.some(l=>l.name.toLowerCase()==='relay:manual'))return;
             const url='https://github.com/'+repo.full_name+'/actions/runs/'+run.id;
             if(!found){
               if(!failed)return;

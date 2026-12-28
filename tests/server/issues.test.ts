@@ -24,7 +24,7 @@ const input = {
   updated: 'v1',
   from: 'todo',
 };
-function setup(options: { lead?: boolean; pr?: boolean; revoked?: boolean } = {}) {
+function setup(options: { lead?: boolean; pr?: boolean; revoked?: boolean; labels?: string[] } = {}) {
   const writes: unknown[] = [];
   let calls = 0;
   const db = {
@@ -45,7 +45,7 @@ function setup(options: { lead?: boolean; pr?: boolean; revoked?: boolean } = {}
       String(url).includes('?')
         ? [issue, { ...issue, pull_request: {} }]
         : String(url).endsWith('/42')
-          ? { ...issue, pull_request: options.pr ? {} : undefined }
+          ? { ...issue, labels: options.labels?.map(name => ({ name })) ?? issue.labels, pull_request: options.pr ? {} : undefined }
           : { id: 123, full_name: 'team/app', visibility: 'public' },
     );
   };
@@ -83,7 +83,7 @@ const script = readFileSync('public/relay-issues.yml', 'utf8')
   .split("<<'NODE'\n")[1]!
   .split('\n          NODE')[0]!
   .replace(/import .*?;/, '');
-async function simulate(branch: string, outcome: string, body: string, existing = 'none', stale = false) {
+async function simulate(branch: string, outcome: string, body: string, existing = 'none', stale = false, manual = false) {
   const repo = { id: 123, full_name: 'team/app', default_branch: 'main' };
   const run = {
     id: 5,
@@ -134,7 +134,7 @@ async function simulate(branch: string, outcome: string, body: string, existing 
                     },
                   ]
               : issue;
-    return Response.json(data);
+    return Response.json(manual && path === '/issues/42' ? { ...issue, labels: [{ name: 'Relay:Manual' }] } : data);
   };
   await runInNewContext('(async()=>{' + script + '})()', {
     fetch,
@@ -175,4 +175,11 @@ it('public fallback never sends credentials or allows private reads or writes', 
   await assert.rejects(issueBoard(db('private'), id, '', list, read), /authorize/);
   await assert.rejects(issueBoard(db('public'), id, '', input, read), /authorize/);
   assert.equal(calls, 2);
+});
+
+it('respects mixed-case manual controls and keeps unrelated label spelling', async () => {
+  assert.deepEqual(await simulate('main', 'success', 'Relay #42', 'none', false, true), []);
+  const { run, writes } = setup({ labels: ['Relay:Doing', 'User Feedback'] });
+  await run({ from: 'doing', lane: 'review' });
+  assert.deepEqual(writes, [{ state: 'open', labels: ['User Feedback', 'relay:review'] }]);
 });

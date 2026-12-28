@@ -164,8 +164,18 @@ function Issues({
       clearTimeout(timer);
     };
   }, [workspace, repository, page, reload, busy]);
+  // A teammate may have updated the issue while the confirmation was open.
+  const current = pending && data?.items.find(i => i.number === pending.issue.number);
+  const staleMove = !!pending && (!lead || !data?.lead || data.needsGrant || !current ||
+    current.updated !== pending.issue.updated || current.lane !== pending.issue.lane);
+  useEffect(() => {
+    if (staleMove && !busy) {
+      setPending(null);
+      setNotice('The issue or your access changed. Review the latest board before trying again.');
+    }
+  }, [staleMove, busy]);
   async function save() {
-    if (saving.current) return;
+    if (saving.current || staleMove) return;
     saving.current = true;
     setBusy(true);
     setNotice('');
@@ -291,7 +301,7 @@ function Issues({
               <strong>
                 Update #{pending.issue.number} on GitHub to {lanes[pending.lane as keyof typeof lanes]}?
               </strong>
-              <button type="button" className="btn" disabled={busy} onClick={() => void save()}>
+              <button type="button" className="btn" disabled={busy || staleMove} onClick={() => void save()}>
                 Confirm change
               </button>
               <button type="button" className="rowbtn" disabled={busy} onClick={() => setPending(null)}>
@@ -360,8 +370,8 @@ function Issues({
               name of your required CI workflow. Run Relay Issues once to prepare labels.
             </p>
             <p>
-              Use Relay #42 in a commit message or PR description. A passing check on the merged revision closes
-              the linked issue. Failed default-branch builds get a tracked issue. See the workflow for details.
+              Use Relay #42 in a commit message to track progress. Put Relay #42 in the PR description to close
+              the issue when the merged revision passes CI. Failed default-branch builds get a tracked issue. See the workflow for details.
             </p>
           </details>
         </>

@@ -51,6 +51,14 @@ test('GitHub cards refresh, require confirmation, and expose a rejected write', 
   issue.lane = 'review';
   await button('Refresh issues').click();
   await expect(move).toHaveValue('review');
+  await move.selectOption('done');
+  issue.updated = 'v2';
+  issue.lane = 'doing';
+  await button('Refresh issues').click();
+  await expect(move).toHaveValue('doing');
+  await expect(button('Confirm change')).toHaveCount(0);
+  await expect(page.getByText(/changed.*review/i)).toBeVisible();
+  expect(attempts).toBe(2);
   await page.setViewportSize({ width: 360, height: 800 });
   expect(await pageScrollsSideways(page)).toBe(false);
 });

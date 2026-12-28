@@ -1,5 +1,10 @@
 # Relay release history
 
+## 1.0.8
+
+- Keep edits busy until the updated workspace is visible. Preserve refresh errors when a save succeeds but the next read fails.
+- Cancel stale GitHub issue confirmations after another edit and respect mixed-case Relay labels, including manual overrides.
+
 ## 1.0.7
 
 - Render a sign-in status screen on Amplify returns before JavaScript starts, with recovery for interrupted sign-in.
