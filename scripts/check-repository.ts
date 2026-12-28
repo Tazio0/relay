@@ -27,7 +27,7 @@ async function run() {
     throw new Error('candidate');
   console.log(JSON.stringify({
     repository: repo.name, branch, revision: evidence.head, observedAt: monitor.observed_at,
-    branchState: verdict.state, checks: evidence.checks.length, reviews: evidence.reviews.length,
+    branchState: verdict.state, reasons: verdict.reasons, checks: evidence.checks.length, reviews: evidence.reviews.length,
     blockers: evidence.blockers, gaps: evidence.gaps, differentCandidate: 'Unknown',
   }, null, 2));
   if (verdict.state !== 'Ready') process.exitCode = 1;

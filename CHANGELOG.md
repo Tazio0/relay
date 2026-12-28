@@ -1,5 +1,11 @@
 # Relay release history
 
+## 1.0.5
+
+- Explain skipped GitHub checks and workflows in branch reports and show verdict reasons in the public repository checker.
+- Refresh the full workspace when a user retries and clear the stale warning immediately after a successful read.
+- Pause queued refreshes in hidden tabs, discard results from stopped polling cycles and cap retry delays at two minutes.
+
 ## 1.0.4
 
 - Show progress while checking repository setup and explain what remains if verification is incomplete.

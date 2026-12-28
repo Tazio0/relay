@@ -48,7 +48,7 @@ export function WorkspaceApp({ workspaceId }: { workspaceId: string }) {
   );
 }
 
-type Message = { text: string; tone: 'ok' | 'warn' | 'err' };
+type Message = { text: string; tone: 'ok' | 'warn' | 'err'; refreshError?: boolean };
 
 function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string; email: string } }) {
   const tr = useText();
@@ -70,6 +70,7 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
   const inFlight = useRef<Promise<boolean> | null>(null);
   const snapshotKey = useRef<string | null>(null);
   const generation = useRef(0);
+  const manualRefresh = useRef<(() => Promise<void>) | null>(null);
   const ticks = useRef(0);
   const first = useRef(true);
   const caughtUp = useRef(new Set<string>());
@@ -100,12 +101,13 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
             return false;
           }
           if (r.error.code === '28000') void refreshSession();
-          if (snapRef.current) setMessage({ text: r.error.message, tone: 'err' });
+          if (snapRef.current) setMessage({ text: r.error.message, tone: 'err', refreshError: true });
           else setProblem(r.error.message);
           return false;
         }
         snapshotKey.current = key.ok ? key.data : null;
         setProblem(null);
+        setMessage(previous => previous?.refreshError ? null : previous);
         snapRef.current = r.data;
         setSnap(r.data);
         return true;
@@ -223,10 +225,11 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
   useEffect(() => {
     if (!snap) return;
     const poller = createPoller({
-      load: async () => {
+      load: async (manual) => {
         const s = snapRef.current;
         if (!s) return false;
         if (inFlight.current) return inFlight.current;
+        if (manual) return fullReload();
         const request = generation.current;
         ticks.current += 1;
         if (ticks.current % FULL_RELOAD_EVERY === 0) return fullReload();
@@ -270,11 +273,13 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
       cancel: (h) => window.clearTimeout(h as number),
       onState: setPoll,
     });
+    manualRefresh.current = poller.refreshNow;
     poller.start();
     const onVisible = () => poller.visibilityChanged();
     document.addEventListener('visibilitychange', onVisible);
     const label = window.setInterval(() => setClock(Date.now()), 5000);
     return () => {
+      manualRefresh.current = null;
       poller.stop();
       document.removeEventListener('visibilitychange', onVisible);
       window.clearInterval(label);
@@ -531,9 +536,10 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
           {failing ? (
             <div className="notice warn" role="status" style={{ marginTop: '0.75rem' }}>
               Could not refresh just now, so this screen may be out of date (
-              {freshnessLabel(Date.now(), snap.fetchedAt).toLowerCase()}). Relay will try again
-              {poll.nextInMs ? ` in ${Math.round(poll.nextInMs / 1000)} seconds` : ' when the tab is visible'}.{' '}
-              <button type="button" className="rowbtn" onClick={() => void fullReload()}>
+              {freshnessLabel(Date.now(), snap.fetchedAt).toLowerCase()}).{' '}
+              {poll.status === 'loading' ? tr('Refreshing…') : poll.status === 'paused'
+                ? tr('Relay will retry when this tab is visible.') : tr('Relay will retry automatically.')}{' '}
+              <button type="button" className="rowbtn" disabled={busy || poll.status === 'loading'} onClick={() => void manualRefresh.current?.()}>
                 {tr('Refresh now')}
               </button>
             </div>
@@ -600,8 +606,8 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
             <button
               className="mini-icon"
               aria-label={tr('Refresh')}
-              disabled={busy}
-              onClick={() => void fullReload()}
+              disabled={busy || poll.status === 'loading'}
+              onClick={() => void manualRefresh.current?.()}
             >
               <Icon name="refresh" />
             </button>

@@ -196,3 +196,17 @@ it('GitHub consent verifies the PKCE challenge and rejects ambiguous callback st
   assert.equal(valid, true);
   assert.match(response.headers.get('location')!, /consent=failed/);
 });
+
+it('explains skipped checks and workflows without counting them as passed', async () => {
+  const verdict = await checkGithub(github({}, async path => {
+    if (path.includes('/check-runs')) return {total_count:1,check_runs:[
+      {id:45,name:'build',head_sha:head,status:'completed',conclusion:'skipped',app:{id:18}},
+    ]};
+    if (path.includes('/actions/runs?')) return {total_count:1,workflow_runs:[
+      {id:82,name:'deploy',head_sha:head,head_branch:'main',status:'completed',conclusion:'skipped'},
+    ]};
+  }));
+  assert.equal(verdict.state, 'Unknown');
+  assert.ok(verdict.reasons.some(reason => /build.*skipped/.test(reason)));
+  assert.ok(verdict.reasons.some(reason => /deploy.*skipped/.test(reason)));
+});

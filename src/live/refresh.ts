@@ -6,7 +6,7 @@ export type PollerState = { status: 'idle' | 'loading' | 'waiting' | 'paused'; f
 
 export type PollerDeps = {
   /** Resolves true when the refresh worked. Must not throw; a throw counts as a failure. */
-  load: () => Promise<boolean>;
+  load: (manual: boolean) => Promise<boolean>;
   visible: () => boolean;
   now: () => number;
   schedule: (fn: () => void, ms: number) => unknown;
@@ -23,7 +23,7 @@ export const MAX_POLL_MS = 120_000;
 /** 15 s, then 30, 60, 120 and no more; ±10 % so many tabs do not call in step. */
 export function nextDelay(failures: number, base = BASE_POLL_MS, cap = MAX_POLL_MS, random: () => number = Math.random): number {
   const raw = Math.min(cap, base * 2 ** Math.max(0, failures));
-  return Math.round(raw * (0.9 + 0.2 * random()));
+  return Math.min(cap, Math.round(raw * (0.9 + 0.2 * random())));
 }
 
 export function createPoller(d: PollerDeps) {
@@ -33,7 +33,8 @@ export function createPoller(d: PollerDeps) {
   let timer: unknown = null;
   let running = false;
   let loading = false;
-  let again = false;
+  let epoch = 0;
+  let queued: 'manual' | 'auto' | null = null;
   const emit = () => d.onState?.({ ...state });
   const clear = () => {
     if (timer !== null) d.cancel(timer);
@@ -44,6 +45,7 @@ export function createPoller(d: PollerDeps) {
     clear();
     if (!running) return;
     if (!d.visible()) {
+      queued = null;
       state.status = 'paused';
       state.nextInMs = null;
       emit();
@@ -56,33 +58,41 @@ export function createPoller(d: PollerDeps) {
     emit();
   };
 
-  const tick = async (): Promise<void> => {
+  const tick = async (manual = false): Promise<void> => {
     clear();
     if (!running) return;
+    if (!d.visible()) return arm();
     if (loading) {
-      again = true;
+      // One follow-up read, preserving a request for a complete snapshot.
+      if (manual || !queued) queued = manual ? 'manual' : 'auto';
       return;
     }
+    const started = epoch;
     loading = true;
     state.status = 'loading';
     state.nextInMs = null;
     emit();
     let okay = false;
     try {
-      okay = await d.load();
+      okay = await d.load(manual);
     } catch {
       okay = false;
     }
     loading = false;
-    if (okay) {
-      state.failures = 0;
-      state.lastOkAt = d.now();
-    } else state.failures += 1;
-    if (again) {
-      again = false;
-      if (running) return tick();
+    if (!running) return;
+    if (started === epoch) {
+      if (okay) {
+        state.failures = 0;
+        state.lastOkAt = d.now();
+      } else state.failures += 1;
     }
-    arm();
+    if (queued) {
+      const full = queued === 'manual';
+      queued = null;
+      return tick(full);
+    }
+    // A restart already set up its own timer.
+    if (started === epoch) arm();
   };
 
   return {
@@ -93,13 +103,15 @@ export function createPoller(d: PollerDeps) {
     },
     stop() {
       running = false;
+      epoch += 1;
+      queued = null;
       clear();
       state.status = 'idle';
       state.nextInMs = null;
       emit();
     },
     /** The Refresh button, and returning to the tab. Runs now, once, even if a refresh is in flight. */
-    refreshNow: () => tick(),
+    refreshNow: () => tick(true),
     visibilityChanged() {
       if (!running) return;
       if (d.visible()) {

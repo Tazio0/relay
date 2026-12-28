@@ -118,3 +118,25 @@ test('a stale edit loses, viewer access is read-only and removal clears the work
     await context.close();
   }
 });
+
+test('a successful manual refresh clears the stale warning without waiting for another poll', async ({page}) => {
+  await page.clock.install();
+  await signUp(page, uniqueEmail('manual-refresh'));
+  await createWorkspace(page, 'Retry a read', 'Alice');
+  let offline = true;
+  let fullReads = 0;
+  await page.route('**/data', route => {
+    const body = route.request().postDataJSON();
+    if (offline && body.table === 'branch_monitors') return route.abort('failed');
+    if (body.table === 'workspaces') fullReads++;
+    return route.continue();
+  });
+  await page.clock.fastForward(18_000);
+  const retry = page.getByRole('button', { name: 'Refresh now', exact: true });
+  await expect(retry).toBeVisible();
+  offline = false;
+  await retry.click();
+  await expect.poll(() => fullReads).toBe(1);
+  await expect(page.getByText(/Could not refresh just now/)).toHaveCount(0);
+  await expect(page.getByTestId('freshness')).toHaveText('Updated just now');
+});

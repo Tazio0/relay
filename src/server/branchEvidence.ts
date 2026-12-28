@@ -145,7 +145,7 @@ export async function observe(
       e.checks.push({
         name: label(c.name),
         app,
-        source: 'Check #' + c.id,
+        source: 'Check #' + c.id + (c.status === 'completed' && c.conclusion === 'skipped' ? ' (skipped)' : ''),
         outcome: outcome(c.status === 'completed' ? c.conclusion : c.status === 'success' ? null : c.status),
       });
     }
@@ -164,7 +164,7 @@ export async function observe(
       if (run.head_sha !== head || run.head_branch !== branch || !positive(run.id)) throw new Error('provider-format');
       e.checks.push({
         name: label(run.name),
-        source: 'Workflow #' + run.id,
+        source: 'Workflow #' + run.id + (run.status === 'completed' && run.conclusion === 'skipped' ? ' (skipped)' : ''),
         outcome: outcome(run.status === 'completed' ? run.conclusion : run.status === 'success' ? null : run.status),
       });
     }

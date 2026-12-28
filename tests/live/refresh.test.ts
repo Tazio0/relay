@@ -129,3 +129,42 @@ describe('freshness label and friendly errors', () => {
     assert.equal(fail('x').ok, false);
   });
 });
+
+describe('poller recovery', () => {
+  it('caps the final delay even with positive jitter', () => {
+    assert.equal(nextDelay(3, 15000, 120000, () => 0.99), 120000);
+  });
+
+  it('does not start requests while hidden, even with a retry queued', async () => {
+    const w = world({visible:false});
+    w.poller.start();
+    await w.poller.refreshNow();
+    assert.equal(w.loads.length, 0);
+    w.setVisible(true);
+    w.poller.visibilityChanged();
+    const pending = w.poller.refreshNow();
+    w.setVisible(false);
+    w.poller.visibilityChanged();
+    await pending;
+    await w.advance(0);
+    assert.equal(w.loads.length, 1);
+    assert.equal(w.poller.state().status, 'paused');
+    assert.equal(w.timers.size, 0);
+  });
+
+  it('ignores old results and queued work after a restart', async () => {
+    const w = world();
+    w.setResults([false, true]);
+    w.poller.start();
+    const pending = w.poller.refreshNow();
+    void w.poller.refreshNow();
+    w.poller.stop();
+    w.poller.start();
+    await pending;
+    assert.equal(w.loads.length, 1);
+    assert.deepEqual(w.poller.state(), {status:'waiting',failures:0,nextInMs:15000,lastOkAt:null});
+    assert.equal(w.timers.size, 1);
+    await w.advance(15000);
+    assert.equal(w.loads.length, 2);
+  });
+});
