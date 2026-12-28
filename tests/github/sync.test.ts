@@ -22,6 +22,45 @@ const row = (rows: CoverageRow[], kind: string) => rows.find((r) => r.kind === k
 const ofType = <T extends Fact['type']>(facts: Fact[], type: T) => facts.filter((f): f is Extract<Fact, { type: T }> => f.type === type);
 
 describe('first bounded sync of one repository', () => {
+  it('reads subsequent status pages, reports omitted CI results and counts only accepted facts', async () => {
+    const path = '/repos/parcelroom/orders-api/commits/' + S('b') + '/status';
+    const { out } = await read({}, {}, [
+      { path: new RegExp(path + '$'), reply: (_m, req) => req.query.get('page') === '2'
+        ? ok({ sha: S('b'), total_count: 2, statuses: [{ id: 42, state: 'failure', context: 'late' }] })
+        : { body: { sha: S('b'), total_count: 2, statuses: [{ id: 41, state: 'success' }] },
+            headers: { link: '<https://api.github.com' + path + '?page=2>; rel="next"' } } },
+      { path: /actions\/runs$/, reply: () => ok({ total_count: 5, workflow_runs: [] }) },
+    ]);
+    assert.ok(ofType(out.facts, 'check').some(f => f.name === 'late' && f.outcome === 'failure'));
+    assert.equal(row(out.coverage, 'checks')?.status, 'limited');
+    assert.match(row(out.coverage, 'checks')!.detail, /omitted/i);
+  });
+
+  it('discards mismatched revisions and malformed checks without counting them', async () => {
+    const { out } = await read({}, {}, [
+      { path: /check-runs$/, reply: () => ok({ check_runs: [{ id: 12, head_sha: S('1') }, {}, null] }) },
+      { path: /\/status$/, reply: () => ok({ sha: S('1'), statuses: [{ id: 777, state: 'success' }] }) },
+      { path: /actions\/runs$/, reply: () => ok({ workflow_runs: [{ id: 9, head_sha: S('1') }] }) },
+    ]);
+    assert.deepEqual(ofType(out.facts, 'check'), []);
+    assert.equal(row(out.coverage, 'checks')?.counted, 0);
+    assert.equal(row(out.coverage, 'checks')?.status, 'limited');
+  });
+
+  it('reports malformed envelopes and refused reads instead of showing full coverage', async () => {
+    const { out } = await read({}, {}, [
+      { path: /check-runs$/, reply: () => ok({}) },
+      { path: /actions\/runs$/, reply: () => json(422, {}) },
+    ]);
+    assert.equal(row(out.coverage, 'checks')?.status, 'limited');
+    assert.equal(row(out.coverage, 'checks')?.counted, 2);
+  });
+
+  it('does not label a renamed default branch as the requested branch', async () => {
+    await assert.rejects(read({}, {}, [
+      { path: /branches\/main$/, reply: () => ok({ name: 'renamed', commit: { sha: S('3') } }) },
+    ]), /branch/i);
+  });
   it('includes an active release branch in catch-up and asks for checks on its exact head', async () => {
     const { gh, out } = await read({}, { branches: ['main', 'release/v2', 'release/v2'] }, [
       { path: /branches\/release%2Fv2$/, reply: () => ok({ name: 'release/v2', commit: { sha: S('7') } }) },

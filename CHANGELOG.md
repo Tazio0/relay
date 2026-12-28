@@ -1,5 +1,10 @@
 # Relay release history
 
+## 1.0.6
+
+- Reject changed default branches and discard GitHub results for a different revision.
+- Read paginated commit statuses and flag incomplete CI responses in Sources. Count only imported results.
+
 ## 1.0.5
 
 - Explain skipped GitHub checks and workflows in branch reports and show verdict reasons in the public repository checker.

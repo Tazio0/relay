@@ -97,7 +97,9 @@ export async function readRepository(client: GitHubClient, t: SyncTarget, now: D
     try {
       const branch = asObj(await client.get(`${base}/branches/${enc(defaultBranch)}`));
       const sha = asObj(branch.commit).sha;
-      headSha = typeof sha === 'string' && /^[0-9a-f]{40,64}$/.test(sha) ? sha : null;
+      if (branch.name !== defaultBranch || typeof sha !== 'string' || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(sha) || /^0+$/.test(sha))
+        throw new ProviderError('unexpected', 200, 'The default branch changed or has no valid revision. Retry the sync.');
+      headSha = sha;
     } catch (e) {
       // The repository itself was readable a moment ago, so a missing default branch means an empty repository.
       if (!(e instanceof ProviderError && e.kind === 'not-found')) throw e;
@@ -185,16 +187,40 @@ export async function readRepository(client: GitHubClient, t: SyncTarget, now: D
   // 5. Checks, statuses and workflow runs for the head and the latest merges.
   const revisions = [...new Set([...(headSha ? [headSha] : []), ...releaseShas, ...mergeShas])].slice(0, limits.checkRevisions);
   if (revisions.length) {
-    let counted = 0;
+    const omitted = new Set<string>();
+    const before = facts.length;
     for (const sha of revisions) {
-      const runs = await attempt('checks', 'check runs', 'Checks: read', () => client.paginate<J>(`${base}/commits/${enc(sha)}/check-runs`, {}, (b) => asArr(asObj(b).check_runs) as J[], 2));
-      for (const r of runs?.items ?? []) { add('check_run', { action: 'synced', check_run: { ...r, head_sha: r.head_sha ?? sha } }); counted += 1; }
-      const st = await attempt('checks', 'commit statuses', 'Commit statuses: read', async () => asObj(await client.get(`${base}/commits/${enc(sha)}/status`)));
-      for (const s of asArr(st?.statuses).map(asObj)) { add('status', { ...s, sha }); counted += 1; }
-      const wf = await attempt('checks', 'workflow runs', 'Actions: read', () => client.paginate<J>(`${base}/actions/runs`, { head_sha: sha }, (b) => asArr(asObj(b).workflow_runs) as J[], 1));
-      for (const r of wf?.items ?? []) { add('workflow_run', { action: 'synced', workflow_run: r }); counted += 1; }
+      async function collect(event: 'check_run' | 'status' | 'workflow_run', field: string, path: string,
+        query: Record<string, string>, what: string, needs: string, pages: number) {
+        let total: number | undefined;
+        const result = await attempt('checks', what, needs, () => client.paginate<J>(path, query, body => {
+          const envelope = asObj(body);
+          const entries = envelope[field];
+          if (!Array.isArray(entries) || (event === 'status' && envelope.sha !== undefined && envelope.sha !== sha)) {
+            omitted.add(what);
+            return [];
+          }
+          if (typeof envelope.total_count === 'number') total = Math.max(total ?? 0, envelope.total_count);
+          return entries.map(asObj);
+        }, pages));
+        if (!result || result.truncated || (total !== undefined && result.items.length !== total)) omitted.add(what);
+        for (const item of result?.items ?? []) {
+          const revision = event === 'status' ? (item.sha ?? sha) : item.head_sha;
+          if (revision !== sha) { omitted.add(what); continue; }
+          const length = facts.length;
+          add(event, event === 'status' ? { ...item, sha } : { action: 'synced', [event]: item });
+          if (length === facts.length) omitted.add(what);
+        }
+      }
+      const commit = base + '/commits/' + enc(sha);
+      await collect('check_run', 'check_runs', commit + '/check-runs', {}, 'check runs', 'Checks: read', 2);
+      await collect('status', 'statuses', commit + '/status', {}, 'commit statuses', 'Commit statuses: read', 2);
+      await collect('workflow_run', 'workflow_runs', base + '/actions/runs', { head_sha: sha }, 'workflow runs', 'Actions: read', 1);
     }
-    coverage.push({ kind: 'checks', label: 'Checks, statuses and workflow runs', status: 'covered', counted, detail: `${counted} check, status and workflow result(s) for ${revisions.length} revision(s); logs are not read` });
+    const counted = facts.length - before;
+    const detail = `${counted} check, status and workflow result(s) for ${revisions.length} revision(s). GitHub logs are not read.`;
+    coverage.push({ kind: 'checks', label: 'Checks, statuses and workflow runs', status: omitted.size ? 'limited' : 'covered', counted,
+      detail: omitted.size ? detail + ' Some results were omitted or unavailable for ' + [...omitted].join(', ') + '.' : detail });
   }
 
   // 6. Releases.
