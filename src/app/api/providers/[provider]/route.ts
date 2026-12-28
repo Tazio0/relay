@@ -104,6 +104,7 @@ export async function POST(req: Request, route: Route) {
     return jsonResponse(200, { id, scan: report ? 'complete' : 'retry' });
   } catch (e) {
     if (e instanceof RateLimit) return jsonResponse(429, {error:'rate-limit'}, {'Retry-After':String(e.seconds)});
+    if (e instanceof Error && e.message==='selection-changed') return jsonResponse(409,{error:'selection-changed'});
     if (e instanceof Error && e.message==='selection') return jsonResponse(400,{error:'selection'});
     if ((e instanceof Error && e.message==='moved') || (e instanceof DataApiError && e.code==='40001'))
       return jsonResponse(409,{error:'moved'});

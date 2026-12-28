@@ -123,3 +123,77 @@ test('retrying a linked account lookup keeps a linked identity disabled', async 
   await page.getByRole('button',{name:'Try again',exact:true}).click();
   await expect(page.getByRole('button',{name:'GitHub · Linked'})).toBeDisabled();
 });
+
+test('a malformed workspace ID keeps the picker editable and retry reuses a valid workspace', async ({page}) => {
+  await signUp(page,uniqueEmail('picker-retry'));
+  await page.route('**/api/providers',r => r.fulfill({json:{github:true}}));
+  await page.route('**/auth/get-session', async route => {
+    const response = await route.fetch();
+    const body = await response.json();
+    Object.assign(body.data.session.user, {emailVerified:true,twoFactorEnabled:true});
+    await route.fulfill({response,json:body});
+  });
+  let creates = 0;
+  await page.route('**/data', async r => {
+    if (r.request().postDataJSON()?.fn === 'create_workspace' && ++creates === 1) {
+      return r.fulfill({json:{data:'bad',error:null}});
+    }
+    await r.continue();
+  });
+  const destinations: string[] = [];
+  await page.route('**/api/providers/github', async r => {
+    const body = r.request().postDataJSON();
+    if (body.action === 'list') return r.fulfill({json:{
+      repos:[{id:43,name:'group/infra',visibility:'private',branch:'trunk'}],more:false,
+    }});
+    destinations.push(body.workspace);
+    if (destinations.length === 1) return r.fulfill({status:503,json:{error:'read-failed'}});
+    if (destinations.length === 2) return r.fulfill({status:409,json:{error:'selection-changed'}});
+    await r.fulfill({json:{}});
+  });
+  await page.goto('/app?pick=github');
+  await page.locator('.repo-list button').click();
+  const choice=page.locator('.picker-choice');
+  await choice.getByLabel(/What should your team/).fill('Owner');
+  const create=choice.getByRole('button',{name:'Create workspace and connect'});
+  await create.click();
+  const retry=page.locator('.picker').getByRole('button',{name:'Try again'});
+  await expect(retry).toBeVisible();
+  await expect(choice.getByLabel('Workspace name')).toHaveValue('infra');
+  await expect(choice.getByLabel(/What should your team/)).toHaveValue('Owner');
+  expect(destinations).toEqual([]);
+  await retry.click();
+  await expect(choice.getByRole('button',{name:'Connect repository'})).toBeEnabled();
+  await expect(retry).toBeVisible();
+  await retry.click();
+  await expect(page.getByText(/The repository list changed/)).toBeVisible();
+  await expect(choice).toHaveCount(0);
+  await retry.click();
+  await page.locator('.repo-list button').click();
+  await choice.getByRole('button',{name:'Connect repository'}).click();
+  await expect(page).toHaveURL(/\/app\/[0-9a-f-]{36}\?tab=repositories&added=github/);
+  expect(creates).toBe(2);
+  expect(destinations).toEqual([expect.stringMatching(/^[0-9a-f-]{36}$/),destinations[0],destinations[0]]);
+});
+
+test('a broken provider listing can be retried and filters clear the selected repository', async ({page}) => {
+  await signUp(page,uniqueEmail('picker-list'));
+  await page.route('**/api/providers',r=>r.fulfill({json:{github:true}}));
+  let calls=0;
+  await page.route('**/api/providers/github',r=>r.fulfill({json:++calls===1 ? {} : {
+    repos:[{id:43,name:'group/infra',visibility:'private',branch:'trunk'}],more:false,
+  }}));
+  await page.goto('/app?pick=github');
+  const picker=page.locator('.picker');
+  await picker.getByRole('button',{name:'Try again'}).click();
+  const repo=picker.locator('.repo-list button');
+  await repo.click();
+  await expect(picker.locator('.picker-choice')).toBeVisible();
+  await picker.getByRole('searchbox').fill('client');
+  await expect(picker.locator('.picker-choice')).toHaveCount(0);
+  await picker.getByRole('searchbox').clear();
+  await repo.click();
+  await picker.getByLabel('Visibility').selectOption('public');
+  await expect(picker.locator('.picker-choice')).toHaveCount(0);
+  expect(calls).toBe(2);
+});

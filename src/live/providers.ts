@@ -14,6 +14,18 @@ const authorizationUrls: Record<SignInProvider, string> = {
 };
 export type Choice = { id: number; name: string; visibility: 'public' | 'internal' | 'private'; branch: string | null };
 export type Listing = { repos: Choice[]; more: boolean; accounts?: { id: number; login: string }[]; installation?: number; installUrl?: string; moreAccounts?: boolean };
+export function isListing(data: unknown): data is Listing {
+  if (!data || typeof data !== 'object') return false;
+  const { repos, more, accounts, installation, installUrl, moreAccounts } = data as Partial<Listing>;
+  return typeof more === 'boolean' && Array.isArray(repos)
+    && repos.every(r => Number.isSafeInteger(r?.id) && typeof r.name === 'string'
+      && ['public','internal','private'].includes(r.visibility) && (r.branch === null || typeof r.branch === 'string'))
+    && (accounts === undefined || (Array.isArray(accounts) && accounts.every(a => Number.isSafeInteger(a?.id) && typeof a.login === 'string')))
+    && (installation === undefined || Number.isSafeInteger(installation))
+    && (installUrl === undefined || typeof installUrl === 'string')
+    && (moreAccounts === undefined || typeof moreAccounts === 'boolean');
+}
+
 export type ProviderStatus = Record<Provider, boolean>;
 
 /** Preserve invite and deep links. Only GitHub sign-in opens the repository picker. */

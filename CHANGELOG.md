@@ -1,5 +1,11 @@
 # Relay release history
 
+## 1.0.3
+
+- Validate new workspace IDs before saving them or opening a workspace. Keep the form editable if the response is invalid.
+- Retry a failed GitHub connection with the same workspace and repository. Keep the selection fixed while the request runs.
+- Show a retry option for an unreadable repository list. Ask for a fresh selection when GitHub reports that the list changed.
+
 ## 1.0.2
 
 - Update Better Auth to 1.7.32 for the Amplify authentication client to address GHSA-q747-mqgr-4gh7. Remove the scoped override once Amplify ships a patched dependency.

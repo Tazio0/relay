@@ -1,3 +1,4 @@
+import { uuid } from './nav.ts';
 import type { ReportRow } from '../domain/project.ts';
 import type { Card, Rating, Message } from '../domain/suggestions.ts';
 import type { Monitor } from '../domain/branch.ts';
@@ -202,7 +203,8 @@ export function createLiveApi(db: DataClient) {
     async createWorkspace(name: string, displayName: string): Promise<Res<string>> {
       if (!name.trim() || !displayName.trim()) return fail('Give the workspace a name and say what to call you.');
       const r = await run(db.rpc('create_workspace', { p_name: name.trim(), p_display_name: displayName.trim() }) as Out<string>);
-      return r.ok ? ok(String(r.data)) : r;
+      if (!r.ok) return r;
+      return typeof r.data === 'string' && uuid.test(r.data) ? r : fail('Could not confirm the new workspace. Check your workspace list before retrying.', 'invalid-workspace');
     },
     async redeemJoinLink(token: string, displayName: string): Promise<Res<string>> {
       if (!token.trim() || !displayName.trim()) return fail('Paste the join link and say what to call you.');

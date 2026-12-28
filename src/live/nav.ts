@@ -25,7 +25,7 @@ export const SECTIONS = [
 export type Section = typeof SECTIONS[number]['id'];
 export const isSection = (value: unknown): value is Section => SECTIONS.some((s) => s.id === value);
 
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** A same-site path to go to after signing in. Anything else (another site, a protocol-relative URL) becomes the default. */
 export function safeNext(raw: string | null | undefined, fallback = '/app'): string {
