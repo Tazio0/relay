@@ -8,7 +8,7 @@ A solo AWS Amplify Your Ideas project by Tazio Petersen in the workplace-efficie
 
 ## Try Relay in a minute
 
-Open the [Parcelroom walkthrough on preview](https://preview-o5xb--relay-q8jfpo.amplify.app/import?example=parcelroom) and select **View the impact**. This fictional project runs locally in your browser. Follow the database change through Orders API to Contract tests. Replace the changed path with `web/checkout/cart.ts` to narrow the scope or `unmapped/example.txt` to see how Relay reports missing evidence.
+Open the [Parcelroom walkthrough](https://relay-q8jfpo.amplify.app/import?example=parcelroom) and select **View the impact**. This fictional project runs locally in your browser. Follow the database change through Orders API to Contract tests. Replace the changed path with `web/checkout/cart.ts` to narrow the scope or `unmapped/example.txt` to see how Relay reports missing evidence.
 
 The [empty manifest checker](https://relay-q8jfpo.amplify.app/import) accepts your own project. Neither path creates a workspace or uploads your manifest.
 

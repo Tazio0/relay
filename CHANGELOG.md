@@ -1,5 +1,10 @@
 # Relay release history
 
+## 1.1.0
+
+- Try Parcelroom without signing in at [the live walkthrough](https://relay-q8jfpo.amplify.app/import?example=parcelroom). The example stays in your browser and can be cleared before an import.
+- Unmapped files now show as unknown. Rejected uploads clear the previous result.
+
 ## 1.1.0-rc.1
 
 - Open a local, interactive Parcelroom walkthrough from the README. Ordinary imports still start empty.

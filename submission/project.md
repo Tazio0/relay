@@ -10,7 +10,7 @@ Built by Tazio Petersen, solo, with coding assistance from Claude and ChatGPT an
 
 ## Try it without signing in
 
-1. Open the [interactive walkthrough on preview](https://preview-o5xb--relay-q8jfpo.amplify.app/import?example=parcelroom). The fictional project runs in your browser.
+1. Open the [interactive walkthrough](https://relay-q8jfpo.amplify.app/import?example=parcelroom). The fictional project runs in your browser.
 2. Choose **View the impact**. Follow the database migration through the Orders API to the checkout screen and contract tests.
 3. Replace the changed path with `unmapped/example.txt` to see how Relay handles missing evidence. Choose **Start with an empty manifest** to try your own data.
 
