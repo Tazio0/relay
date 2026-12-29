@@ -1,5 +1,10 @@
 # Relay release history
 
+## 1.1.0-rc.1
+
+- Open a local, interactive Parcelroom walkthrough from the README. Ordinary imports still start empty.
+- Flag unmatched paths as unknown and prevent stale results from appearing after a failed or superseded file read.
+
 ## 1.0.9
 
 - Load Amplify authentication only when the homepage receives a sign-in return. Show a small progress indicator that honors reduced motion.

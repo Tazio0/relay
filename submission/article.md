@@ -42,7 +42,7 @@ The recording uses test accounts and simulated workflow events. I tested collabo
 
 I estimate USD 0 per month for a small pilot within [Amplify Basic](https://aws.amazon.com/amplify/pricing/) allowances. Sixty hours awake at half a backend capacity unit use thirty of the hundred BCU-hours available to a backend. An idle tab can keep a database awake through polling, so I’d check actual usage during judging. This estimate excludes optional AI provider fees.
 
-I built Relay with coding assistance from Claude and ChatGPT.
+I built Relay with coding assistance from Claude and ChatGPT and code review from Gemini.
 
 <!-- END BODY -->
 

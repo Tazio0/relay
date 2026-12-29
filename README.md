@@ -4,7 +4,13 @@
 
 Relay helps a software team trace a late change through its dependencies and check the evidence for the exact revision it plans to ship. A finished task stays finished. The release still needs current checks.
 
-A solo AWS Amplify Your Ideas project by Tazio Petersen in the workplace-efficiency category. Claude and ChatGPT assisted with development. [MIT licence](LICENSE).
+A solo AWS Amplify Your Ideas project by Tazio Petersen in the workplace-efficiency category. Claude and ChatGPT assisted with development. Gemini also reviewed code. [MIT licence](LICENSE).
+
+## Try Relay in a minute
+
+Open the [Parcelroom walkthrough on preview](https://preview-o5xb--relay-q8jfpo.amplify.app/import?example=parcelroom) and select **View the impact**. This fictional project runs locally in your browser. Follow the database change through Orders API to Contract tests. Replace the changed path with `web/checkout/cart.ts` to narrow the scope or `unmapped/example.txt` to see how Relay reports missing evidence.
+
+The [empty manifest checker](https://relay-q8jfpo.amplify.app/import) accepts your own project. Neither path creates a workspace or uploads your manifest.
 
 ## First sign-in
 

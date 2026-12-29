@@ -42,3 +42,39 @@ test('social callbacks never show the homepage, even before JavaScript loads', a
     await tab.close();
   }
 });
+
+test('the opt-in walkthrough maps a real example and flags unknown coverage', async ({ page }) => {
+  await page.goto('/import?example=parcelroom');
+  await expect(page.locator('[data-ready="true"]')).toBeAttached();
+  await expect(page.getByText('Fictional example', { exact: true })).toBeVisible();
+  const paths = page.getByLabel(/Changed file paths/);
+  await expect(paths).toHaveValue('db/migrations/rename.sql');
+  await expect(page.getByRole('table', { name: /Resources that need review/ })).toContainText('Orders API');
+  await paths.fill('unmapped/example.txt');
+  await expect(page.getByText(/Impact is unknown/)).toBeVisible();
+  await expect(page.getByText('No open changes to propagate.')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Start with an empty manifest' }).click();
+  await expect(page.getByLabel('Manifest JSON')).toHaveValue('');
+  await expect(page.getByText('Fictional example', { exact: true })).toHaveCount(0);
+});
+
+test('a rejected file cannot leave the previous manifest looking valid', async ({ page }) => {
+  await page.goto('/import');
+  await expect(page.locator('[data-ready="true"]')).toBeAttached();
+  const input = page.locator('input[type=file]');
+  await input.setInputFiles('tests/fixtures/manifests/web-app.relay.json');
+  await expect(page.getByText('Valid.', { exact: true })).toBeVisible();
+  await input.setInputFiles({ name: 'huge.json', mimeType: 'application/json', buffer: Buffer.alloc(1024 * 1024 + 1) });
+  await expect(page.getByText(/The limit is/)).toBeVisible();
+  await expect(page.getByText('Valid.', { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel('Manifest JSON')).not.toHaveValue('');
+});
+
+test('using a personal file leaves the example and clears its paths', async ({ page }) => {
+  await page.goto('/import?example=parcelroom');
+  await expect(page.locator('[data-ready="true"]')).toBeAttached();
+  await page.locator('input[type=file]').setInputFiles('tests/fixtures/manifests/web-app.relay.json');
+  await expect(page.getByLabel(/Changed file paths/)).toHaveValue('');
+  await expect(page.getByText('Fictional example', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'View the impact' })).toHaveCount(0);
+});

@@ -16,6 +16,6 @@ Parcelroom and its team are fictional. The recording uses Relay’s interface an
 Try Relay at https://relay-q8jfpo.amplify.app
 Read the source at https://github.com/Tazio0/relay
 
-Built by Tazio Petersen with coding assistance from Claude and ChatGPT.
+Built by Tazio Petersen with coding assistance from Claude and ChatGPT and code review from Gemini.
 
 #workplace-efficiency

@@ -10,16 +10,18 @@ async function axeViolations(page: Page): Promise<string[]> {
 }
 
 test.describe('accessibility', () => {
-  for (const path of ['/', '/import', '/connect', '/sign-in']) {
+  for (const path of ['/', '/import', '/import?example=parcelroom', '/connect', '/sign-in']) {
     test(`axe finds nothing on ${path}`, async ({ page }) => {
       await page.goto(path);
       expect(await axeViolations(page)).toEqual([]);
     });
   }
 
-  for (const url of ['/', '/connect', '/import', '/sign-in', '/app/settings']) {
+  for (const url of ['/', '/connect', '/import', '/import?example=parcelroom', '/sign-in', '/app/settings']) {
     test('no sideways scroll on ' + url, async ({ page }) => {
       await page.goto(url);
+      // Hosted settings redirects signed-out browsers. Measure the destination after that navigation.
+      if (url === '/app/settings') await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       expect(await pageScrollsSideways(page)).toBe(false);
     });
   }
