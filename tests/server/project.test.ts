@@ -3,7 +3,7 @@ import { it } from 'node:test';
 import { diagnose, pipelineJobs, pushEvents, projectTree } from '../../src/server/project.ts';
 import { classes, packages, declarations, folders } from '../../src/server/diagrams.ts';
 import { inspect } from '../../src/server/inspect.ts';
-import { result } from '../../src/domain/project.ts';
+import { result, type Diagram } from '../../src/domain/project.ts';
 import { train, type Card } from '../../src/domain/suggestions.ts';
 import type { ServiceDb } from '../../src/server/serviceDb.ts';
 import type { Read } from '../../src/server/providerRepos.ts';
@@ -245,9 +245,16 @@ it('uses only the Git tree by default, requires inspection for every source view
     }
     return read(path);
   };
+  function isDrawing(value: unknown): value is {head: string; diagram: Diagram} {
+    if (!value || typeof value !== 'object' || !('head' in value) || typeof value.head !== 'string' ||
+        !('diagram' in value) || !value.diagram || typeof value.diagram !== 'object') return false;
+    const drawing = value.diagram;
+    return 'nodes' in drawing && Array.isArray(drawing.nodes) && 'edges' in drawing && Array.isArray(drawing.edges)
+      && 'title' in drawing && typeof drawing.title === 'string' && 'note' in drawing && typeof drawing.note === 'string';
+  }
   const view = async (section: string) => {
     const d = await inspect(db,'lead','github',provider,{...body,section});
-    if (!('diagram' in d)) throw Error('Expected a diagram');
+    assert.ok(isDrawing(d), 'Expected a diagram and revision');
     assert.equal(d.head, head);
     assert.doesNotMatch(JSON.stringify(d), /fixture-only-value/);
     return d.diagram;
