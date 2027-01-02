@@ -1,3 +1,5 @@
+import type { Gate, GateState } from './types.ts';
+
 export const READINESS_CATEGORIES = [
   'Build',
   'Testing',
@@ -69,4 +71,18 @@ export function evaluateCategoryPolicy(
     return { verdict: 'In progress', categories };
   }
   return { verdict: 'Ready', categories };
+}
+
+// Reuse the candidate evaluator's decisions. Never infer a result from arbitrary workspace runs.
+export function categoryVerdict(
+  category: ReadinessCategory,
+  checks: readonly Pick<Gate, 'id' | 'kind' | 'check'>[],
+  decisions: readonly Pick<GateState, 'gateId' | 'state'>[],
+): CategoryVerdict {
+  const aliases = category === 'Testing' ? ['test', 'tests', 'testing'] : [category.toLowerCase()];
+  const matching = checks.filter(g => g.kind === 'check' && aliases.includes(g.check.trim().toLowerCase()));
+  const states = matching.map(g => decisions.find(d => d.gateId === g.id)?.state);
+  if (states.includes('failed')) return 'Failed';
+  if (states.includes('stale')) return 'Stale';
+  return states.length && states.every(state => state === 'current') ? 'Passed' : 'Unverified';
 }

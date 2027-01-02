@@ -168,3 +168,11 @@ describe('poller recovery', () => {
     assert.equal(w.loads.length, 2);
   });
 });
+
+it('unexpected short database errors stay private even on application error codes', () => {
+  for (const code of ['42501', 'P0001', 'XX000']) {
+    const failure = friendlyError({ code, message: 'private.workspace: contact person@example.invalid' });
+    assert.doesNotMatch(failure.message, /workspace:|example|private/);
+    assert.equal(failure.code,code);
+  }
+});

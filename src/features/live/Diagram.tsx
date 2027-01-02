@@ -102,6 +102,14 @@ export function Diagram({ drawing: d }: { drawing: Drawing }) {
     if (format === 'puml') return download(new Blob([plantUml(d)], { type: 'text/plain' }), name);
     if (format === 'mmd') return download(new Blob([mermaid(d)], { type: 'text/plain;charset=utf-8' }), name);
     const image = svg.current.cloneNode(true) as SVGSVGElement;
+    // Downloads have no access to the application's stylesheet. Freeze the current palette.
+    const palette = getComputedStyle(svg.current);
+    for (const element of image.querySelectorAll('[stroke], [fill]')) {
+      for (const attr of ['stroke', 'fill']) {
+        const variable = /^var\((--[a-z0-9]+)\)$/.exec(element.getAttribute(attr) ?? '');
+        if (variable) element.setAttribute(attr, palette.getPropertyValue(variable[1]!).trim());
+      }
+    }
     image.setAttribute('width', String(w));
     image.setAttribute('height', String(h));
     const source = new Blob([new XMLSerializer().serializeToString(image)], {
@@ -163,7 +171,7 @@ export function Diagram({ drawing: d }: { drawing: Drawing }) {
           xmlns="http://www.w3.org/2000/svg"
           ref={svg}
           role="img"
-          aria-label={d.title}
+          aria-label={d.title + ' · ' + d.nodes.length + ' nodes, ' + g.edges.length + ' connections'}
           width={w * (zoom || 1)}
           height={h * (zoom || 1)}
           viewBox={'0 0 ' + w + ' ' + h}
@@ -172,11 +180,11 @@ export function Diagram({ drawing: d }: { drawing: Drawing }) {
           <title>{d.title}</title>
           <defs>
             <marker id={id} markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto">
-              <path d="M1 1 L9 5 L1 9 Z" fill="#000000" stroke="#f7f6f2" />
+              <path d="M1 1 L9 5 L1 9 Z" fill="var(--bg)" stroke="var(--fg)" />
             </marker>
           </defs>
-          <rect width={w} height={h} fill="#000000" />
-          <text x="26" y="34" fill="#f7f6f2" fontSize="17" fontWeight="600">
+          <rect width={w} height={h} fill="var(--bg)" />
+          <text x="26" y="34" fill="var(--fg)" fontSize="17" fontWeight="600">
             {'relay  /  ' + d.title}
           </text>
           <g transform="translate(0,44)">
@@ -185,7 +193,7 @@ export function Diagram({ drawing: d }: { drawing: Drawing }) {
                 key={e.id}
                 d={e.path}
                 fill="none"
-                stroke="#f7f6f2"
+                stroke="var(--fg)"
                 strokeWidth="1.6"
                 markerEnd={'url(#' + id + ')'}
               >
@@ -197,17 +205,17 @@ export function Diagram({ drawing: d }: { drawing: Drawing }) {
               return (
                 <g transform={'translate(' + n.x + ',' + n.y + ')'} key={n.id}>
                   <title>{node.name + ' · ' + node.items.join(', ')}</title>
-                  <rect width={n.w} height={n.h} rx="5" stroke="#727272" fill="#151515" />
-                  {node.kind === 'package' && <path d="M0 0v-8h54l8 8" fill="#151515" stroke="#727272" />}
-                  <text x="12" y="18" fontSize="11" fill="#f7f6f2">
+                  <rect width={n.w} height={n.h} rx="5" stroke="var(--line2)" fill="var(--s2)" />
+                  {node.kind === 'package' && <path d="M0 0v-8h54l8 8" fill="var(--s2)" stroke="var(--line2)" />}
+                  <text x="12" y="18" fontSize="11" fill="var(--fg)">
                     {'«' + node.kind + '»'}
                   </text>
-                  <text x="12" y="39" fontSize="13" fill="#f7f6f2" fontWeight="600">
+                  <text x="12" y="39" fontSize="13" fill="var(--fg)" fontWeight="600">
                     {clip(node.name)}
                   </text>
-                  <path d="M0 51h240" stroke="#727272" />
+                  <path d="M0 51h240" stroke="var(--line2)" />
                   {node.items.slice(0, 6).map((m, i) => (
-                    <text key={i} x="12" y={70 + i * 18} fill="#cdd9e5" fontFamily="monospace" fontSize="12">
+                    <text key={i} x="12" y={70 + i * 18} fill="var(--fg2)" fontFamily="monospace" fontSize="12">
                       {clip(m)}
                     </text>
                   ))}
@@ -217,6 +225,17 @@ export function Diagram({ drawing: d }: { drawing: Drawing }) {
           </g>
         </svg>
       </div>
+      <details className="diagram-outline">
+        <summary>Text view · {d.nodes.length} nodes · {g.edges.length} connections</summary>
+        <ul>
+          {d.nodes.map(n => <li key={n.id}>
+            <strong>{n.kind === 'package' && n.id !== '/' ? n.id : n.name}</strong>
+            {n.items.length > 0 && ' · ' + n.items.join(', ')}
+            {d.edges.filter(e => e.from === n.id && nodes.has(e.to)).map((e, i) =>
+              <div key={i}>{e.kind} → {nodes.get(e.to)?.name}</div>)}
+          </li>)}
+        </ul>
+      </details>
     </section>
   );
 }

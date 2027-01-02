@@ -152,11 +152,11 @@ export function effectiveSources(s: Pick<Snapshot, 'repositories' | 'sources'>, 
 }
 
 /** Limit automatic catch-up to visible stale repositories and roles allowed to sync. */
-export function catchUpRepositories(s: Snapshot, now: Date): string[] {
+export function catchUpRepositories(s: Snapshot, now: Date, preferred?: string | null): string[] {
   if (s.me.role !== 'owner' && s.me.role !== 'lead') return [];
   return effectiveSources(s, now)
     .filter(({ repo, sources }) => repo.status === 'active' && (!sources.length || sources.some(x => x.state === 'stale')))
-    .sort((a, b) => (a.repo.last_sync_at ?? '').localeCompare(b.repo.last_sync_at ?? ''))
+    .sort((a, b) => Number(b.repo.id === preferred) - Number(a.repo.id === preferred) || (a.repo.last_sync_at ?? '').localeCompare(b.repo.last_sync_at ?? ''))
     .slice(0, 3).map(x => x.repo.id);
 }
 

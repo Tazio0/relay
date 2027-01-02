@@ -67,9 +67,9 @@ export function Repositories({ c, startImport }: { c: Ctx; startImport?: boolean
     }
     try {
       const res = await fetch('/api/github/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      const data = (await res.json()) as { url?: string; message?: string; error?: string; missing?: string[]; invalid?: string[] };
+      const data = (await res.json()) as { url?: string; message?: string; error?: string };
       if (!res.ok) {
-        if (data.error === 'not-configured') return setProblem(`The GitHub App is not configured on this deployment. Missing: ${[...(data.missing ?? []), ...(data.invalid ?? []).map((n) => `${n} (invalid)`)].join(', ') || 'unknown'}.`);
+        if (data.error === 'not-configured') return setProblem(tr('GitHub is not configured on this server.'));
         return setProblem(data.message ?? 'Could not start the connection. Try again.');
       }
       // Only ever follow GitHub's own address.
@@ -145,7 +145,7 @@ export function Repositories({ c, startImport }: { c: Ctx; startImport?: boolean
       {snap.expiredAccess && github === 'available' && <div className="card">{renewal}</div>}
       {canConnect !== null && <RepoPicker query={c.query} workspace={snap.workspace.id} canConnect={canConnect} />}
       {c.query.get('scan')==='retry'&&<Notice tone="warn" role="status">The repository connected, but the first scan could not finish. Open Inspect to run diagnostics again.</Notice>}
-      {c.query.get('added') === 'github' && <Notice tone="ok" role="status">GitHub repository connected. Open the inspector to see diagnostics.</Notice>}
+      {c.query.get('added') === 'github' && inspect === c.selectedId && <Notice tone="ok" role="status">GitHub repository connected. Review the default branch checks below.</Notice>}
       {syncNotice || (returned && !problem && !syncing) ? <Notice tone="ok" role="status">{syncNotice ?? returned}</Notice> : null}
       {code ? <Notice tone="err" role="alert">{tr(CONNECT_ERRORS[code] ?? 'The connection did not finish. Nothing was connected.')}</Notice> : null}
       {problem ? <Notice tone="err" role="alert">{problem}</Notice> : null}
@@ -176,15 +176,15 @@ export function Repositories({ c, startImport }: { c: Ctx; startImport?: boolean
         <h3 style={{ margin: 0 }}>{tr("Connected repositories")}</h3>
         {rows.length === 0 ? <p className="muted">{snap.expiredAccess ? tr('Confirm access to view private repositories.') : tr("None yet.")}</p> : (
           <TableWrap label={tr("Connected repositories")}>
-            <table>
+            <table className="workspace-list">
               <thead><tr><th scope="col">{tr("Repository")}</th><th scope="col">{tr("Visibility")}</th><th scope="col">{tr("Sources")}</th><th scope="col">{tr("Last read")}</th><th scope="col">{tr("Actions")}</th></tr></thead>
               <tbody>
                 {rows.map(({ repo: r, summary, sources }) => (
                   <tr key={r.id} id={'repo-'+r.id} tabIndex={-1}>
                     <th scope="row"><a className="mono" rel="noreferrer" href={`https://github.com/${r.full_name}`}>{r.full_name}</a><br/>{r.status==='active' && <BranchBadge monitor={snap.monitors?.find(m=>m.repository_id===r.id)} now={c.now}/>} <small className="muted">GitHub</small></th>
-                    <td>{r.visibility}</td>
-                    <td><span data-testid={`source-summary-${r.full_name}`}>{STATE_WORDS[summary].shape} {STATE_WORDS[summary].label}</span></td>
-                    <td>{when(r.last_sync_at)}</td>
+                    <td data-label={tr("Visibility")}>{r.visibility}</td>
+                    <td data-label={tr("Sources")}><span data-testid={`source-summary-${r.full_name}`}>{STATE_WORDS[summary].shape} {STATE_WORDS[summary].label}</span></td>
+                    <td data-label={tr("Last read")}><span>{when(r.last_sync_at)}</span></td>
                     <td>
                       <div className="row" style={{ flexWrap: 'wrap', gap: '0.4rem' }}>
                         {r.status==='active' && <button type="button" className="btn btn-small" aria-expanded={c.selectedId===r.id&&inspect===r.id} onClick={()=>{if(c.selectedId!==r.id)c.browse(r.id);setInspect(inspect===r.id&&c.selectedId===r.id?null:r.id)}}>{c.selectedId===r.id&&inspect===r.id?'Close inspector':'Inspect'}</button>}
@@ -200,7 +200,9 @@ export function Repositories({ c, startImport }: { c: Ctx; startImport?: boolean
           </TableWrap>
         )}
         {snap.repositories.filter(r=>r.id===inspect && r.id===c.selectedId && r.status==='active').map(r=>
-          <BranchInspector key={r.id+JSON.stringify(snap.monitors?.filter(m=>m.repository_id===r.id).map(m=>[m.branch,m.policy]))} c={c} repo={r} manage={!!canConnect}/>)}
+          <div className="stack" key={r.id}>
+          <div className="btn-row"><button type="button" className="btn btn-small" onClick={() => c.go('diagrams')}>{tr('View diagrams')}</button></div>
+          <BranchInspector key={JSON.stringify([r.id, r.content_inspection])+JSON.stringify(snap.monitors?.filter(m=>m.repository_id===r.id).map(m=>[m.branch,m.policy]))} c={c} repo={r} manage={!!canConnect}/></div>)}
         {confirmPurge ? (
           <div className="notice warn" role="alertdialog" aria-labelledby="purge-h">
             <b id="purge-h">{tr("Disconnect")} {snap.repositories.find((r) => r.id === confirmPurge)?.full_name}?</b>
@@ -303,7 +305,7 @@ function ManifestImport({ c, startImport }: { c: Ctx; startImport?: boolean }) {
         </Field>
         <Field label={tr("Manifest (JSON)")}><textarea disabled={reading || c.busy} value={text} onChange={(e) => { setText(e.target.value); setParsed(null); }} rows={8} spellCheck={false} /></Field>
         <div className="btn-row">
-          <button type="button" className="btn btn-small" onClick={check} disabled={!text.trim()}>{tr("Check it")}</button>
+          <button type="button" className="btn btn-small" onClick={check} disabled={reading || c.busy || !text.trim()}>{tr("Check it")}</button>
           {parsed?.ok ? <button type="button" className="btn btn-small btn-accent" disabled={c.busy || targetMissing} onClick={async () => { await c.act((d: { resources: number; dependencies: number }) => `Added ${d.resources} resources and ${d.dependencies} links.`, c.api.importManifest(c.snap.workspace.id, parsed.manifest, target || null), () => { setText(''); setParsed(null); }); }}>{tr("Add")} {parsed.manifest.resources.length} resources and {parsed.manifest.dependencies.length} {tr("links")}</button> : null}
         </div>
         {parsed && !parsed.ok ? <Notice tone="err" role="alert"><ul style={{ margin: 0, paddingLeft: '1.1rem' }}>{parsed.errors.map((e) => <li key={e}>{e}</li>)}</ul></Notice> : null}

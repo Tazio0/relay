@@ -22,8 +22,10 @@ const errors: Record<string,string> = {
 
 export async function providerRequest(provider: Provider, body: Record<string, unknown>, signal?: AbortSignal) {
   const r = await fetch('/api/providers/' + provider, { signal, method: 'POST', headers: { 'Content-Type':'application/json' }, body: JSON.stringify(body), cache: 'no-store' });
-  const result = await r.json();
-  if (!r.ok) throw new Error(result.error || 'read-failed');
+  const result = await r.json().catch(() => null);
+  if (r.status === 429) throw new Error('rate-limit');
+  if (!r.ok) throw new Error(typeof result?.error === 'string' ? result.error : 'read-failed');
+  if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error('read-failed');
   return result;
 }
 
@@ -52,6 +54,10 @@ export function RepositorySetup({ children }: { children: React.ReactNode }) {
   }
 
   return <div className="notice warn stack">
+    <ol className="setup-steps" aria-label={t('Repository setup')}>
+      <li>{t('Email verification')} <strong>{t(emailVerified ? 'Done' : 'Required')}</strong></li>
+      <li>{t('Authenticator')} <strong>{t(twoFactorEnabled ? 'Done' : 'Required')}</strong></li>
+    </ol>
     <p>{t(instructions)}</p>
     <a href="/app/settings?setup=repository" target="_blank" rel="noopener noreferrer">{t('Open security settings in a new tab')}</a>
     <p>{t('Return to this tab after setup to finish connecting.')}</p>
@@ -146,7 +152,10 @@ function Browser({ provider, query, workspace, spaces, canConnect }: PickerProps
       if (!uuid.test(id)) throw new Error('create');
       const saved = await providerRequest(provider,{ action:'connect', workspace:id, page, installation:listing.installation, accountPage, id:selected.id });
       const params = new URLSearchParams({ tab: 'repositories', added: provider });
-      if (saved.id) params.set('inspect', saved.id);
+      if (typeof saved.id === 'string' && uuid.test(saved.id)) {
+        params.set('inspect', saved.id);
+        params.set('tab', 'diagrams');
+      }
       if (saved.scan === 'retry') params.set('scan', 'retry');
       window.location.assign('/app/' + encodeURIComponent(id) + '?' + params.toString());
     } catch (e) {

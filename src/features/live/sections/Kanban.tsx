@@ -28,6 +28,7 @@ export function Kanban({ c }: { c: Ctx }) {
   const { data, error, reload } = useTeamFeed(
     useCallback(() => api.teamBoard(workspace, snap.members), [api, workspace, snap.members]),
     5000,
+    workspace,
   );
   const [editor, setEditor] = useState<Card | null>(null);
   const [problem, setProblem] = useState('');

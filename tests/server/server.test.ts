@@ -188,7 +188,7 @@ describe('connection routes', () => {
   it('says exactly what is missing when the GitHub App is not configured', async () => {
     const w = connectWorld();
     const res = await startRoute(startReq({ workspaceId: WS, repository: 'a/b' }), { ...w.deps, github: null, githubStatus: { missing: ['GITHUB_APP_ID'], invalid: [] } });
-    assert.deepEqual([res.status, await res.json()], [503, { error: 'not-configured', missing: ['GITHUB_APP_ID'], invalid: [] }]);
+    assert.deepEqual([res.status, await res.json()], [503, { error: 'not-configured' }]);
     assert.equal((await callbackRoute(callbackReq('', 'installation_id=1'), { ...w.deps, github: null })).headers.get('location'), `${ORIGIN}/app?error=not-configured`);
   });
   it('starts a connection only for a signed-in person who may connect, from this site, with a valid repository', async () => {

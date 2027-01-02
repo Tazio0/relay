@@ -77,7 +77,20 @@ function List({ user }: { user: { id: string; email: string } }) {
     e.preventDefault();
     setBusy(true); setMsg(null);
     // Accept the whole link or just the token.
-    const token = link.includes('#t=') ? (tokenFromHash(`#${link.split('#')[1] ?? ''}`) ?? '') : link.trim();
+    const input = link.trim();
+    let token = tokenFromHash('#t=' + input);
+    if (!token) {
+      try {
+        const url = new URL(input, location.origin);
+        if (url.origin === location.origin && url.pathname === '/join' && !url.username && !url.password)
+          token = tokenFromHash(url.hash);
+      } catch { /* An invalid link stays local. */ }
+    }
+    if (!token) {
+      setBusy(false);
+      setMsg(tr('Paste a valid invitation for this Relay site or just its code.'));
+      return;
+    }
     const r = await api.redeemJoinLink(token, you);
     setBusy(false);
     if (!r.ok) return setMsg(r.error.message);

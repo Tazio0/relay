@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { analyzeLive, catchUpRepositories, mergeLive, openChangeRows } from '../../live/derive.ts';
 import { providerRequest } from './RepoPicker.tsx';
 import { createPoller, freshnessLabel, type PollerState } from '../../live/refresh.ts';
-import type { Res } from '../../live/errors.ts';
+import { fail, type Res } from '../../live/errors.ts';
 import type { Snapshot } from '../../live/types.ts';
 import { Notice, Wordmark } from '../ui/primitives.tsx';
 import { BackendProvider, RequireSession, SignOut, useBackend } from './backend.tsx';
@@ -77,13 +77,13 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
   snapRef.current = snap;
 
   // ------------------------------------------------------------------ loading
-  const clearAccess = useCallback(() => {
+  const clearAccess = useCallback((removed = true) => {
     generation.current += 1;
     snapRef.current = null;
     setSnap(null);
     setDrafts({});
     setMessage(null);
-    setRemoved(true);
+    setRemoved(removed);
   }, []);
 
   const fullReload = useCallback(
@@ -100,7 +100,12 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
             clearAccess();
             return false;
           }
-          if (r.error.code === '28000') void refreshSession();
+          if (['28000', '42501'].includes(r.error.code ?? '')) {
+            clearAccess(false);
+            setProblem(r.error.message);
+            if (r.error.code === '28000') void refreshSession();
+            return false;
+          }
           if (snapRef.current) setMessage({ text: r.error.message, tone: 'err', refreshError: true });
           else setProblem(r.error.message);
           return false;
@@ -126,8 +131,8 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
 
   // One bounded catch-up per repository on entry. Manual sync remains available.
   useEffect(() => {
-    if (!snap || caughtUp.current.size >= 3) return;
-    const ids = catchUpRepositories(snap, new Date())
+    if (!snap || caughtUp.current.size >= 3 || document.hidden) return;
+    const ids = catchUpRepositories(snap, new Date(), query.get('inspect'))
       .filter((id) => !caughtUp.current.has(id))
       .slice(0, 3 - caughtUp.current.size);
     if (!ids.length) return;
@@ -150,7 +155,7 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
       }
       if (refreshed) await fullReload(true);
     })();
-  }, [snap, api, fullReload]);
+  }, [snap, api, fullReload, query]);
 
   // Poll only while visible, with a single writer per tab and a database version fence across tabs.
   useEffect(() => {
@@ -242,7 +247,12 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
         ]);
         if (request !== generation.current) return true;
         if (!r.ok) {
-          if (r.error.code === '28000') void refreshSession();
+          if (['28000', '42501'].includes(r.error.code ?? '')) {
+            clearAccess(false);
+            setProblem(r.error.message);
+            if (r.error.code === '28000') void refreshSession();
+            return false;
+          }
           return false;
         }
         const me = r.data.members.find((m) => m.user_id === s.meId);
@@ -316,7 +326,7 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
     ): Promise<Res<T>> => {
       setBusy(true);
       try {
-        const r = await p;
+        const r = await p.catch(() => fail('Could not confirm the change. Refresh before trying again.'));
         if (r.ok) {
           onWritten?.(r.data);
           // Publish success with the refreshed rows. A failed reload keeps its recovery notice.
@@ -326,14 +336,18 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
         } else {
           setMessage({ text: r.error.message, tone: r.error.code === '40001' ? 'warn' : 'err' });
           if (['40001', '42501', '23505'].includes(r.error.code ?? '')) await fullReload(true);
-          if (r.error.code === '28000') void refreshSession();
+          if (r.error.code === '28000') {
+            clearAccess(false);
+            setProblem(r.error.message);
+            void refreshSession();
+          }
         }
         return r;
       } finally {
         setBusy(false);
       }
     },
-    [fullReload, refreshSession],
+    [fullReload, refreshSession, clearAccess],
   );
 
   const go = useCallback(
@@ -405,7 +419,8 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
   }
 
   const repos = snap.repositories.filter((r) => r.status === 'active');
-  const repo = repos.find((r) => r.id === selection.id) ?? repos[0];
+  // A stale or revoked explicit selection must never silently open another repository.
+  const repo = selection.id ? repos.find((r) => r.id === selection.id) : repos[0];
   const branch =
     (selection.id === repo?.id && selection.branch) ||
     snap.monitors?.find((m) => m.repository_id === repo?.id)?.branch ||
@@ -581,19 +596,42 @@ function Loaded({ workspaceId, user }: { workspaceId: string; user: { id: string
             {section === 'documentation' ? <DocumentationSection c={ctx} /> : null}
             {section === 'suggestions' ? <SuggestionsSection c={ctx} /> : null}
             {section === 'integrations' ? <IntegrationsSection c={ctx} /> : null}
+            {selection.id && !repo && (
+              <Notice tone="warn" role="status">
+                {tr('This repository is no longer available. Check your access or choose another repository.')}
+                <button className="rowbtn" type="button" onClick={() => { ctx.browse(''); go('repositories'); }}>
+                  {tr('Review repository access')}
+                </button>
+              </Notice>
+            )}
             {scoped && (
               <div className="stack">
                 <h2 id="section-heading" tabIndex={-1}>
                   {tr(SECTIONS.find((s) => s.id === section)!.label)}
                 </h2>
                 {repo ? (
+                  <>
+                  {section === 'diagrams' && (
+                    <div className="repo-next">
+                      <p>{tr('Explore the folders on this branch. Choose a folder to see more detail.')}</p>
+                      <div className="btn-row">
+                        <button type="button" className="btn btn-small" onClick={() => go('repositories')}>{tr('Repository diagnostics')}</button>
+                        <button type="button" className="btn btn-small" onClick={() => go('pipelines')}>{tr('View pipelines')}</button>
+                        <button type="button" className="btn btn-small" onClick={() => go('members')}>{tr('Team members')}</button>
+                      </div>
+                    </div>
+                  )}
+                  {section === 'diagrams' && repo.id === query.get('inspect') && query.get('scan') === 'retry' && (
+                    <Notice tone="warn" role="status">{tr('The first scan could not finish. Retry from Repository diagnostics.')}</Notice>
+                  )}
                   <BranchInspector
-                    key={JSON.stringify([repo.id, branch, section])}
+                    key={JSON.stringify([repo.id, branch, section, repo.content_inspection])}
                     c={ctx}
                     repo={repo}
                     manage={snap.me.role === 'owner' || snap.me.can_connect_repos}
                     focusPage={scoped}
                   />
+                  </>
                 ) : (
                   <button className="rowbtn" onClick={() => go('repositories')}>
                     {tr('Connect a repository')}

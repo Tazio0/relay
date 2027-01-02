@@ -26,6 +26,7 @@ export function TeamChat({ c }: { c: Ctx }) {
   } = useTeamFeed(
     useCallback(() => api.messages(workspace, limit, snap.members), [api, workspace, limit, snap.members]),
     2500,
+    workspace + '/' + limit,
   );
   const data = feed?.messages;
   const roster = feed ?? snap;

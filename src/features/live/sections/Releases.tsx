@@ -120,7 +120,7 @@ function ReleaseBody({ c, rm, owner, lead, copied, setCopied }: Body) {
         {rm.truncated ? <Notice tone="warn" role="status">Relay loaded only part of this release&apos;s evidence. Treat the verdict above as incomplete.</Notice> : null}
       </section>
 
-      <GreenCheckPanel c={c} />
+      <GreenCheckPanel model={rm} />
       <ChangeCoverage c={c} rm={rm} lead={lead} />
       <Candidate c={c} rm={rm} lead={lead} />
 

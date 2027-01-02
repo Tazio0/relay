@@ -19,8 +19,11 @@ export function MembersSection({ c }: { c: Ctx }) {
   const { snap } = c;
   const owner = snap.me.role === 'owner';
   const [role, setRole] = useState<Exclude<Role, 'owner'>>('contributor');
-  const [hours, setHours] = useState(72);
-  const [uses, setUses] = useState(5);
+  const [hours, setHours] = useState('72');
+  const [uses, setUses] = useState('5');
+  const inRange = (text: string, max: number) => /^\d+$/.test(text) && Number(text) >= 1 && Number(text) <= max;
+  const validHours = inRange(hours, 720);
+  const validUses = inRange(uses, 100);
   const [fresh, setFresh] = useState<{ id: string; url: string; expiresAt: string; role: string } | null>(null);
   const [copied, setCopied] = useState('');
   const [editing, setEditing] = useState<string | null>(null);
@@ -33,8 +36,10 @@ export function MembersSection({ c }: { c: Ctx }) {
   }, [fresh, issued, canCopy]);
 
   async function make() {
+    if (!validHours || !validUses || c.busy) return;
+    setFresh(null);
     setCopied('');
-    const r = await c.act('Join link created. Copy it now: it is shown only once.', c.api.createJoinLink(snap.workspace.id, role, hours, uses));
+    const r = await c.act('Join link created. Copy it now while it is visible.', c.api.createJoinLink(snap.workspace.id, role, Number(hours), Number(uses)));
     if (r.ok) setFresh({ id: r.data.id, url: `${window.location.origin}/join#t=${r.data.token}`, expiresAt: r.data.expiresAt, role });
   }
 
@@ -44,15 +49,15 @@ export function MembersSection({ c }: { c: Ctx }) {
       <section className="card" aria-labelledby="mem-h">
         <h3 id="mem-h" style={{ marginTop: 0 }}>{tr("People in")} {snap.workspace.name}</h3>
         <TableWrap label={tr("Workspace members")}>
-          <table>
+          <table className="workspace-list">
             <thead><tr><th scope="col">{tr("Name")}</th><th scope="col">{tr("Role")}</th><th scope="col">{tr("Sees")}</th><th scope="col">{tr("Can connect repositories")}</th>{owner ? <th scope="col">{tr("Actions")}</th> : null}</tr></thead>
             <tbody>
               {snap.members.map((m) => (
                 <tr key={m.user_id}>
                   <th scope="row">{m.display_name}{m.user_id === snap.meId ? ' (you)' : ''}</th>
-                  <td>{roleLabel(m.role)}</td>
-                  <td>{m.scope_all ? 'Every repository' : 'Only repositories granted to them'}</td>
-                  <td>{m.can_connect_repos ? 'Yes' : 'No'}</td>
+                  <td data-label={tr("Role")}>{roleLabel(m.role)}</td>
+                  <td data-label={tr("Sees")}>{m.scope_all ? 'Every repository' : 'Only repositories granted to them'}</td>
+                  <td data-label={tr("Can connect repositories")}>{m.can_connect_repos ? 'Yes' : 'No'}</td>
                   {owner ? <td><button type="button" className="btn btn-small btn-quiet" aria-expanded={editing === m.user_id} onClick={() => setEditing(editing === m.user_id ? null : m.user_id)}>{editing === m.user_id ? tr('Close') : 'Change access'}</button></td> : null}
                 </tr>
               ))}
@@ -73,10 +78,11 @@ export function MembersSection({ c }: { c: Ctx }) {
           <p className="muted" style={{ margin: 0 }}>{tr("Relay never sends an invitation. Create a link, copy it, and share it yourself. It expires, has a use limit, and can be revoked. The secret part is shown once and never stored.")}</p>
           <div className="row" style={{ alignItems: 'end', flexWrap: 'wrap' }}>
             <Field label={tr("Role they get")}><select value={role} onChange={(e) => setRole(e.target.value as Exclude<Role, 'owner'>)}><option value="viewer">{tr("viewer")}</option><option value="contributor">{tr("contributor")}</option><option value="lead">{tr("lead")}</option></select></Field>
-            <Field label={tr("Valid for")} hint={tr("hours, up to 720")}><input type="number" min={1} max={720} value={hours} onChange={(e) => setHours(Math.max(1, Math.min(720, Number(e.target.value) || 1)))} style={{ width: '6rem' }} /></Field>
-            <Field label={tr("People it can admit")} hint={tr("1 to 100")}><input type="number" min={1} max={100} value={uses} onChange={(e) => setUses(Math.max(1, Math.min(100, Number(e.target.value) || 1)))} style={{ width: '6rem' }} /></Field>
-            <button type="button" className="btn btn-accent" disabled={c.busy} onClick={() => void make()}>{tr("Create link")}</button>
+            <Field label={tr("Valid for")} hint={tr("hours, up to 720")}><input type="number" min={1} max={720} value={hours} onChange={(e) => setHours(e.target.value)} aria-invalid={!validHours} style={{ width: '6rem' }} /></Field>
+            <Field label={tr("People it can admit")} hint={tr("1 to 100")}><input type="number" min={1} max={100} value={uses} onChange={(e) => setUses(e.target.value)} aria-invalid={!validUses} style={{ width: '6rem' }} /></Field>
+            <button type="button" className="btn btn-accent" disabled={c.busy || !validHours || !validUses} onClick={() => void make()}>{tr("Create link")}</button>
           </div>
+          {(!validHours || !validUses) && <p role="alert">{tr('Use whole numbers from 1 to 720 hours and 1 to 100 people.')}</p>}
           {fresh && canCopy ? (
             <Notice tone="ok" role="status">
               <p style={{ margin: '0 0 0.4rem' }}>Link for the {fresh.role} role, valid until {when(fresh.expiresAt)}. This is the only time it is shown.</p>

@@ -23,7 +23,7 @@ export type ConnectDeps = {
   origin: string;
 };
 
-const notConfigured = (d: ConnectDeps) => jsonResponse(503, { error: 'not-configured', missing: d.githubStatus?.missing ?? [], invalid: d.githubStatus?.invalid ?? [] });
+const notConfigured = () => jsonResponse(503, { error: 'not-configured' });
 const see = (d: ConnectDeps, path: string, extra: string[] = []) => {
   const h = new Headers({ Location: `${d.origin}${path}`, 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' });
   for (const c of extra) h.append('Set-Cookie', c);
@@ -38,7 +38,7 @@ const clearIntent = (d: ConnectDeps) => setCookie(INTENT_COOKIE, '', { origin: d
  * The person and their authority come from the verified session and the database, never the body.
  */
 export async function startRoute(req: Request, d: ConnectDeps): Promise<Response> {
-  if (!d.github || !d.db) return notConfigured(d);
+  if (!d.github || !d.db) return notConfigured();
   if (!sameSiteRequest(req) || sameOrigin(req) !== d.origin) return jsonResponse(403, { error: 'bad-origin' });
   const me = await d.session(req);
   if (!me) return jsonResponse(401, { error: 'sign-in-required', message: 'Sign in to Relay first.' });

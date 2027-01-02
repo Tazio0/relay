@@ -254,8 +254,9 @@
   max-width: 100%;
   overflow: auto;
   max-height: 60vh;
-  border-radius: 6px;
-  background: #000000;
+  border: 1px solid var(--line2);
+  border-radius: var(--r);
+  background: var(--bg);
 }
 .diagram-scroll svg {
   display: block;
@@ -299,3 +300,58 @@
     padding: 10px;
   }
 }
+
+/* Repository orientation and keyboard-readable diagram details. */
+.repo-next, .overview-links, .setup-steps li {
+  display: flex;
+  align-items: center;
+  gap: .5rem 1rem;
+  flex-wrap: wrap;
+}
+.repo-next, .overview-links {
+  padding-block: .75rem;
+  border-block: 1px solid var(--line);
+}
+.repo-next { justify-content: space-between; }
+.repo-next p { margin: 0; color: var(--fg2); max-width: 48ch; }
+.overview-links .rowbtn { text-decoration: underline; text-underline-offset: .25em; }
+.setup-steps { margin: 0; padding: 0; max-width: 32rem; }
+.setup-steps li { justify-content: space-between; padding-block: .4rem; border-bottom: 1px solid var(--line); }
+.setup-steps strong { font-size: .85em; }
+.diagram-outline { overflow-wrap: anywhere; font-size: .9rem; }
+.diagram-outline li { padding: .4rem 0; }
+.diagram-outline summary { width: fit-content; cursor: pointer; color: var(--fg2); }
+.diagram-box, .branch-inspector, .diagram-scroll { min-width: 0; }
+.diagram-box .btn-row, .branch-inspector .btn-row { flex-wrap: wrap; }
+.branch-inspector select, .branch-inspector label { max-width: 100%; min-width: 0; }
+.branch-inspector h3, .branch-inspector .muted { overflow-wrap: anywhere; }
+.diagram-scroll:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+
+/* Keep labels next to their values when the full table cannot fit on screen. */
+@media (max-width: 680px) {
+  .workspace-list, .workspace-list tbody, .workspace-list tr { display: block; width: 100%; }
+  .workspace-list thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .workspace-list tbody tr { padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .workspace-list tbody tr:last-child { border-bottom: 0; }
+  .workspace-list tbody th, .workspace-list tbody td {
+    display: block;
+    padding: 5px 10px;
+    border-bottom: 0;
+    overflow-wrap: anywhere;
+  }
+  .workspace-list td[data-label] {
+    display: grid;
+    grid-template-columns: minmax(0, 42%) minmax(0, 1fr);
+    gap: 10px;
+  }
+  .workspace-list td[data-label]::before { content: attr(data-label); color: var(--muted); }
+  .workspace-list td .btn { min-height: 36px; }
+}
+.branch-inspector .inspection-consent { display: block; margin: 10px 0 4px; }
+.branch-inspector .inspection-help { display: block; max-width: 70ch; line-height: 1.5; }

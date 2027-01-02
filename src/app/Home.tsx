@@ -20,7 +20,7 @@ export default function Home() {
         <div className="landing-copy">
           <div className="branch-label"><Icon name="branch" size={16}/>{t('Release readiness')}</div>
           <h1>{t('What changed after we marked it done?')}</h1>
-          <p>{t('A late commit can put finished work back in question. Trace what it affects and check which approvals still hold before you ship.')}</p>
+          <p>{t('Connect a GitHub repository to see its structure, follow a change through your project and check which tests and approvals still apply.')}</p>
           <div className="btn-row">
             <a className="btn btn-accent" href="/import?example=parcelroom">{t('Try without signing in')} <Icon name="arrow"/></a>
             <a className="btn btn-quiet" href="/sign-in?mode=sign-up">{t('Create an account')}</a>

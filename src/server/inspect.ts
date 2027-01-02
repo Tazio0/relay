@@ -1,5 +1,5 @@
 import { result } from '../domain/project.ts';
-import { packages, classes, folders } from './diagrams.ts';
+import { packages, sourceDiagram, folders } from './diagrams.ts';
 import { projectTree, pipelineJobs, pushEvents } from './project.ts';
 import { isBranch, validHead, validPolicy, type Monitor, type Observation } from '../domain/branch.ts';
 import type { Choice, Provider } from '../live/providers.ts';
@@ -122,7 +122,15 @@ export async function inspect(
   const ctx = await context();
   const preview = b.action === 'explore';
   if (!ctx || (!preview && !ctx.lead)) throw new Error('role');
-  if (preview && b.section === 'classes' && !ctx.content_inspection) throw new Error('access');
+  const mode = b.section;
+  const needsSource = mode === 'classes' || mode === 'modules' || mode === 'database';
+  if (preview && needsSource && !ctx.content_inspection) throw new Error('access');
+  const confirm = async () => {
+    const after = await context();
+    if (!after || (needsSource && !after.content_inspection) || after.id !== ctx.id ||
+        after.visibility !== ctx.visibility || after.name !== ctx.name || after.version !== ctx.version)
+      throw new Error('role');
+  };
   const prior = ctx.monitor;
   const refresh = b.action === 'refresh';
   if (!preview && b.version !== (prior?.version ?? 0)) throw new Error('moved');
@@ -150,31 +158,24 @@ export async function inspect(
     const { repo, meta } = await current(ctx);
     if (preview) {
       const options = { provider, repo, read, branch };
-      const drawing = b.section === 'packages' || b.section === 'classes';
+      const drawing = mode === 'packages' || needsSource;
       async function draw() {
         const { head } = await readTip(provider, repo, options.branch, read);
         const scope = typeof b.folder === 'string' ? b.folder : '';
         const tree = await projectTree(options, head, scope);
         const dirs = folders(tree, scope);
         if (scope && !dirs.includes(scope)) throw new Error('selection');
-        const diagram =
-          b.section === 'classes' ? await classes(tree, scope, provider, repo, read) : packages(tree, scope);
-        return { items: [], more: false, diagram, folders: dirs };
+        const diagram = needsSource
+          ? await sourceDiagram(tree, scope, provider, repo, read, mode, confirm)
+          : packages(tree, scope);
+        return { items: [], more: false, diagram, folders: dirs, head };
       }
       const page = drawing
         ? await draw()
         : b.section === 'jobs'
           ? await pipelineJobs(options, b.run, Number(b.page ?? 1))
           : await details(provider, repo, read, b.section, Number(b.page ?? 1), branch);
-      const after = await context();
-      if (
-        !after ||
-        (b.section === 'classes' && !after.content_inspection) ||
-        after.id !== ctx.id ||
-        after.visibility !== ctx.visibility ||
-        after.name !== ctx.name
-      )
-        throw new Error('role');
+      await confirm();
       return {
         ...page,
         description: summary(meta.description),

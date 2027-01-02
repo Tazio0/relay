@@ -29,13 +29,13 @@ Starting revision `0f28492`. Anonymous API reads and a separate read-only GitHub
 | Session isolation | Independent browser contexts exercised task updates, stale edits, role changes and removal. A separate Node MCP process paired to the isolated workspace, saw a new release and lost access after disconnect and cross-tab sign-out. |
 | Screen recording | The first recording had an 800-pixel capture in a 1440-pixel frame. Disabling trace capture for the recording command produced full-width 1440 × 900 footage. |
 
-Use [the public branch checks](../../README.md#check-a-public-branch) to sample current provider state. Results can change as branches advance. The portfolio workflow gate and dependency manifest were supplied to the domain code for this replay. There was no private installation, signed delivery, cloud deployment or chargeable model call. The local browser and MCP checks used test authentication and PostgreSQL 16.
+Use [the public branch checks](../development.md#check-a-public-branch) to sample current provider state. Results can change as branches advance. The portfolio workflow gate and dependency manifest were supplied to the domain code for this replay. There was no private installation, signed delivery, cloud deployment or chargeable model call. The local browser and MCP checks used test authentication and PostgreSQL 16.
 
 The full verification workflow for [954d645](https://github.com/Tazio0/relay/actions/runs/49869366588) passed on GitHub with 462 automated tests, 84 public browser checks and 35 signed-in browser checks. The recording exposed an owner label wrapping mid-word. The follow-up story test checks that “Unassigned” and “2 steps” remain legible on one line in the desktop table.
 
 ## Phase 4 access and session checks on 15 December 2026
 
-Starting revision `1c95de8`. The changes cover permissions, sign-out, assistant sharing and [request limits](../../README.md#sessions-and-request-limits).
+Starting revision `1c95de8`. The changes cover permissions, sign-out, assistant sharing and [request limits](../development.md#sessions-and-request-limits).
 
 | Scenario | Expected result | Repeatable check |
 | --- | --- | --- |
@@ -52,7 +52,7 @@ GitHub grant exchanges and AI responses in these checks use fixtures. No provide
 
 ## Workspace assistant and mobile controls on 15 December 2026
 
-Starting revision `e299f81`. Read-only AI assistance is opt-in per developer and workspace. The [setup instructions](../../README.md#ask-about-a-workspace) cover sharing, provider costs, expiry and revocation.
+Starting revision `e299f81`. Read-only AI assistance is opt-in per developer and workspace. The [setup instructions](../assistant.md#ask-about-a-workspace) cover sharing, provider costs, expiry and revocation.
 
 - Local verification passed lint, TypeScript, both builds, 447 tests, 84 public browser checks and 27 signed-in browser checks against an emulated backend with PostgreSQL 16. A restricted collaborator saw no private repository, restricted release or associated tasks in the assistant summary.
 - A subsequent fix keeps the API key deadline anchored to first entry. Lint, type checking, a new signed-in build and all three assistant browser tests passed, including the extra clock-based expiry test.

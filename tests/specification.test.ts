@@ -3,6 +3,7 @@ import { it } from 'node:test';
 import { roleLabel } from '../src/domain/roles.ts';
 import {
   READINESS_CATEGORIES,
+  categoryVerdict,
   defaultCategoryPolicy,
   evaluateCategoryPolicy,
   type CategoryEvidence,
@@ -96,4 +97,18 @@ it('builds the remaining bounded diagram families without executing source', () 
   assert.equal(apiServiceMapFromContents(files, head).title, 'API/service relationships');
   assert.equal(sequenceFlowFromApi(files, head).title, 'Sequence (potential flow)');
   assert.equal(systemArchitecture(head).nodes.length, 4);
+});
+
+it('keeps checks for other gates, manual approvals and stale revisions out of the category pass count', () => {
+  const gates = [
+    {id: 'build', kind: 'check', check: 'Build'},
+    {id: 'review', kind: 'manual', check: 'Test'},
+    {id: 'tests', kind: 'check', check: 'Tests'},
+  ] as const;
+  const success = [{gateId: 'build', state: 'current'}, {gateId: 'review', state: 'current'}] as const;
+  assert.equal(categoryVerdict('Build', gates, success), 'Passed');
+  assert.equal(categoryVerdict('Testing', gates, success), 'Unverified');
+  assert.equal(categoryVerdict('Testing', gates, [...success, {gateId: 'tests', state: 'stale'}]), 'Stale');
+  assert.equal(categoryVerdict('Testing', gates, [...success, {gateId: 'tests', state: 'failed'}]), 'Failed');
+  assert.equal(categoryVerdict('Build', gates, [{gateId: 'unrelated', state: 'current'}]), 'Unverified');
 });

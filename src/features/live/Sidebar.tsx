@@ -13,10 +13,6 @@ export const focusPages: Partial<Record<Section, string>> = {
   contributors: 'contributors',
   diagrams: 'packages',
   pipelines: 'pipelines',
-  security: 'security',
-  documentation: 'documentation',
-  suggestions: 'suggestions',
-  integrations: 'integrations',
 };
 const groups: [string, Section[]][] = [
   ['Workspace', ['overview', 'workboard', 'chat', 'repositories', 'members']],

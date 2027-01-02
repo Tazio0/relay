@@ -31,6 +31,25 @@ type Detail = {
   folders?: string[];
   head?: string;
 };
+// Reject a malformed provider response as a whole before mounting charts or links.
+function validDetail(value: unknown): value is Detail {
+  if (!value || typeof value !== 'object') return false;
+  const d = value as Detail;
+  const text = (v: unknown) => typeof v === 'string';
+  const optional = (v: unknown) => v == null || text(v);
+  const list = <T,>(v: T[], ok: (item: T) => boolean) => Array.isArray(v) && v.every(ok);
+  const drawing = d.diagram;
+  return [d.description, d.language, d.head].every(optional)
+    && list(d.items, item => !!item && text(item.title) && [item.detail, item.path, item.time, item.state].every(optional)
+      && (item.run == null || Number.isSafeInteger(item.run)))
+    && (d.folders == null || list(d.folders, text))
+    && (d.jobs == null || list(d.jobs, job => !!job && [job.name, job.state].every(text) && [job.stage, job.path].every(optional)
+      && list(job.steps, step => !!step && text(step.name) && text(step.state))))
+    && (drawing == null || (text(drawing.title) && text(drawing.note)
+      && list(drawing.nodes, node => !!node && [node.id, node.name, node.kind].every(text) && list(node.items, text))
+      && list(drawing.edges, edge => !!edge && [edge.from, edge.to, edge.kind].every(text))));
+}
+
 const errors: Record<string, string> = {
   authorize: 'Grant read access to inspect this repository.',
   access: 'The repository is unavailable. Check membership, permissions and the current project name.',
@@ -126,7 +145,9 @@ export function BranchInspector({
   const [section, setSection] = useState(focusPage ?? 'branches');
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
-  const [data, setData] = useState<Detail | null>(null);
+  const selection = JSON.stringify([repo.id, section, branch, folder, run, page, revision, repo.content_inspection]);
+  const [response, setResponse] = useState<{ selection: string; result: Detail } | null>(null);
+  const data = response?.selection === selection ? response.result : null;
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -142,6 +163,7 @@ export function BranchInspector({
       .filter(Boolean),
   };
   const params = { workspace, repository };
+  const sourceView = ['classes', 'modules', 'database'].includes(section);
   const sections = {
     branches: 'Branches',
     commits: 'Commits',
@@ -150,9 +172,9 @@ export function BranchInspector({
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
-    setData(null);
+    setResponse(null);
     setProblem('');
-    if (section === 'classes' && !repo.content_inspection) {
+    if (sourceView && !repo.content_inspection) {
       setSection('packages');
       return;
     }
@@ -164,7 +186,8 @@ export function BranchInspector({
       )
         .then((result) => {
           if (!active) return;
-          setData(result);
+          if (!validDetail(result)) throw new Error('read-failed');
+          setResponse({ selection, result });
           if (section === 'branches') {
             const names = (result as Detail).items.map((i) => i.title).filter(isBranch);
             setBranches((old) => [...new Set([...(page === 1 ? [] : old), ...names])]);
@@ -178,7 +201,7 @@ export function BranchInspector({
       active = false;
       controller.abort();
     };
-  }, [provider, workspace, repository, section, page, branch, revision, run, folder, repo.content_inspection]);
+  }, [provider, workspace, repository, section, page, branch, revision, run, folder, repo.content_inspection, sourceView, selection]);
   useEffect(() => {
     if (!data?.items.some((i) => i.state === 'running') && !data?.jobs?.some((j) => j.state === 'running')) return;
     const timer = setInterval(() => {
@@ -346,7 +369,7 @@ export function BranchInspector({
           </b>
         </div>
       )}
-      {(section === 'packages' || section === 'classes') && (
+      {(section === 'packages' || sourceView) && (
         <div className="stack">
           <div className="btn-row">
             <button
@@ -366,6 +389,11 @@ export function BranchInspector({
             >
               UML classes
             </button>
+            {([['modules', 'JS/TS imports'], ['database', 'SQL tables']] as const).map(([key, label]) => (
+              <button type="button" key={key} className="btn btn-small"
+                aria-pressed={section === key} disabled={!repo.content_inspection}
+                onClick={() => choose(key)}>{label}</button>
+            ))}
             <label>
               Folder{' '}
               <select value={folder} onChange={(e) => setFolder(e.target.value)}>
@@ -379,7 +407,7 @@ export function BranchInspector({
             </label>
           </div>
           {manage ? (
-            <label className="small">
+            <label className="small inspection-consent">
               <input
                 type="checkbox"
                 checked={repo.content_inspection}
@@ -391,9 +419,9 @@ export function BranchInspector({
               Allow source inspection for this repository
             </label>
           ) : null}
-          <small className="muted">
-            Package diagrams use file paths. Enabling inspection lets Relay read the manifest on sync and up to 18
-            source files per class scan. Raw source stays out of the database and AI prompts.
+          <small className="muted inspection-help">
+            Package diagrams use file paths. Enabling inspection allows manifest reads on sync. Selecting a class,
+            import or SQL view reads up to 18 eligible files per scan. Relay does not save raw source or send it to AI.
           </small>
         </div>
       )}
@@ -408,7 +436,9 @@ export function BranchInspector({
         <p role="status">Loading repository…</p>
       ) : (
         <>
-          {data.diagram && <Diagram drawing={data.diagram} />}
+          {data.diagram && (!sourceView || repo.content_inspection) && (
+            <Diagram key={JSON.stringify([branch, folder, section, data.head])} drawing={data.diagram} />
+          )}
           {data.jobs && <PipelineJobs jobs={data.jobs} url={url} />}
           <div>
             {data.items.map((item, i) => (
@@ -471,7 +501,7 @@ export function BranchInspector({
               </button>
             )}
             <button type="button" className="rowbtn" onClick={() => setRevision((n) => n + 1)}>
-              Reload list
+              {section === 'packages' || sourceView ? 'Refresh diagram' : 'Reload list'}
             </button>
           </div>
         </>

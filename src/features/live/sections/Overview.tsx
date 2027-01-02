@@ -63,6 +63,11 @@ export function Overview({ c, startImport }: { c: Ctx; startImport: () => void; 
         </div>
       )}
 
+      {c.selectedId && <nav className="overview-links" aria-label={tr('Repository tools')}>
+        <button type="button" className="rowbtn" onClick={() => c.go('diagrams')}>{tr('View diagrams')}</button>
+        <button type="button" className="rowbtn" onClick={() => c.go('pipelines')}>{tr('View pipelines')}</button>
+        <button type="button" className="rowbtn" onClick={() => c.go('members')}>{tr('Team members')}</button>
+      </nav>}
       {!!snap.monitors?.length && <section className="card stack readiness-panel" aria-label={tr('Branch readiness')}>
         <h3 className="row"><Icon name="branch"/>{tr('Branch readiness')}</h3>
         {snap.monitors.map(m=><div key={m.repository_id} className="row between readiness-row">

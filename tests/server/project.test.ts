@@ -217,3 +217,56 @@ it('learns individual preferences on unseen fixes while still requiring a matchi
   assert.equal(train(cards, feedback, 'c')({ ...task, assignee: 'c' })[0]?.source.id, 'second');
   assert.equal(train(cards, [], 'c')({ ...task, assignee: 'c' })[0]?.source.id, 'first');
 });
+
+it('uses only the Git tree by default, requires inspection for every source view and never returns raw code', async () => {
+  const id = '22222222-2222-4222-8222-222222222222';
+  const body = { workspace: id, repository: id, action: 'explore', branch };
+  let allowed = false;
+  let reads = 0;
+  let blobs = 0;
+  const db = {
+    rpc: async () => ({ data: { id: repo.id, visibility: repo.visibility, name: repo.name, version: 1, content_inspection: allowed }, error: null }),
+  } as unknown as ServiceDb;
+  const files = [
+    ['src/entry.ts', "import {x} from './lib/orders';\nconst internal = 'fixture-only-value';"],
+    ['src/lib/orders.ts', 'export class Orders {}'],
+    ['schema.sql', "create table account(id uuid); create table invoice (id uuid, owner uuid references account(id), note text default 'fixture-only-value');"],
+    ...Array.from({length:24}, (_,i) => ['more/file' + i + '.ts','export class Item' + i + ' {}']),
+  ];
+  const sha = (i: number) => (i + 1).toString(16).padStart(40,'0');
+  const provider: Read = async path => {
+    reads++;
+    if (path === '/repos/' + repo.name) return {id:repo.id,full_name:repo.name,visibility:'private',default_branch:branch};
+    if (path.includes('/git/trees/')) return {tree:files.map(([name], i) => ({path:name,sha:sha(i),type:'blob',size:200}))};
+    if (path.includes('/git/blobs/')) {
+      blobs++;
+      const index = files.findIndex((_, i) => path.endsWith('/' + sha(i)));
+      return { encoding:'base64', content:Buffer.from(files[index]![1]!).toString('base64') };
+    }
+    return read(path);
+  };
+  const view = async (section: string) => {
+    const d = await inspect(db,'lead','github',provider,{...body,section});
+    if (!('diagram' in d)) throw Error('Expected a diagram');
+    assert.equal(d.head, head);
+    assert.doesNotMatch(JSON.stringify(d), /fixture-only-value/);
+    return d.diagram;
+  };
+  for (const section of ['classes','database','modules']) await assert.rejects(view(section), /access/);
+  assert.equal(reads,0);
+  assert.ok((await view('packages')).edges.some(e=>e.to==='src/lib'));
+  assert.equal(blobs,0);
+  allowed = true;
+  assert.deepEqual((await view('modules')).edges, [{from:'src/entry.ts',to:'src/lib/orders.ts',kind:'imports'}]);
+  assert.equal(blobs,18);
+  assert.deepEqual((await view('database')).edges,[{from:'invoice',to:'account',kind:'references'}]);
+  assert.equal(blobs,19);
+  assert.ok((await view('classes')).nodes.some(n=>n.name==='Orders'));
+  assert.equal(blobs,37);
+  const interrupted: Read = async path => {
+    if (path.includes('/git/blobs/')) allowed = false;
+    return provider(path);
+  };
+  await assert.rejects(inspect(db,'lead','github',interrupted,{...body,section:'modules'}),/role/);
+  assert.equal(blobs,40);
+});

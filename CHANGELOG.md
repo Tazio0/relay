@@ -1,5 +1,12 @@
 # Relay release history
 
+## 1.2.0
+
+- Open a folder diagram after connecting through the GitHub picker. Add optional JS/TS import and SQL relationship views. Keep exports legible in every theme.
+- Show setup requirements, documentation coverage and clearer mobile tables. Keep pages that use local information independent of GitHub requests.
+- Check repository access throughout source scans and clear outdated results. Restrict database errors to safe messages.
+- Match category results to the selected release. Reject invalid invitations and reduce simultaneous board and chat requests.
+
 ## 1.1.1
 
 - Open the signed-out example from the homepage. Compare simulated evidence across commits, see owners and try different file paths.

@@ -1,44 +1,28 @@
 'use client';
 
-import { READINESS_CATEGORIES, defaultCategoryPolicy } from '../../../domain/readinessCategories.ts';
+import { useText } from '../../preferences/Preferences.tsx';
+import { READINESS_CATEGORIES, categoryVerdict, defaultCategoryPolicy } from '../../../domain/readinessCategories.ts';
 import { isSecurityFinding } from '../../../domain/securityDocs.ts';
 import { roleLabel } from '../../../domain/roles.ts';
 import { buildSuggestions, type EvidenceFinding } from '../../../domain/intelligence.ts';
 import { StatePill, TableWrap } from '../../ui/primitives.tsx';
+import { effectiveSources, type ReleaseModel } from '../../../live/derive.ts';
 import type { Ctx } from '../common.tsx';
 
-export function GreenCheckPanel({ c }: { c: Ctx }) {
+export function GreenCheckPanel({ model }: { model: Extract<ReleaseModel, { restricted: false }> }) {
   const policy = defaultCategoryPolicy();
-  const findings = c.snap.findings.map((finding) => ({
-    id: finding.id,
-    category: isSecurityFinding(finding) ? 'Security' : finding.kind === 'docs' ? 'Documentation' : 'Requirements',
-  }));
-  const mandatory = READINESS_CATEGORIES.filter((category) => policy[category] === 'mandatory');
-  const evidenceCount = c.snap.records.length;
   return (
     <section className="card" aria-labelledby="green-check-heading">
       <h3 id="green-check-heading" style={{ marginTop: 0 }}>Ten-category Green Check</h3>
-      <p className="muted">Each category is evaluated against the exact repository, branch and revision. Off categories are excluded.</p>
+      <p className="muted">This checklist uses automated checks for the selected release and revision. Each check must match the category name. Testing also accepts Test and Tests.</p>
       <TableWrap label="Green Check categories">
         <table>
-          <thead><tr><th>Category</th><th>Policy</th><th>Verdict</th></tr></thead>
+          <thead><tr><th>Category</th><th>Default policy</th><th>Verdict</th></tr></thead>
           <tbody>
             {READINESS_CATEGORIES.map((category) => {
               const mode = policy[category];
-              const verdict =
-                mode === 'off'
-                  ? 'Off'
-                  : evidenceCount === 0
-                    ? 'Unverified'
-                    : category === 'Build' || category === 'Testing'
-                      ? c.snap.records.some((record) => record.outcome === 'failure')
-                        ? 'Failed'
-                        : c.snap.records.some((record) => record.outcome === 'success')
-                          ? 'Passed'
-                          : 'Unverified'
-                      : findings.length
-                        ? 'Unavailable'
-                        : 'Unverified';
+              const verdict = mode === 'off' ? 'Off' : !model.candidate || model.truncated ? 'Unverified'
+                : categoryVerdict(category, model.policy?.gates ?? [], model.readiness.gates);
               return (
                 <tr key={category}>
                   <th scope="row">{category}</th>
@@ -50,16 +34,17 @@ export function GreenCheckPanel({ c }: { c: Ctx }) {
           </tbody>
         </table>
       </TableWrap>
-      <p className="small muted">Mandatory categories: {mandatory.join(', ')}. Relay never promotes Unknown or Unavailable evidence to Ready.</p>
+      <p className="small muted">The configured release gates below decide readiness. The checklist shows a default policy for comparison.</p>
     </section>
   );
 }
 
 export function SecuritySection({ c }: { c: Ctx }) {
+  const t = useText();
   const findings = c.snap.findings.filter(isSecurityFinding);
   return (
     <div className="stack">
-      <h2 id="section-heading" tabIndex={-1}>Security</h2>
+      <h2 id="section-heading" tabIndex={-1}>{t('Security')}</h2>
       <p className="muted">Read-only security findings are shown only after workspace and repository authorization succeeds.</p>
       {findings.length ? findings.map((finding) => (
         <article className="card" key={finding.id}>
@@ -72,19 +57,25 @@ export function SecuritySection({ c }: { c: Ctx }) {
 }
 
 export function DocumentationSection({ c }: { c: Ctx }) {
-  const rows = c.snap.repositories.map((repo) => ({
+  const t = useText();
+  const rows = effectiveSources(c.snap, c.now).map(({repo, sources}) => ({
     id: repo.id,
     name: repo.full_name,
-    state: repo.status === 'active' ? 'Authorized source' : 'Unavailable',
+    active: repo.status === 'active',
+    docs: sources.find(source => source.kind === 'docs'),
   }));
   return (
     <div className="stack">
-      <h2 id="section-heading" tabIndex={-1}>Documentation</h2>
-      <p className="muted">Documentation status is repository-specific and only as current as the latest authorized source read.</p>
+      <h2 id="section-heading" tabIndex={-1}>{t('Documentation')}</h2>
+      <p className="muted">Check when Relay last read documentation paths. Open a repository on GitHub to read its README.</p>
       <TableWrap label="Repository documentation status">
         <table>
-          <thead><tr><th>Repository</th><th>Status</th></tr></thead>
-          <tbody>{rows.map((row) => <tr key={row.id}><th scope="row">{row.name}</th><td>{row.state}</td></tr>)}</tbody>
+          <thead><tr><th>Repository</th><th>Documentation paths</th><th>Last successful read</th></tr></thead>
+          <tbody>{rows.map((row) => <tr key={row.id}>
+            <th scope="row">{row.active ? <a href={'https://github.com/' + row.name + '#readme'} rel="noreferrer" target="_blank">{row.name} ↗</a> : row.name}</th>
+            <td>{row.active ? row.docs?.state ?? 'Not scanned' : 'Unavailable'}</td>
+            <td>{row.docs?.lastSuccessAt ? new Date(row.docs.lastSuccessAt).toLocaleString() : 'No read yet'}</td>
+          </tr>)}</tbody>
         </table>
       </TableWrap>
     </div>
@@ -92,6 +83,7 @@ export function DocumentationSection({ c }: { c: Ctx }) {
 }
 
 export function SuggestionsSection({ c }: { c: Ctx }) {
+  const t = useText();
   const evidence: EvidenceFinding[] = c.snap.findings.map((finding) => ({
     fingerprint: finding.id,
     category: isSecurityFinding(finding) ? 'security' : finding.key.toLowerCase().includes('doc') ? 'documentation' : 'issues',
@@ -103,7 +95,7 @@ export function SuggestionsSection({ c }: { c: Ctx }) {
   const suggestions = buildSuggestions(evidence);
   return (
     <div className="stack">
-      <h2 id="section-heading" tabIndex={-1}>Suggestions</h2>
+      <h2 id="section-heading" tabIndex={-1}>{t('Suggestions')}</h2>
       <p className="muted">Evidence-backed recommendations only. No AI inference is required for these suggestions.</p>
       {suggestions.length ? suggestions.map(({ finding, action, confidence }) => (
         <article className="card" key={finding.fingerprint}>
@@ -117,11 +109,12 @@ export function SuggestionsSection({ c }: { c: Ctx }) {
 }
 
 export function IntegrationsSection({ c }: { c: Ctx }) {
+  const t = useText();
   const connected = c.snap.repositories.filter(r => r.status === 'active' || r.status === 'paused').length;
   return (
     <div className="stack">
-      <h2 id="section-heading" tabIndex={-1}>Integrations</h2>
-      <p className="muted">Provider state is displayed as the live workspace currently understands it.</p>
+      <h2 id="section-heading" tabIndex={-1}>{t('Integrations')}</h2>
+      <p className="muted">Manage repository access and start a sync in Repositories.</p>
       <TableWrap label="Provider integrations">
         <table>
           <thead><tr><th>Provider</th><th>Connected repositories</th><th>Write scope</th></tr></thead>
@@ -130,6 +123,7 @@ export function IntegrationsSection({ c }: { c: Ctx }) {
           </tbody>
         </table>
       </TableWrap>
+      <div><button type="button" className="btn" onClick={() => c.go('repositories')}>{t('Repositories')}</button></div>
       {c.snap.me.role !== 'viewer' ? <p className="small">Current role: {roleLabel(c.snap.me.role)}</p> : null}
     </div>
   );

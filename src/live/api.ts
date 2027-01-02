@@ -209,7 +209,9 @@ export function createLiveApi(db: DataClient) {
     async redeemJoinLink(token: string, displayName: string): Promise<Res<string>> {
       if (!token.trim() || !displayName.trim()) return fail('Paste the join link and say what to call you.');
       const r = await run(db.rpc('redeem_join_link', { p_token: token.trim(), p_display_name: displayName.trim() }) as Out<string>);
-      return r.ok ? ok(String(r.data)) : r;
+      if (!r.ok) return r;
+      return typeof r.data === 'string' && uuid.test(r.data) ? ok(r.data) :
+        fail('Could not confirm membership. Check your workspace list before trying again.');
     },
 
     async snapshotKey(workspaceId: string): Promise<Res<string>> {
@@ -268,6 +270,8 @@ export function createLiveApi(db: DataClient) {
 
     // ------------------------------------------------------------------ members
     async createJoinLink(workspaceId: string, role: Exclude<Role, 'owner'>, hours: number, maxUses: number): Promise<Res<{ id: string; token: string; expiresAt: string }>> {
+      if (!Number.isInteger(hours) || !Number.isInteger(maxUses) || hours < 1 || hours > 720 || maxUses < 1 || maxUses > 100)
+        return fail('Use whole numbers from 1 to 720 hours and 1 to 100 people.');
       const r = await run(db.rpc('create_join_link', { p_workspace: workspaceId, p_role: role, p_hours: hours, p_max_uses: maxUses }) as Out<{ id: string; token: string; expires_at: string }[]>);
       if (!r.ok) return r;
       const row = r.data?.[0];

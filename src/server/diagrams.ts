@@ -1,3 +1,4 @@
+import { posix } from 'node:path';
 import { validHead } from '../domain/branch.ts';
 import type { Diagram, Shape, Tree } from '../domain/project.ts';
 import { basePath, row } from './branchEvidence.ts';
@@ -224,19 +225,30 @@ export async function classes(
   repo: Choice,
   read: Read,
 ): Promise<Diagram> {
+  return sourceDiagram(tree, scope, provider, repo, read, 'classes');
+}
+
+export async function sourceDiagram(
+  tree: Tree, scope: string, provider: Provider, repo: Choice, read: Read,
+  kind: 'classes' | 'modules' | 'database',
+  confirm?: () => Promise<void>,
+): Promise<Diagram> {
+  const pattern = kind === 'database' ? /\.sql$/i : kind === 'modules' ? /\.(?:[jt]sx?|[mc]js)$/i : source;
   const files = tree.files.filter(
     (f) =>
       (!scope || f.path.startsWith(scope + '/')) &&
       !generated.test(f.path) &&
-      source.test(f.path) &&
+      pattern.test(f.path) &&
       !/(?:^|\/)(?:tests?|__tests__)\//.test(f.path) &&
       !/\.(?:min|test|spec|d)\.[jt]sx?$/.test(f.path),
   );
   const chosen = files.filter((f) => f.size === null || f.size < 96000).slice(0, 18);
   const found: Declaration[] = [];
+  const sources: { path: string; content: string }[] = [];
   let inspected = 0;
   const base = basePath(provider, repo) + '/git/blobs/';
   for (let start = 0; start < chosen.length; start += 3) {
+    await confirm?.();
     const batch = await Promise.all(
       chosen.slice(start, start + 3).map(async (f) => {
         if (!validHead(f.sha)) throw new Error('selection');
@@ -246,11 +258,18 @@ export async function classes(
         const raw = Buffer.from(file.content, 'base64');
         if (raw.length > 96000 || raw.includes(0)) return [];
         inspected++;
-        return declarations(raw.toString('utf8'), f.path);
+        return [{ path: f.path, content: raw.toString('utf8') }];
       }),
     );
-    found.push(...batch.flat());
+    sources.push(...batch.flat());
   }
+  if (kind !== 'classes') {
+    const d = kind === 'database' ? databaseErFromContents(sources, tree.head) :
+      moduleDependenciesFromContents(sources, tree.head);
+    return { ...d, note: d.note + ' Scanned ' + inspected + ' of ' + files.length +
+      ' eligible files (limit 18).' + (tree.limited ? ' Partial tree.' : '') };
+  }
+  for (const file of sources) found.push(...declarations(file.content, file.path));
   const unique = [...new Map(found.map((d) => [d.id, d])).values()];
   const nodes = unique.slice(0, 32);
   const edges = nodes.flatMap((n) => {
@@ -288,65 +307,52 @@ export function moduleDependenciesFromContents(
   files: readonly { path: string; content: string }[],
   head: string,
 ): Diagram {
-  const modules = files.slice(0, 32).map((file) => ({
-    id: file.path,
-    name: dirname(file.path) || '/',
-    kind: 'module',
-    items: [file.path.split('/').at(-1) ?? file.path],
+  const sampled = files.slice(0, 32);
+  const nodes = sampled.map(({ path }) => ({
+    id: path, name: path.split('/').at(-1)!, kind: 'module', items: [dirname(path) || '/'],
   }));
-  const nodes = [...new Map(modules.map((module) => [module.name, {
-    id: module.name,
-    name: module.name,
-    kind: 'package',
-    items: modules.filter((item) => item.name === module.name).map((item) => item.items[0]!).slice(0, 6),
-  }])).values()].slice(0, 32);
-  const ids = new Set(nodes.map((node) => node.id));
-  const edges: Diagram['edges'] = [];
-  for (const file of files.slice(0, 32)) {
-    const from = dirname(file.path) || '/';
-    for (const match of file.content.matchAll(/(?:from\s+|require\()['"]([.][^'"]+|[@][^'"]+)['"]/g)) {
-      const target = match[1]!.replace(/^[.]+\//, '');
-      const candidate = nodes.find((node) => target.startsWith(node.name.replace(/^\//, '')) || node.name.endsWith(target));
-      if (candidate && ids.has(candidate.id) && candidate.id !== from) {
-        edges.push({ from, to: candidate.id, kind: 'imports' });
-      }
+  const ids = new Set(nodes.map(n => n.id));
+  const edges = new Map<string, Diagram['edges'][number]>();
+  for (const { path, content } of sampled) {
+    // Resolve only literal relative references to other sampled files. No code is executed.
+    const clean = content.replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const line of clean.split(/\r?\n/)) {
+      if (line.length > 1000 || /^\s*\/\//.test(line)) continue;
+      const statement = /^\s*(?:(?:import|export)\b(?:[^;]*?\bfrom\s*)?\s*|(?:(?:const|let|var)\s+[^=;]+=\s*)?require\(\s*)['"](\.{1,2}\/[^'"\s]+)['"]/.exec(line);
+      if (!statement) continue;
+      const base = posix.join(dirname(path), statement[1]!);
+      const stem = base.replace(/\.js$/, '');
+      const candidates = [base, ...['.ts','.tsx','.js','.jsx','.mjs','.cjs'].flatMap(ext =>
+        [stem + ext, stem + '/index' + ext])];
+      const target = candidates.find(candidate => ids.has(candidate));
+      if (target && target !== path)
+        edges.set(JSON.stringify([path, target]), { from: path, to: target, kind: 'imports' });
     }
   }
-  const uniqueEdges = [...new Map(edges.map((edge) => [edge.from + '>' + edge.to, edge])).values()];
-  const cyclic = new Set(uniqueEdges.filter((edge) => uniqueEdges.some((other) => other.from === edge.to && other.to === edge.from)).flatMap((edge) => [edge.from, edge.to]));
-  return {
-    title: 'Module dependencies',
-    nodes,
-    edges: uniqueEdges,
-    note: head.slice(0, 10) + ' · Static import inference. ' +
-      (cyclic.size ? 'Circular dependencies detected between ' + [...cyclic].join(', ') + '. ' : '') +
-      'Partial view; package boundaries and external dependencies are not executed.',
-  };
+  return { title: 'Module dependencies', nodes, edges: [...edges.values()],
+    note: head.slice(0, 10) + ' · Inferred from relative JS and TS imports between sampled files. Aliases and dynamic imports are omitted.' };
 }
 
 export function databaseErFromContents(files: readonly { path: string; content: string }[], head: string): Diagram {
-  const nodes: Shape[] = [];
-  const edges: Diagram['edges'] = [];
+  const entities = new Map<string, Shape>();
+  const links = new Map<string, Diagram['edges'][number]>();
   for (const file of files.slice(0, 32)) {
-    for (const match of file.content.matchAll(/create\s+table\s+(?:if\s+not\s+exists\s+)?(?:public\.)?["`]?([a-zA-Z0-9_]+)/gi)) {
-      const table = match[1]!;
-      const section = file.content.slice(match.index, file.content.indexOf(';', match.index));
-      const columns = [...section.matchAll(/\b([a-zA-Z_][a-zA-Z0-9_]*)\s+(?:uuid|text|integer|bigint|boolean|timestamptz|jsonb|varchar|numeric)\b/gi)]
-        .map((column) => column[1]!)
-        .filter((column) => !['create', 'table', 'references'].includes(column.toLowerCase()))
-        .slice(0, 6);
-      nodes.push({ id: table, name: table, kind: 'entity', items: columns });
-      for (const reference of section.matchAll(/references\s+(?:public\.)?([a-zA-Z0-9_]+)/gi)) {
-        edges.push({ from: table, to: reference[1]!, kind: 'references' });
+    const sql = file.content.replace(/\/\*[\s\S]*?\*\/|--[^\n]*|'(?:''|[^'])*'/g, ' ');
+    for (const statement of sql.split(';')) {
+      if (entities.size === 32) break;
+      const name = /^\s*create\s+table\s+(?:if\s+not\s+exists\s+)?(?:public\.)?"?(\w+)"?\s*\(/i.exec(statement)?.[1];
+      if (!name) continue;
+      const columns = [...statement.matchAll(/\b([a-zA-Z_]\w*)"?\s+(?:uuid|text|int|integer|bigint|boolean|timestamptz|jsonb|varchar|numeric|serial)\b/gi)]
+        .map(match => match[1]!).slice(0, 6);
+      entities.set(name, { id: name, name, kind: 'entity', items: columns });
+      for (const ref of statement.matchAll(/\breferences\s+(?:public\.)?"?(\w+)"?(?=\s|\(|,|\)|$)/gi)) {
+        links.set(name + ':' + ref[1], { from: name, to: ref[1]!, kind: 'references' });
       }
     }
   }
-  return {
-    title: 'Database ER',
-    nodes: [...new Map(nodes.map((node) => [node.name, node])).values()].slice(0, 32),
-    edges: edges.filter((edge) => nodes.some((node) => node.name === edge.to)),
-    note: head.slice(0, 10) + ' · SQL/Prisma/Drizzle-compatible static inference. No database is executed.',
-  };
+  return { title: 'Database ER', nodes: [...entities.values()],
+    edges: [...links.values()].filter(e => entities.has(e.to)),
+    note: head.slice(0, 10) + ' · Inferred from CREATE TABLE and REFERENCES in SQL files. No SQL runs. Up to 32 tables and six columns per table.' };
 }
 
 export function apiServiceMapFromContents(files: readonly { path: string; content: string }[], head: string): Diagram {
