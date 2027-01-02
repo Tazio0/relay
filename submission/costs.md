@@ -2,7 +2,7 @@
 
 On 29 December 2026, the Relay project was on the active AWS free plan. Amplify reported 6.09 BCU-hours for this backend across its branches in December to date. This is a usage reading. The monthly figure below is an estimate, and actual billed charges have yet to be verified.
 
-Projected Amplify Basic cost for this pilot is **USD 0 per month**, provided usage stays inside the free allowances. The account plan, usage and charges have not been verified. These are planning assumptions for a single backend and a small pilot.
+Projected Amplify Basic cost for this pilot is **USD 0 per month**, provided usage stays inside the free allowances. On 2 January 2027 the AWS project still had an active free plan. Before the preview deployment, Amplify reported 0.0 BCU-hours for January to date. This reading excludes subsequent activity. Hosting consumption and billed charges still need checking.
 
 | Item | Illustrative monthly workload | Basic allowance |
 | --- | --- | --- |

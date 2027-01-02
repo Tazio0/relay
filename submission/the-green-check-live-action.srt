@@ -1,0 +1,172 @@
+1
+00:00:00,000 --> 00:00:02,500
+[Keyboard taps. A message arrives.]
+
+2
+00:00:08,000 --> 00:00:11,000
+[A cupboard clicks shut.]
+
+3
+00:00:14,000 --> 00:00:16,000
+[A single chime.]
+
+4
+00:00:18,000 --> 00:00:21,000
+[Two more chimes, close together.]
+
+5
+00:00:25,000 --> 00:00:28,000
+Wait. Which commit was green?
+
+6
+00:00:29,000 --> 00:00:32,500
+I’m Tazio Petersen. I built Relay for the
+
+7
+00:00:32,500 --> 00:00:36,000
+AWS Amplify your Ideas Competition.
+
+8
+00:00:36,500 --> 00:00:40,000
+This is Parcelroom, a fictional team.
+
+9
+00:00:40,000 --> 00:00:43,500
+I’m playing Alice, the release lead.
+
+10
+00:00:44,000 --> 00:00:47,500
+Our contract tests passed.
+I signed off.
+
+11
+00:00:48,000 --> 00:00:51,000
+Then we picked a newer commit.
+
+12
+00:00:51,500 --> 00:00:55,000
+Look at that. Zero out of two.
+
+13
+00:00:55,500 --> 00:00:59,000
+Run one hundred is still here.
+It passed.
+
+14
+00:00:59,000 --> 00:01:03,000
+It tested the commit
+we just left behind.
+
+15
+00:01:03,500 --> 00:01:07,000
+So what do we actually
+need to check again?
+
+16
+00:01:07,500 --> 00:01:12,000
+I record the rename from orders.total
+to orders.amount.
+
+17
+00:01:12,500 --> 00:01:16,000
+Our manifest says the API
+reads that table.
+
+18
+00:01:16,500 --> 00:01:20,000
+The mobile app calls the API.
+So do our contract tests.
+
+19
+00:01:20,500 --> 00:01:24,500
+Even the partner guide links
+to the API docs.
+
+20
+00:01:25,000 --> 00:01:28,500
+Five things to review.
+We haven’t seen five failures.
+
+21
+00:01:29,000 --> 00:01:32,500
+The brand assets have no path
+to this change.
+
+22
+00:01:33,000 --> 00:01:36,500
+I can invite a contributor
+to help with the fix.
+
+23
+00:01:37,000 --> 00:01:41,000
+Let’s keep the old field name
+in the API response.
+
+24
+00:01:41,500 --> 00:01:45,000
+I propose that plan and approve it
+as the lead.
+
+25
+00:01:45,500 --> 00:01:49,000
+Relay puts the work in order
+on our board.
+
+26
+00:01:49,500 --> 00:01:53,000
+Say we finish every task.
+Can we ship?
+
+27
+00:01:54,000 --> 00:01:56,000
+Still zero.
+
+28
+00:01:56,500 --> 00:02:00,000
+Here comes a simulated test result
+for the new commit.
+
+29
+00:02:00,500 --> 00:02:04,000
+One out of two.
+Now I can sign off.
+
+30
+00:02:04,500 --> 00:02:08,000
+Two out of two. Ready.
+
+31
+00:02:08,500 --> 00:02:13,000
+The handoff tells the morning team
+exactly what we checked.
+
+32
+00:02:13,500 --> 00:02:17,500
+I used AWS Amplify for sign-in
+and shared data.
+
+33
+00:02:18,000 --> 00:02:22,000
+PostgreSQL checks the version
+when I approve.
+
+34
+00:02:22,500 --> 00:02:27,000
+Even if I leave an old tab open,
+that decision can’t sneak through.
+
+35
+00:02:28,000 --> 00:02:30,000
+[One last chime.]
+
+36
+00:02:31,000 --> 00:02:33,500
+Yep. This one.
+
+37
+00:02:34,000 --> 00:02:37,000
+[The cupboard clicks shut.]
+
+38
+00:02:37,500 --> 00:02:40,000
+[Silence.]

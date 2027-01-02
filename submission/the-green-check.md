@@ -1,14 +1,16 @@
 # The Green Check
 
-**2 minutes 40 seconds · Tazio Petersen · One actor, one room**
+**2 minutes 40 seconds · Tazio Petersen · Relay**
 
-The question that gets you out of bed is “Which commit was green?” The answer at the end is the exact revision in the release handoff. Use your own voice. The [timed captions](the-green-check.srt) double as the complete narration script. Square brackets are sounds. Leave the gaps quiet. Adjust the captions to the final dialogue after recording.
+## Narrated launch cut
 
-## Narrated review cut
+Use the [English captions](the-green-check.srt) with `Relay-The-Green-Check-Launch.mp4`. They follow the on-screen captions at 25 frames per second. The film opens with a fictional release conversation and uses synthetic narration. At 00:29 the title card includes the disclosure “Relay was built for the AWS Amplify Your Ideas Competition.” Listen to the audio before publication to verify the spoken wording and timing.
 
-The private review cut uses an animated notebook and clock, a synthetic Kokoro narrator and the recording below. It includes a short architecture sequence at 2:13. The edit kit has its own English captions, separate narration and chimes, a clean edit and the silent original recording. Use its captions for this cut. Keep the original script above for a live-action take.
+The last card’s QR code points to the [production Parcelroom walkthrough](https://relay-q8jfpo.amplify.app/import?example=parcelroom). Verify that the code opens five affected resources in a signed-out browser before publishing. A blank manifest means that the intended release is missing. The [preview walkthrough](https://preview-o5xb--relay-q8jfpo.amplify.app/import?example=parcelroom) is available for rehearsal.
 
-Before release, review the spoken name, credits and third-party rights. Retain the simulated event labels. If using the synthetic track, identify it in the video description. Replace the closing card with one that includes the verified public address once hosting is ready.
+## Alternative live-action take
+
+The [original narration and sound cues](the-green-check-live-action.srt) go with the one-room shoot below. If you film that version, record your own narration, retime the captions and update the description. Keep the simulated event labels visible and check credits and third-party rights before release.
 
 ## Get the screen footage
 

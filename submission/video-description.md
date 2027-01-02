@@ -11,9 +11,10 @@ A developer renames one column after the team signs off. Which commit was green?
 01:56 A fresh run and sign-off
 02:08 What the morning team gets
 
-Parcelroom and its team are fictional. The recording uses Relay’s interface and PostgreSQL with test accounts and simulated repository events.
+Parcelroom and its team are fictional. The recording uses Relay’s interface and PostgreSQL with test accounts and simulated repository events. The narration is synthetic.
 
 Try Relay at https://relay-q8jfpo.amplify.app
+Open the example without signing in at https://relay-q8jfpo.amplify.app/import?example=parcelroom
 Read the source at https://github.com/Tazio0/relay
 
 Built by Tazio Petersen with coding assistance from Claude and ChatGPT and code review from Gemini.
