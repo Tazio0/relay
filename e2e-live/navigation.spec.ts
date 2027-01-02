@@ -14,8 +14,12 @@ test('pin, reorder, hide and choose the first page, then navigate on a phone', a
   const ws = await createWorkspace(page, 'Payments', 'Owner');
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   await button('Customize sidebar').click();
+  await button('Pin Issues').click();
+  await expect(button('Move Issues up')).toBeDisabled();
   await button('Pin Reviews').click();
+  await expect(button('Move Reviews up')).toBeEnabled();
   await button('Move Reviews up').click();
+  await button('Unpin Issues').click();
   await button('Hide Issues').click();
   await page.getByLabel('Start on').selectOption('workboard');
   await button('Done').click();

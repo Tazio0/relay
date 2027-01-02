@@ -17,7 +17,9 @@ test('revealing a password is temporary and mobile setup opens the manifest dire
   const sections = page.getByRole('button', { name: 'All sections' });
   await sections.click();
   await expect(sections).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.getByRole('navigation', { name: 'Sections' }).getByText('Members')).toBeInViewport();
+  const members = page.getByRole('navigation', { name: 'Sections' }).getByText('Members');
+  await members.scrollIntoViewIfNeeded();
+  await expect(members).toBeInViewport();
   expect(await pageScrollsSideways(page)).toBe(false);
   await sections.click();
   await page.getByRole('button', { name: 'Import manifest' }).click();

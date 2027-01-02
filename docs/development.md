@@ -83,14 +83,14 @@ Shared limits use PostgreSQL. HTTP 429 responses include `Retry-After` in second
 
 ## Verify
 
-Use PostgreSQL 16 binaries or set `RELAY_TEST_DATABASE_URL` to a disposable cluster with database creation rights. The test harness creates and drops databases. Keep it separate from the local application and hosted databases.
+Use PostgreSQL 16 binaries or set `RELAY_TEST_DATABASE_URL` to a disposable cluster with database creation rights. The test harness creates and drops databases. Keep it separate from the local application and hosted databases. `npm run test:db:required` requires that URL and fails if any PostgreSQL test is skipped or the runner cannot produce a complete test summary.
 
 ```sh
 npx playwright install chromium
 npm run verify
 ```
 
-Verification runs lint, type checks, automated tests, a production build and browser journeys. Signed-in CI journeys use isolated test authentication and transport with the real PostgreSQL schema. The separate test build cannot replace the normal build. See [release evidence](evidence/release-checks.md), [architecture](architecture.md) and the [large graph profile](evidence/large-graph-profile.md).
+Verification runs lint, type checks, automated tests, a production build and browser journeys. CI first runs every PostgreSQL suite serially against its healthy PostgreSQL 16 service and rejects skipped DB tests; the full test suite is also serial to avoid cluster-role setup races. Signed-in CI journeys use isolated test authentication and transport with the real PostgreSQL schema. The separate test build cannot replace the normal build. See [release evidence](evidence/release-checks.md), [architecture](architecture.md) and the [large graph profile](evidence/large-graph-profile.md).
 
 ### Team concurrency check
 

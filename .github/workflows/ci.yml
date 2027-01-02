@@ -71,8 +71,8 @@ jobs:
           cache: npm
       - run: npm run security:install
       - run: npm ci --ignore-scripts
-      # The test databases share cluster-level roles, so avoid a race on first creation.
-      - run: node --test --test-concurrency=1 tests/db/rls.test.ts
+      # Use the disposable service for every DB suite and fail on missing DB setup or skips.
+      - run: npm run test:db:required
       - run: npx --no-install playwright install --with-deps chromium
       - run: npm run verify -- --amplify
       - run: npm run security:build -- --amplify
