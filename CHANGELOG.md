@@ -2,6 +2,7 @@
 
 ## 1.2.0
 
+- Update Next.js to 15.5.31.
 - Open a folder diagram after connecting through the GitHub picker. Add optional JS/TS import and SQL relationship views. Keep exports legible in every theme.
 - Show setup requirements, documentation coverage and clearer mobile tables. Keep pages that use local information independent of GitHub requests.
 - Check repository access throughout source scans and clear outdated results. Restrict database errors to safe messages.

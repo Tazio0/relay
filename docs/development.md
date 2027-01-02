@@ -2,6 +2,12 @@
 
 [Relay](../README.md) · [Workspace guide](workspaces.md) · [Development](development.md) · [Assistant](assistant.md)
 
+## Branches and releases
+
+Work on `development`, the default branch. Test the exact commit in Amplify preview. Update `deployed` only after a separately approved production deployment and a successful check of the live version. Keep it at the last verified production commit during a failed deployment or a rollback. Neither pushing a branch nor running the manual release workflow deploys to Amplify.
+
+Routine Dependabot version pull requests are paused. Review security alerts and the dependency audit in CI. Apply tested dependency updates on `development` and keep the lockfile in sync.
+
 ## Run locally
 
 Use Node.js 24, npm, the AWS CLI with Amplify Gen 3 support and a running container engine. From the repository root on Linux or macOS, run the following commands.
