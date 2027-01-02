@@ -33,6 +33,19 @@ export function Overview({ c, startImport }: { c: Ctx; startImport: () => void; 
       </section>}
       <div className="overview-columns">
       <div className="overview-primary">
+        {!empty && <section className="card stack" aria-labelledby="ov-releases">
+          <h3 id="ov-releases" style={{ marginTop: 0 }}>{tr("Releases")}</h3>
+          {snap.releases.length === 0 ? <p className="muted">{tr("No release yet.")}</p> : (
+            <ul style={{ margin: 0, paddingLeft: '1.1rem' }}>
+              {snap.releases.map((r) => {
+                const m = releaseModel(snap, r.id, analysis,c.now.getTime());
+                return <li key={r.id}><b>{r.name}</b> {m && !m.restricted ? <><StatePill state={m.readiness.status} /> <span className="muted small">{m.readiness.headline}</span></> : <span className="muted small">some inputs are hidden from you</span>}</li>;
+              })}
+            </ul>
+          )}
+          <div className="btn-row"><button type="button" className="btn btn-small btn-accent" onClick={() => c.go('releases')}>{tr("Open releases")}</button></div>
+        </section>}
+
       {empty && snap.expiredAccess ? null : empty ? (
         <section className="start-here">
           <Icon name="branch" size={29}/>
@@ -59,7 +72,7 @@ export function Overview({ c, startImport }: { c: Ctx; startImport: () => void; 
             </ul>
           ) : null}
           {analysis.affected.length > 6 ? <p className="muted small" style={{ margin: 0 }}>{tr("and")} {analysis.affected.length - 6} {tr("more.")}</p> : null}
-          <div className="btn-row"><button type="button" className="btn btn-small" onClick={() => c.go('impact')}>{tr("See the full impact")}</button></div>
+          <div className="btn-row"><button type="button" className="btn btn-small" onClick={() => c.go('impact')}>{tr("See the full impact")}</button><button type="button" className="btn btn-small" onClick={() => c.go('recovery')}>{tr("Recovery")}</button></div>
         </div>
       )}
 
@@ -94,18 +107,6 @@ export function Overview({ c, startImport }: { c: Ctx; startImport: () => void; 
             </ul>
           )}
           {worst.some((s) => s !== 'current') ? <p className="muted small">{tr("Something is not current. Open Repositories to see what and what to do.")}</p> : null}
-        </section>}
-        {!empty && <section aria-labelledby="ov-releases">
-          <h3 id="ov-releases" style={{ marginTop: 0 }}>{tr("Releases")}</h3>
-          {snap.releases.length === 0 ? <p className="muted">{tr("No release yet.")}</p> : (
-            <ul style={{ margin: 0, paddingLeft: '1.1rem' }}>
-              {snap.releases.map((r) => {
-                const m = releaseModel(snap, r.id, analysis,c.now.getTime());
-                return <li key={r.id}><b>{r.name}</b> {m && !m.restricted ? <StatePill state={m.readiness.status} /> : <span className="muted small">some inputs are hidden from you</span>}</li>;
-              })}
-            </ul>
-          )}
-          <div className="btn-row"><button type="button" className="btn btn-small btn-quiet" onClick={() => c.go('releases')}>{tr("Open releases")}</button></div>
         </section>}
         {!empty && <section aria-labelledby="ov-work">
           <h3 id="ov-work" style={{ marginTop: 0 }}>{tr("Recovery work")}</h3>
