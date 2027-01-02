@@ -8,6 +8,37 @@ function check(ok, name) {
   if (!ok) process.exitCode = 1;
 }
 
+// A deployed route can answer 200 while ignoring the example query. Exercise it both ways.
+async function checkWalkthrough(page, width) {
+  const path = '/import?example=parcelroom';
+  const rows = page.getByRole('table', { name: 'Resources that need review' }).locator('tbody tr');
+  const score = page.getByRole('region', { name: 'Simulated checks' });
+  const loaded = async () => {
+    await page.locator('[data-ready="true"]').waitFor();
+    return await rows.count() === 5 && await rows.filter({ hasText: 'Orders API' }).count() > 0 &&
+      await score.getByText('Stale', { exact: true }).count() === 2;
+  };
+  const response = await page.goto(path);
+  check(response?.ok() && await loaded(), 'Direct walkthrough shows five affected resources at ' + width + 'px');
+  await page.goto('/');
+  const link = page.getByRole('link', { name: 'Try without signing in' });
+  if (await link.count() !== 1 || await link.getAttribute('href') !== path) {
+    check(false, 'Walkthrough link on homepage at ' + width + 'px');
+    return;
+  }
+  await link.click();
+  await page.waitForURL(path);
+  check(await loaded(), 'Walkthrough from home at ' + width + 'px');
+  await page.getByRole('button', { name: 'Unmapped file' }).click();
+  await page.getByText(/Impact is unknown/).waitFor();
+  check(await rows.count() === 0 && await score.count() === 0, 'Unmapped path clears results at ' + width + 'px');
+  await page.getByRole('link', { name: 'Start with an empty manifest' }).click();
+  await page.waitForURL('/import');
+  await page.locator('[data-ready="true"]').waitFor();
+  check(await page.getByLabel('Manifest JSON').inputValue() === '' && await rows.count() === 0 &&
+    await score.count() === 0, 'Ordinary import starts empty at ' + width + 'px');
+}
+
 async function run() {
   const target = new URL(process.argv[2]);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(target.hostname);
@@ -36,6 +67,8 @@ async function run() {
       page.on('pageerror', error => errors.push(error.name));
       page.setDefaultTimeout(15000);
       await page.setViewportSize({ width, height: 850 });
+      try { await checkWalkthrough(page, width); }
+      catch (error) { check(false, 'Walkthrough interaction at ' + width + 'px (' + error.name + ')'); }
       const home = await page.goto('/');
       check(home?.status() === 200 && new URL(page.url()).origin === target.origin, 'Home page at ' + width + 'px');
       const methods = width === 360 && health.backend === true

@@ -8,7 +8,11 @@ A solo AWS Amplify Your Ideas project by Tazio Petersen in the workplace-efficie
 
 ## Try Relay in a minute
 
-Open the [Parcelroom walkthrough](https://relay-q8jfpo.amplify.app/import?example=parcelroom) and select **View the impact**. This fictional project runs locally in your browser. Follow the database change through Orders API to Contract tests. Replace the changed path with `web/checkout/cart.ts` to narrow the scope or `unmapped/example.txt` to see how Relay reports missing evidence.
+Open the [Parcelroom preview](https://preview-o5xb--relay-q8jfpo.amplify.app/import?example=parcelroom) or run this branch locally and select **Try without signing in**. This fictional project runs in your browser.
+
+1. The old checks passed before a database column changed. Choose **Simulate passing tests**, then **Simulate sign-off**. Relay evaluates those fictional results against the new commit. No real workflow runs or release approvals are created.
+2. Select **View the impact**. Follow the path from Database schema through Orders API to Contract tests and see who owns the review.
+3. Try **API change** to narrow the list or **Unmapped file** to see what Relay cannot trace. Return to **Database change** to restart the simulation.
 
 The [empty manifest checker](https://relay-q8jfpo.amplify.app/import) accepts your own project. Neither path creates a workspace or uploads your manifest.
 
@@ -113,7 +117,7 @@ Run `npm run auth:check` in the project folder to check local settings for each 
 
 ## Connect GitHub
 
-The [preview guide](docs/preview.md) describes server credentials, deployment and rollback. The GitHub App only requests read access. Relay never pushes code to monitored repositories. A workspace role and a recent GitHub entitlement are both required to read private details.
+The [preview guide](docs/preview.md) describes server credentials, deployment and rollback. The default GitHub App manifest requests read access. [Writing issues](#github-issues-on-the-workboard) requires a separate permission. Relay never pushes code to monitored repositories. A workspace role and a recent GitHub entitlement are both required to read private details.
 
 Sync covers the default branch and up to four additional active release branches per read. It can collect pull requests, issues, milestones, release metadata and workflow evidence. Link organization Projects by number if authorized. Wiki coverage starts with new page events received through an active webhook. Open **Sources** for gaps or stale data.
 
@@ -166,7 +170,7 @@ Verification runs lint, type checks, automated tests, a production build and bro
 
 ## Release status
 
-Each candidate has a [version and changelog](CHANGELOG.md). The server reports its package version in the `X-Relay-Version` response header on `/api/health`. Run `npm run release:check -- https://your-host` from the intended revision to compare versions and confirm signup, password reset and authenticator availability. The check makes no account changes.
+Each candidate has a [version and changelog](CHANGELOG.md). The server reports its package version in the `X-Relay-Version` response header on `/api/health`. Run `npm run release:check -- https://your-host` from the intended revision to compare versions, test the walkthrough directly and from the homepage, and confirm signup, password reset and authenticator availability. The check makes no account changes.
 
 The local Amplify backend has been exercised with three independent accounts. Local GitHub sign-in, repository selection and two reads of a private repository succeeded with the registered apps. Hosted Amplify permissions, hosted GitHub sign-in and access, signed GitHub delivery and rollback remain open. A passing CI run alone does not establish release readiness. Run `npm run release:check -- https://your-host` against the target origin, then complete the [authenticated preview checks](docs/preview.md).
 

@@ -161,7 +161,7 @@ export function Repositories({ c, startImport }: { c: Ctx; startImport?: boolean
       ) : (
         <div className="card stack">
           <h3 style={{ margin: 0 }}>{tr("Connect a repository")}</h3>
-          <p className="muted" style={{ margin: 0 }}>Relay reads your repository through a read-only GitHub App that you install on the repositories you choose. It never writes to a repository and never asks for a personal access token.</p>
+          <p className="muted" style={{ margin: 0 }}>Install the GitHub App on the repositories you choose. Access is read-only by default. Creating or moving GitHub issues needs separate Issues write permission. Relay never pushes code or asks for a personal access token.</p>
           {canConnect ? (
             <RepositorySetup><form onSubmit={(e) => void start('connect', e)} className="row" style={{ alignItems: 'end', flexWrap: 'wrap' }}>
               <Field label={tr("Repository")} hint={tr("owner/name or a github.com address")}><input type="text" value={repo} onChange={(e) => setRepo(e.target.value)} autoComplete="off" spellCheck={false} style={{ minWidth: '18rem' }} /></Field>

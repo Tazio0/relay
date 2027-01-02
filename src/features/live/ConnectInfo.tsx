@@ -49,7 +49,7 @@ export function ConnectInfo() {
               <tbody>{COVERAGE_TABLE.map((r) => <tr key={r.kind}><th scope="row">{r.label}</th><td>{r.reads}</td><td>{r.permission}</td><td>{r.bounds}</td></tr>)}</tbody>
             </table>
           </TableWrap>
-          <p className="muted small">Relay never changes your repository, never posts to it, and stops reading it the moment you disconnect.</p>
+          <p className="muted small">The default GitHub App permissions are read-only. With separate Issues write permission, workspace owners and leads can create or move issues on GitHub. Disconnecting stops future syncs.</p>
         </section>
       </main>
     </div>

@@ -1,8 +1,14 @@
 # Relay release history
 
+## 1.1.1
+
+- Open the signed-out example from the homepage. Compare simulated evidence across commits, see owners and try different file paths.
+- Keep earlier results hidden during file reads. Verify the public walkthrough as part of the deployment check.
+- Clarify the separate GitHub Issues write permission.
+
 ## 1.1.0
 
-- Try Parcelroom without signing in at [the live walkthrough](https://relay-q8jfpo.amplify.app/import?example=parcelroom). The example stays in your browser and can be cleared before an import.
+- Try Parcelroom without signing in at `/import?example=parcelroom`. The example stays in your browser and can be cleared before an import.
 - Unmapped files now show as unknown. Rejected uploads clear the previous result.
 
 ## 1.1.0-rc.1

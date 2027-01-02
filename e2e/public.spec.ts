@@ -73,8 +73,74 @@ test('a rejected file cannot leave the previous manifest looking valid', async (
 test('using a personal file leaves the example and clears its paths', async ({ page }) => {
   await page.goto('/import?example=parcelroom');
   await expect(page.locator('[data-ready="true"]')).toBeAttached();
+  await page.getByRole('button', { name: 'Show manifest' }).click();
   await page.locator('input[type=file]').setInputFiles('tests/fixtures/manifests/web-app.relay.json');
   await expect(page.getByLabel(/Changed file paths/)).toHaveValue('');
   await expect(page.getByText('Fictional example', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'View the impact' })).toHaveCount(0);
+});
+
+test('the homepage leads to a local check simulation that resets on a path change', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Try without signing in' }).click();
+  await expect(page).toHaveURL(/\/import\?example=parcelroom$/);
+  await expect(page.locator('[data-ready="true"]')).toBeAttached();
+  await expect(page.getByLabel('Manifest JSON')).toBeHidden();
+  const checks = page.getByRole('region', { name: 'Simulated checks' });
+  await expect(checks).toContainText('0 / 3 current');
+  await expect(checks.getByText('Stale')).toHaveCount(2);
+  await expect(checks.getByRole('button', { name: 'Simulate sign-off' })).toHaveCount(0);
+  await expect(checks).toContainText('c21a8b4 → f36d710');
+  await expect(checks.getByText('Waiting')).toHaveCount(1);
+  await checks.getByRole('button', { name: 'Simulate passing tests' }).click();
+  await page.getByLabel(/Changed file paths/).fill('db/migrations/rename.sql\n');
+  await expect(checks).toContainText('2 / 3 current');
+  await expect(checks.getByText('Stale')).toHaveCount(1);
+  await checks.getByRole('button', { name: 'Simulate sign-off' }).click();
+  await expect(checks).toContainText('3 / 3 current');
+  await expect(checks.getByRole('button', { name: 'Reset' })).toBeFocused();
+  await checks.getByRole('button', { name: 'Reset' }).click();
+  await expect(checks).toContainText('0 / 3 current');
+  await checks.getByRole('button', { name: 'Simulate passing tests' }).click();
+  await page.getByRole('link', { name: 'View the impact' }).click();
+  await expect(page.locator('#p-heading')).toBeFocused();
+  const rows = page.getByRole('table').locator('tbody tr');
+  await expect(rows).toHaveCount(5);
+  await expect(rows.filter({ hasText: 'Contract tests' }).first()).toContainText('jonas');
+  await page.getByRole('button', { name: 'API change' }).click();
+  await expect(checks).toHaveCount(0);
+  await expect(rows).toHaveCount(4);
+  await page.getByRole('button', { name: 'Unmapped file' }).click();
+  await expect(page.getByText(/Impact is unknown/)).toBeVisible();
+  await expect(rows).toHaveCount(0);
+  await page.getByRole('button', { name: 'Database change', exact: true }).click();
+  await expect(checks).toContainText('0 / 3 current');
+  await page.getByLabel(/Changed file paths/).fill('');
+  await expect(page.getByText(/Enter a changed file path/)).toBeVisible();
+  await expect(checks).toHaveCount(0);
+  expect(await pageScrollsSideways(page)).toBe(false);
+});
+
+test('a pending file cannot revalidate old text or replace a newer edit', async ({ page }) => {
+  await page.goto('/import?example=parcelroom');
+  await expect(page.locator('[data-ready="true"]')).toBeAttached();
+  await page.getByRole('button', { name: 'Show manifest' }).click();
+  await page.evaluate(() => {
+    File.prototype.text = () => new Promise(resolve => {
+      window.addEventListener('finish-read', () => resolve('{"obsolete":true}'), { once: true });
+    });
+  });
+  await page.locator('input[type=file]').setInputFiles('tests/fixtures/manifests/web-app.relay.json');
+  await expect(page.getByText('Reading file…')).toBeVisible();
+  const check = page.getByRole('button', { name: 'Check the manifest' });
+  await expect(check).toBeDisabled();
+  await expect(page.getByRole('table')).toHaveCount(0);
+  const editor = page.getByLabel('Manifest JSON');
+  await editor.fill('{');
+  await page.evaluate(() => window.dispatchEvent(new Event('finish-read')));
+  await expect(editor).toHaveValue('{');
+  await check.click();
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('line 1');
+  await expect(page.getByRole('table')).toHaveCount(0);
+  await expect(page.getByText('Simulated checks')).toHaveCount(0);
 });
