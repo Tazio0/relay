@@ -353,6 +353,7 @@ describe('workspace database (PostgreSQL, emulated auth)', { skip }, () => {
       `public.set_repository_status(1, 1, 'access-removed')`,
       `public.resolve_scopes(1, 1)`,
       `public.apply_fact('00000000-0000-0000-0000-000000000000', null, 'k', 'push', null, 's', now(), '{}')`,
+      `public.save_manifest_graph('00000000-0000-0000-0000-000000000000', '[]'::jsonb, '[]'::jsonb)`,
       `public.record_ref_update('00000000-0000-0000-0000-000000000000', 'main', 'branch', null, null, false, false)`,
       `public.sync_target('00000000-0000-0000-0000-000000000000')`,
       `public.save_sync_result('00000000-0000-0000-0000-000000000000', null, null, null, '[]', false, '[]', '{}')`,
@@ -444,16 +445,37 @@ describe('workspace database (PostgreSQL, emulated auth)', { skip }, () => {
     });
 
     it('stores each underlying fact once, only for live repositories and only with resources from the same workspace', async () => {
-      const fact = async (repo: string | null, key: string, ids: string[] = []) =>
-        (await one(SERVICE, `select public.apply_fact($1, $2, $3, 'pull-request', $4, 'Merged', now(), $5::uuid[]) as r`, [w.ws, repo, key, SHA('a'), ids])).r as boolean;
+      const fact = async (repo: string | null, key: string, ids: string[] = [], ref: string | null = null) =>
+        (await one(SERVICE, `select public.apply_fact($1, $2, $3, 'pull-request', $4, 'Merged', now(), $5::uuid[], $6) as r`, [w.ws, repo, key, SHA('a'), ids, ref])).r as boolean;
       const mine = (await admin(`insert into public.resources (workspace_id, repository_id, stable_key, kind, label) values ($1, $2, 'fact-test', 'file', 'fact-test') returning id`, [w.ws, g.repo]))[0].id as string;
-      assert.equal(await fact(g.repo, 'pr:77:1:merged', [mine, w.other]), true);
+      assert.equal(await fact(g.repo, 'pr:77:1:merged', [mine, w.other], 'refs/heads/release'), true);
       assert.equal(await fact(g.repo, 'pr:77:1:merged', [mine]), false, 'the same fact twice');
       assert.deepEqual((await admin(`select resource_ids from public.change_events where fact_key = 'pr:77:1:merged'`))[0].resource_ids, [mine], 'a resource of another workspace is dropped');
+      assert.equal((await admin(`select ref from public.change_events where fact_key = 'pr:77:1:merged'`))[0].ref, 'refs/heads/release');
       await admin(`update public.repositories set status = 'disconnected' where id = $1`, [g.repo]);
       assert.equal(await fact(g.repo, 'pr:77:2:merged'), false);
       await admin(`update public.repositories set status = 'active' where id = $1`, [g.repo]);
       assert.equal(await fact('00000000-0000-0000-0000-00000000dead', 'pr:77:3:merged'), false, 'unknown repository');
+    });
+
+    it('saves manifest graph idempotently without overwriting resources or link decisions', async () => {
+      const resources = [
+        { id: 'manifest-api', kind: 'api', label: 'API', paths: ['src/api.ts'] },
+        { id: 'manifest-test', kind: 'test', label: 'API tests', paths: ['tests/api.test.ts'] },
+      ];
+      const dependencies = [{ from_id: 'manifest-api', to_id: 'manifest-test', kind: 'covers', evidence: 'Test suite exercises the API.' }];
+      const save = () => one(SERVICE, `select public.save_manifest_graph($1, $2::jsonb, $3::jsonb) as result`, [g.repo, JSON.stringify(resources), JSON.stringify(dependencies)]);
+      assert.deepEqual((await save()).result, { resources: 2, dependencies: 1 });
+      const api = (await admin(`select id from public.resources where repository_id = $1 and stable_key = $2`, [g.repo, `manifest:${g.repo}:manifest-api`]))[0].id as string;
+      const test = (await admin(`select id from public.resources where repository_id = $1 and stable_key = $2`, [g.repo, `manifest:${g.repo}:manifest-test`]))[0].id as string;
+      const edge = (await admin(`select id from public.dependencies where from_resource = $1 and to_resource = $2`, [api, test]))[0].id as string;
+      await admin(`update public.resources set label = 'Human API label', paths = '{src/edited.ts}' where id = $1`, [api]);
+      await admin(`update public.dependencies set status = 'rejected', confidence = 'confirmed', evidence = 'Human review' where id = $1`, [edge]);
+      assert.deepEqual((await save()).result, { resources: 0, dependencies: 0 });
+      assert.deepEqual((await admin(`select label, paths from public.resources where id = $1`, [api]))[0], { label: 'Human API label', paths: ['src/edited.ts'] });
+      assert.deepEqual((await admin(`select status, confidence, evidence from public.dependencies where id = $1`, [edge]))[0], { status: 'rejected', confidence: 'confirmed', evidence: 'Human review' });
+      assert.equal(Number((await admin(`select count(*)::int as n from public.resources where repository_id = $1 and stable_key like $2`, [g.repo, `manifest:${g.repo}:%`]))[0].n), 2);
+      await denied(one(U(OWNER), `select public.save_manifest_graph($1, $2::jsonb, $3::jsonb)`, [g.repo, JSON.stringify(resources), JSON.stringify(dependencies)]), '42501');
     });
 
     it('saves a sync result with namespaced resources, source rows and a recorded head, and can archive what vanished', async () => {
@@ -528,6 +550,15 @@ describe('workspace database (PostgreSQL, emulated auth)', { skip }, () => {
       assert.equal((await one(U(CONTRIB), `select public.release_has_restricted_inputs($1) as r`, [w.rel])).r, true);
       assert.equal((await one(U(OUTSIDER), `select public.release_has_restricted_inputs($1) as r`, [w.rel])).r, false, 'a non-member learns nothing');
       assert.equal(await count(U(CONTRIB), 'release_repositories'), 1, 'only the readable input is listed, so the hidden one has no name and is not counted');
+    });
+
+    it('does not restrict a release for a known event on another branch, but unknown refs stay relevant', async () => {
+      const release = (await admin(`insert into public.releases (workspace_id, name) values ($1, 'Ref-scoped release') returning id`, [w.ws]))[0].id as string;
+      await admin(`insert into public.release_repositories (workspace_id, release_id, repository_id, ref) values ($1, $2, $3, 'main')`, [w.ws, release, w.pub]);
+      await admin(`insert into public.change_events (workspace_id, repository_id, fact_key, kind, ref, resource_ids, occurred_at) values ($1, $2, 'release-ref-feature', 'ref-update', 'refs/heads/feature', array[$3]::uuid[], now())`, [w.ws, w.pub, w.privR]);
+      assert.equal((await one(U(CONTRIB), `select public.release_has_restricted_inputs($1) as r`, [release])).r, false);
+      await admin(`insert into public.change_events (workspace_id, repository_id, fact_key, kind, resource_ids, occurred_at) values ($1, $2, 'release-ref-unknown', 'ref-update', array[$3]::uuid[], now())`, [w.ws, w.pub, w.privR]);
+      assert.equal((await one(U(CONTRIB), `select public.release_has_restricted_inputs($1) as r`, [release])).r, true);
     });
 
     it('keeps the history append-only and hides entries about repositories the reader cannot see', async () => {

@@ -1,5 +1,6 @@
 import { ProviderError, GitHubClient, type FetchLike } from './client.ts';
 import { sourceState, type CoverageRow } from '../../domain/coverage.ts';
+import { parseManifest, type Manifest } from '../../domain/manifest.ts';
 import type { RepoStatus } from './store.ts';
 import { toChangeRecord } from './record.ts';
 import type { Fact } from './facts.ts';
@@ -18,6 +19,8 @@ export interface SyncRunnerStore {
   target(repositoryId: string): Promise<TargetInfo | null>;
   /** Stores change records (one per fact, idempotent) after mapping their paths to resources; returns how many were new. */
   saveFacts(info: TargetInfo, repositoryId: string, facts: Fact[]): Promise<number>;
+  /** Saves validated manifest declarations without replacing existing resources or dependency decisions. */
+  saveManifest(repositoryId: string, manifest: Manifest): Promise<void>;
   saveResult(info: TargetInfo, repositoryId: string, out: SyncOutput, sources: SourceRow[]): Promise<void>;
   markBlocked(repositoryId: string, state: 'permission-required' | 'unsupported', nextAction: string, note: string): Promise<void>;
   finish(job: Claimed, worker: string, result: { ok: boolean; error?: string }): Promise<'succeeded' | 'queued' | 'failed' | 'lost-claim'>;
@@ -71,10 +74,28 @@ export async function runNextSyncJob(d: RunnerDeps): Promise<RunResult> {
   try {
     const at = d.now();
     const out = await readRepository(client, info.target, at, d.limits ?? DEFAULT_LIMITS);
+    let coverage = out.coverage;
+    if (out.manifestText !== null) {
+      const parsed = parseManifest(out.manifestText);
+      let saveFailed = !parsed.ok;
+      if (parsed.ok) {
+        try {
+          await d.store.saveManifest(job.repositoryId, parsed.manifest);
+        } catch {
+          saveFailed = true;
+        }
+      }
+      if (saveFailed) {
+        coverage = coverage.map((row) => row.kind === 'manifest'
+          ? { ...row, status: 'limited', counted: 0, detail: 'The manifest was read, but its resource and dependency graph could not be saved. Retry sync before relying on this mapping.' }
+          : row);
+      }
+    }
     const newFacts = await d.store.saveFacts(info, job.repositoryId, out.facts.filter((f) => toChangeRecord(f) !== null));
-    await d.store.saveResult(info, job.repositoryId, out, toSourceRows(out.coverage, at));
+    const savedOut = coverage === out.coverage ? out : { ...out, coverage };
+    await d.store.saveResult(info, job.repositoryId, savedOut, toSourceRows(coverage, at));
     await d.store.finish(job, d.worker, { ok: true });
-    return { status: 'done', repositoryId: job.repositoryId, facts: out.facts.length, newFacts, coverage: out.coverage };
+    return { status: 'done', repositoryId: job.repositoryId, facts: out.facts.length, newFacts, coverage };
   } catch (e) {
     if (e instanceof ProviderError && (e.kind === 'unauthorized' || e.kind === 'forbidden' || e.kind === 'not-found')) {
       const note = e.kind === 'not-found' ? 'GitHub no longer shows this repository to the app.' : 'GitHub refused the app access to this repository.';

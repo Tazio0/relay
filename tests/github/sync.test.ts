@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 import { describe, it } from 'node:test';
+import type { Manifest } from '../../src/domain/manifest.ts';
 import { createInstallationTokenProvider } from '../../src/integrations/github/appAuth.ts';
 import { GitHubClient, type ProviderError } from '../../src/integrations/github/client.ts';
 import type { CoverageRow } from '../../src/domain/coverage.ts';
@@ -241,9 +242,9 @@ describe('source rows', () => {
 });
 
 // ------------------------------------------------------------------------------------------ the runner
-type Calls = { saved: number; facts: Fact[]; blocked: [string, string][]; finished: { ok: boolean; error?: string }[]; claims: number };
+type Calls = { saved: number; facts: Fact[]; manifests: Manifest[]; blocked: [string, string][]; finished: { ok: boolean; error?: string }[]; claims: number };
 function runnerStore(info: Partial<TargetInfo> = {}, jobs = 1) {
-  const calls: Calls = { saved: 0, facts: [], blocked: [], finished: [], claims: 0 };
+  const calls: Calls = { saved: 0, facts: [], manifests: [], blocked: [], finished: [], claims: 0 };
   const seen = new Set<string>();
   let left = jobs;
   let attempts = 0;
@@ -251,6 +252,7 @@ function runnerStore(info: Partial<TargetInfo> = {}, jobs = 1) {
     async claim() { if (left <= 0) return null; left -= 1; attempts += 1; calls.claims += 1; return { jobId: 'job-1', repositoryId: 'repo-1', kind: 'initial', attempts } satisfies Claimed; },
     async target() { return { target: target(), workspaceId: 'ws-1', repositoryStatus: 'active', installationStatus: 'active', ...info }; },
     async saveFacts(_i, _r, facts) { let n = 0; for (const f of facts) if (!seen.has(f.factKey)) { seen.add(f.factKey); calls.facts.push(f); n += 1; } return n; },
+    async saveManifest(_r, manifest) { calls.manifests.push(manifest); },
     async saveResult() { calls.saved += 1; },
     async markBlocked(_r, state, _next, note) { calls.blocked.push([state, note]); },
     async finish(_j, _w, result) { calls.finished.push(result); return result.ok ? 'succeeded' : attempts >= 3 ? 'failed' : 'queued'; },
@@ -282,6 +284,21 @@ describe('sync runner', () => {
     const mint = gh.log.find((x) => x.path.endsWith('/access_tokens'))!;
     assert.deepEqual(JSON.parse(mint.body ?? ''), { repository_ids: [4242] });
     assert.ok(gh.log.filter((x) => x.path.startsWith('/repos/')).every((x) => x.headers.authorization === 'Bearer ghs_installation'));
+  });
+  it('saves valid opted-in manifests and reports graph-save failures as limited coverage', async () => {
+    const r = runnerStore({ target: { ...target(), contentInspection: true } }, 2);
+    const { d } = deps(r.store, repoRoutes({ contentInspection: true }));
+    const saved = await runNextSyncJob(d);
+    assert.equal(saved.status, 'done');
+    assert.equal(r.calls.manifests.length, 1);
+    assert.ok(r.calls.manifests[0]?.dependencies.every((d) => d.confidence === 'inferred'));
+
+    r.store.saveManifest = async () => { throw new Error('database details are not part of coverage'); };
+    const failed = await runNextSyncJob(d);
+    assert.equal(failed.status, 'done');
+    assert.equal(failed.status === 'done' && failed.coverage.find((x) => x.kind === 'manifest')?.status, 'limited');
+    assert.match(failed.status === 'done' ? failed.coverage.find((x) => x.kind === 'manifest')?.detail ?? '' : '', /could not be saved/);
+    assert.deepEqual(r.calls.finished, [{ ok: true }, { ok: true }]);
   });
   it('a repeated sync stores nothing new: every fact is idempotent', async () => {
     const r = runnerStore({}, 2);

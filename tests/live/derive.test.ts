@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { defaultPolicy } from '../../src/domain/branch.ts';
-import { analyzeLive, catchUpRepositories, effectiveSources, latestRelevantChange, mergeLive, openChangeRows, orderGateRows, releaseModel, toDomain } from '../../src/live/derive.ts';
+import { analyzeLive, catchUpRepositories, effectiveSources, latestRelevantChange, mergeLive, openChangeRows, orderGateRows, releaseModel, relevantReleaseChanges, toDomain } from '../../src/live/derive.ts';
 import type { Snapshot } from '../../src/live/types.ts';
 
 const NOW = new Date('2026-12-12T12:00:00Z');
@@ -29,7 +29,7 @@ function snapshot(over: Partial<Snapshot> = {}): Snapshot {
   };
   return { ...base, ...over };
 }
-const change = (id: string, days: number, ids: string[]) => ({ id, repository_id: 'r1', fact_key: id, kind: 'pull-request', head_sha: hex('a'), summary: `PR ${id}`, resource_ids: ids, occurred_at: new Date(NOW.getTime() - days * 86_400_000).toISOString() });
+const change = (id: string, days: number, ids: string[], ref: string | null = null) => ({ id, repository_id: 'r1', fact_key: id, kind: 'pull-request', ref, head_sha: hex('a'), summary: `PR ${id}`, resource_ids: ids, occurred_at: new Date(NOW.getTime() - days * 86_400_000).toISOString() });
 
 describe('rows → domain', () => {
   it('maps resources and links, hides archived endpoints and counts them, and falls back to "file" for an unknown kind', () => {
@@ -181,6 +181,18 @@ describe('release change coverage', () => {
     s.changes.push(manual);
     assert.equal(latestRelevantChange(s, 'rel'), manual.occurred_at);
   });
+  it('scopes known branch and tag events to the candidate ref while retaining unknown refs', () => {
+    const main = change('main', 1, ['a'], 'refs/heads/main');
+    const other = change('other', 2, ['a'], 'refs/heads/feature');
+    const unknown = change('unknown', 3, ['a']);
+    const s = snapshot({ releaseRepos, changes: [main, other, unknown] });
+    assert.deepEqual(relevantReleaseChanges(s, 'rel').map((c) => c.id), ['main', 'unknown']);
+
+    s.releaseRepos[0]!.ref = 'refs/tags/v1.0';
+    const tag = change('tag', 0, ['a'], 'refs/tags/v1.0');
+    s.changes = [main, other, unknown, tag];
+    assert.deepEqual(relevantReleaseChanges(s, 'rel').map((c) => c.id), ['tag', 'unknown']);
+  });
   it('preserves static truncation warnings across polling', () => {
     const s = snapshot({ truncated: ['resources', 'change_events'] });
     const refreshed = { ...s, truncated: ['signoffs'] };
@@ -216,5 +228,20 @@ describe('recovery plan event identity', () => {
     const after = releaseModel({...s, changeReviews:[{id:'review',release_id:'rel',change_id:'event',reviewed_by:'u1',reason:'Reviewed',created_at:NOW.toISOString()}]},'rel',null);
     assert.ok(after && !after.restricted);
     assert.deepEqual(after.unreviewedChanges, []);
+  });
+  it('uses only candidate-ref changes for plan freshness and release analysis', () => {
+    const shipped = change('shipped', 1, ['a'], 'refs/heads/main');
+    const notShipped = change('other-branch', 2, ['b'], 'refs/heads/feature');
+    const s = snapshot({
+      releases: [{ id: 'rel', name: 'v1', policy_version: 1, status: 'active', version: 1, created_at: '2026-12-01T00:00:00Z' }],
+      releaseRepos: [{ release_id: 'rel', repository_id: 'r1', ref: 'main', head_sha: hex('a') }], changes: [shipped, notShipped],
+    });
+    const scoped = analyzeLive(s, [shipped]).analysis;
+    s.plans = [{ id: 'plan', release_id: 'rel', analysis_id: null, strategy_id: 'mapping', analysis_key: scoped.key, status: 'approved', approved_by: 'u1', approved_at: NOW.toISOString(), created_by: 'u1', created_at: NOW.toISOString(), version: 1 }];
+    const model = releaseModel(s, 'rel', analyzeLive(s, s.changes).analysis);
+    assert.ok(model && !model.restricted);
+    assert.equal(model.planStale, false);
+    assert.deepEqual(model.analysis?.changeIds, ['shipped']);
+    assert.deepEqual(model.changes.map((c) => c.id), ['shipped']);
   });
 });

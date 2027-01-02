@@ -127,6 +127,12 @@ describe('event normalisation (fixtures for every supported source)', () => {
     }
     assert.equal(toChangeRecord(facts('installation', fx.installationPayload())[0] as Fact), null);
   });
+  it('stores the branch or tag associated with a code change', () => {
+    assert.equal(toChangeRecord(one('push', fx.pushPayload(), 'ref-update'))?.ref, 'refs/heads/main');
+    assert.equal(toChangeRecord(one('push', fx.pushPayload({ ref: 'refs/tags/v1.0.0' }), 'ref-update'))?.ref, 'refs/tags/v1.0.0');
+    assert.equal(toChangeRecord(one('pull_request', fx.prPayload(), 'pull-request'))?.ref, 'refs/heads/main');
+    assert.equal(toChangeRecord(one('workflow_run', fx.workflowRunPayload(), 'check'))?.ref, 'refs/heads/main');
+  });
 });
 
 // ------------------------------------------------------------------------------------------ webhook handler

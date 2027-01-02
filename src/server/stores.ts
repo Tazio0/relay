@@ -3,6 +3,7 @@ import { toChangeRecord } from '../integrations/github/record.ts';
 import type { Claimed, SyncRunnerStore, TargetInfo } from '../integrations/github/runner.ts';
 import type { DeliveryState, RepoStatus, Scope, WebhookStore } from '../integrations/github/store.ts';
 import type { SyncOutput } from '../integrations/github/sync.ts';
+import type { Manifest } from '../domain/manifest.ts';
 import { call, type ServiceDb } from './serviceDb.ts';
 import { resourcesTouched, type PathedResource } from './mapping.ts';
 
@@ -20,7 +21,7 @@ async function writeFact(db: ServiceDb, workspaceId: string, repositoryId: strin
   const rec = toChangeRecord(fact);
   if (!rec) return false;
   const stored = await call<boolean>(db, 'apply_fact', {
-    p_workspace: workspaceId, p_repository: repositoryId, p_fact_key: rec.factKey, p_kind: rec.kind, p_head_sha: rec.headSha, p_summary: rec.summary,
+    p_workspace: workspaceId, p_repository: repositoryId, p_fact_key: rec.factKey, p_kind: rec.kind, p_ref: rec.ref, p_head_sha: rec.headSha, p_summary: rec.summary,
     p_occurred_at: rec.occurredAt, p_resource_ids: resourcesTouched(resources, rec.paths),
   });
   // Match actual workflow evidence only when GitHub provides the immutable workflow id,
@@ -113,6 +114,13 @@ export function createRunnerStore(db: ServiceDb, scope?: { repositoryId: string;
       let stored = 0;
       for (const f of facts) if (await writeFact(db, info.workspaceId, repositoryId, f, resources)) stored += 1;
       return stored;
+    },
+    async saveManifest(repositoryId, manifest: Manifest) {
+      await call(db, 'save_manifest_graph', {
+        p_repository: repositoryId,
+        p_resources: manifest.resources.map(({ id, kind, label, paths }) => ({ id, kind, label, paths })),
+        p_dependencies: manifest.dependencies.map(({ from, to, kind, evidence }) => ({ from_id: from, to_id: to, kind, evidence })),
+      });
     },
     async saveResult(_info, repositoryId, out: SyncOutput, sources) {
       const docs = out.coverage.find((c) => c.kind === 'docs');

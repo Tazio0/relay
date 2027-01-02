@@ -52,7 +52,7 @@ export function GraphSection({ c }: { c: Ctx }) {
 
   const sim = useMemo<Analysis | null>(() => {
     if (!simRoot) return null;
-    const fake: ChangeRow = { id: 'hypothetical', repository_id: null, fact_key: 'hypothetical', kind: 'manual', head_sha: null, summary: 'Hypothetical change', resource_ids: [simRoot], occurred_at: c.now.toISOString() };
+    const fake: ChangeRow = { id: 'hypothetical', repository_id: null, fact_key: 'hypothetical', kind: 'manual', ref: null, head_sha: null, summary: 'Hypothetical change', resource_ids: [simRoot], occurred_at: c.now.toISOString() };
     return analyzeLive(snap, [fake]).analysis;
   }, [simRoot, snap, c.now]);
   const analysis = sim ?? c.analysis;

@@ -30,14 +30,16 @@ export function RecoverySection({ c }: { c: Ctx }) {
   const rm = rel ? releaseModel(snap, rel.id, analysis) : null;
   const restricted = rm?.restricted === true;
   const plan = rel ? currentPlan(snap, rel.id) : null;
+  const recoveryAnalysis = rm && !rm.restricted ? rm.analysis ?? analysis : analysis;
+  const recoveryChanges = rm && !rm.restricted ? rm.changes : model.changes;
 
   const alternatives = useMemo(
     () => buildAlternatives({
-      analysis, changes: model.changes, resources: model.resources,
+      analysis: recoveryAnalysis, changes: recoveryChanges, resources: model.resources,
       gates: rm && !rm.restricted && rm.policy ? rm.policy.gates : [],
       estimateOverrides: est,
     }),
-    [analysis, model, rm, est],
+    [recoveryAnalysis, recoveryChanges, model, rm, est],
   );
   const rec = useMemo(() => recommend(alternatives, constraints), [alternatives, constraints]);
   const effective = chosen && alternatives.some((a) => a.id === chosen) ? chosen : rec.recommended;
@@ -67,7 +69,7 @@ export function RecoverySection({ c }: { c: Ctx }) {
         <p className="notice" role="status">Some inputs to this release are hidden from you, so Relay shows no plan for it. Ask a lead who can see all of it.</p>
       ) : (
         <>
-          <p role="status">{analysis.summary}</p>
+          <p role="status">{recoveryAnalysis.summary}</p>
           {plan?.status === 'approved' ? (
             <section className="card stack" aria-labelledby="plan-h" data-testid="approved-plan">
               <h3 id="plan-h" style={{ margin: 0 }}>Approved plan: {approvedAlt?.title ?? plan.strategy_id}</h3>
@@ -146,7 +148,7 @@ export function RecoverySection({ c }: { c: Ctx }) {
 
                   <div className="btn-row">
                     {canPropose && rel ? (
-                      <button type="button" className="btn btn-primary" disabled={c.busy} onClick={() => void c.act('Plan proposed. A lead can approve it.', c.api.createPlan(snap.workspace.id, rel.id, selected.id, analysis.key, snap.meId))}>{tr("Propose this plan")}</button>
+                      <button type="button" className="btn btn-primary" disabled={c.busy} onClick={() => void c.act('Plan proposed. A lead can approve it.', c.api.createPlan(snap.workspace.id, rel.id, selected.id, recoveryAnalysis.key, snap.meId))}>{tr("Propose this plan")}</button>
                     ) : null}
                     {!canPropose ? <span className="muted small">{tr("Viewers can read plans but not propose them.")}</span> : null}
                   </div>
@@ -159,10 +161,10 @@ export function RecoverySection({ c }: { c: Ctx }) {
             <section className="card stack" aria-labelledby="prop-h" data-testid="proposed-plan">
               <h3 id="prop-h" style={{ margin: 0 }}>Proposed: {proposedAlt?.title ?? proposal.strategy_id}</h3>
               <p style={{ margin: 0 }}>{tr("Proposed by")} {memberName(snap, proposal.created_by)}. It becomes work only when a lead approves it.</p>
-              {proposal.analysis_key !== analysis.key ? <p className="notice warn" role="status"><StatePill state="stale" /> The impact changed since this was proposed, so it cannot be approved as written. Propose it again.</p> : null}
-              {lead && proposedAlt && proposal.analysis_key === analysis.key ? (
+              {proposal.analysis_key !== recoveryAnalysis.key ? <p className="notice warn" role="status"><StatePill state="stale" /> The impact changed since this was proposed, so it cannot be approved as written. Propose it again.</p> : null}
+              {lead && proposedAlt && proposal.analysis_key === recoveryAnalysis.key ? (
                 <div className="btn-row">
-                  <button type="button" className="btn btn-accent" disabled={c.busy || !analysis.complete || proposedAlt.tasks.length > 100} onClick={() => void c.act((n: number) => `Plan approved with ${n} tasks.`, c.api.approvePlan(proposal.id, proposal.version, analysis.key, proposedAlt.tasks.map((t) => ({ key: t.key, title: t.title, owner: t.ownerId, resource_id: t.resourceId, minutes: t.minutes, after: t.after }))))}>{tr("Approve this plan")}</button>
+                  <button type="button" className="btn btn-accent" disabled={c.busy || !recoveryAnalysis.complete || proposedAlt.tasks.length > 100} onClick={() => void c.act((n: number) => `Plan approved with ${n} tasks.`, c.api.approvePlan(proposal.id, proposal.version, recoveryAnalysis.key, proposedAlt.tasks.map((t) => ({ key: t.key, title: t.title, owner: t.ownerId, resource_id: t.resourceId, minutes: t.minutes, after: t.after }))))}>{tr("Approve this plan")}</button>
                 </div>
               ) : null}
               {!lead ? <p className="muted small" style={{ margin: 0 }}>{tr("Waiting for a lead to approve.")}</p> : null}

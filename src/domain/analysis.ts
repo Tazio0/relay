@@ -273,7 +273,7 @@ function explainExclusions(
         resourceId: r.id,
         label: r.label,
         reason: 'disconnected',
-        detail: `${r.label} has no dependency links in the mapped graph, so no change can reach it. If something does depend on it, add the link and Relay will include it.`,
+        detail: `Dependencies are not mapped yet for ${r.label}, so Relay cannot tell whether a change could reach it. Map its dependencies to include it in impact analysis.`,
       });
     } else {
       out.push({

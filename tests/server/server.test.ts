@@ -11,6 +11,7 @@ import { syncRoute } from '../../src/server/handlers/sync.ts';
 import { webhookRoute } from '../../src/server/handlers/webhook.ts';
 import { resourcesTouched } from '../../src/server/mapping.ts';
 import { createRunnerStore, createWebhookStore } from '../../src/server/stores.ts';
+import { parseManifest } from '../../src/domain/manifest.ts';
 import { fakeGitHub, json, NOW, ok, pushPayload, REPO, S, repoRoutes, prPayload, workflowRunPayload } from '../github/fixtures.ts';
 
 // ------------------------------------------------------------------------------------------ configuration
@@ -80,6 +81,27 @@ describe('resource mapping', () => {
     assert.deepEqual(resourcesTouched(rs, ['docs/x.md']), []);
     assert.deepEqual(resourcesTouched(rs, ['../etc/passwd', '/abs']), [], 'unusable paths match nothing');
     assert.deepEqual(resourcesTouched(rs, []), []);
+  });
+
+  describe('manifest sync persistence', () => {
+    it('sends validated declarations to the service-only database operation', async () => {
+      const f = fakeDb({ save_manifest_graph: () => ({ resources: 2, dependencies: 1 }) });
+      const parsed = parseManifest(JSON.stringify({
+        relay: 1, project: 'Test',
+        resources: [
+          { id: 'api', label: 'API', kind: 'api', paths: ['src/api.ts'] },
+          { id: 'test', label: 'API tests', kind: 'test', paths: ['tests/api.test.ts'] },
+        ],
+        dependencies: [{ from: 'api', to: 'test', kind: 'covers', evidence: 'Test suite exercises the API.', confidence: 'confirmed' }],
+      }));
+      assert.ok(parsed.ok);
+      if (!parsed.ok) return;
+      await createRunnerStore(f.db).saveManifest('repo-1', parsed.manifest);
+      const call = f.named('save_manifest_graph')[0]!;
+      assert.equal(call.args.p_repository, 'repo-1');
+      assert.equal((call.args.p_resources as unknown[]).length, 2);
+      assert.deepEqual(call.args.p_dependencies, [{ from_id: 'api', to_id: 'test', kind: 'covers', evidence: 'Test suite exercises the API.' }]);
+    });
   });
 });
 

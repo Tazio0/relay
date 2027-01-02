@@ -79,7 +79,7 @@ test('3 Trace: five affected, four confirmed, one inferred, schema is the root, 
   assert.equal(a.excluded.find((e) => e.resourceId === 'schema')!.reason, 'changed-root');
   const brand = a.excluded.find((e) => e.resourceId === 'brand')!;
   assert.equal(brand.reason, 'disconnected');
-  assert.match(brand.detail, /no dependency links/);
+  assert.match(brand.detail, /Dependencies are not mapped yet/);
   assert.equal(a.counts.direct, 1);
   assert.equal(a.counts.transitive, 4);
   assert.equal(a.complete, true);

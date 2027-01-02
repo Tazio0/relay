@@ -22,7 +22,7 @@ export const COVERAGE_TABLE: readonly { kind: CoverageKind; label: string; reads
   { kind: 'releases', label: 'Releases', reads: 'Release tags, names and publication state', permission: 'Contents: read', events: 'release', bounds: 'The latest 30 releases' },
   { kind: 'projects', label: 'GitHub Projects', reads: 'Items of linked organisation Projects (v2) whose content is in an approved repository', permission: 'Organization Projects: read (organisation-owned projects only)', events: 'projects_v2_item (organisation level)', bounds: 'Items linked to other repositories are dropped; redacted items are counted, not shown' },
   { kind: 'wiki', label: 'Wiki', reads: 'Pages created or edited after the repository was connected', permission: 'Contents: read (not confirmed from provider documentation)', events: 'gollum', bounds: 'Updates since connection only. GitHub offers no way to read earlier wiki history, and deletions are not reported' },
-  { kind: 'manifest', label: 'Relay manifest', reads: 'The .relay.json file in the default branch', permission: 'Contents: read, and the repository must opt in to content inspection', events: 'push', bounds: 'One file of at most 1 MB' },
+  { kind: 'manifest', label: 'Relay manifest', reads: 'The .relay.json file in the default branch and its proposed graph mapping', permission: 'Contents: read, and the repository must opt in to content inspection', events: 'push', bounds: 'One file of at most 1 MB; graph declarations are persisted without replacing human decisions' },
 ];
 
 export type SourceView = {

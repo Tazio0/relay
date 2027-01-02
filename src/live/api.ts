@@ -64,7 +64,7 @@ const COLS = {
   source: 'repository_id,kind,state,last_success_at,scope_note,omissions,next_action,updated_at',
   resource: 'id,repository_id,stable_key,kind,label,paths,owner_user_id,archived_at',
   dependency: 'id,from_resource,to_resource,kind,confidence,status,evidence,version',
-  change: 'id,repository_id,fact_key,kind,head_sha,summary,resource_ids,occurred_at,created_at',
+  change: 'id,repository_id,fact_key,kind,ref,head_sha,summary,resource_ids,occurred_at,created_at',
   changeReview: 'id,release_id,change_id,reviewed_by,reason,created_at',
   activity: 'id,repository_id,actor,kind,summary,created_at',
   release: 'id,candidate_version,name,policy_version,status,version,created_at',

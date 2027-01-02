@@ -79,6 +79,16 @@ test('both shipped examples are valid against the JSON Schema and against the va
   }
 });
 
+test('the repository root manifest is valid and keeps architectural links proposed', () => {
+  const text = read('.relay.json');
+  const parsed = parseManifest(text);
+  assert.ok(parsed.ok, parsed.ok ? '' : JSON.stringify(parsed.errors));
+  if (!parsed.ok) return;
+  assert.ok(parsed.manifest.resources.some((r) => r.paths.includes('src/live/**')));
+  assert.ok(parsed.manifest.dependencies.length > 0);
+  assert.ok(parsed.manifest.dependencies.every((d) => d.confidence === 'inferred'));
+});
+
 test('the schema and the validator agree on a set of broken manifests', () => {
   const ajv = new Ajv2020({ allErrors: true, strict: false });
   const validate = ajv.compile(schema);

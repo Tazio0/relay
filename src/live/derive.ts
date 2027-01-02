@@ -99,7 +99,7 @@ export function toDomain(s: Snapshot, changeRows: readonly ChangeRow[] = s.chang
 export function openChangeRows(s: Pick<Snapshot, 'changes'>, now: Date): ChangeRow[] {
   const from = now.getTime() - OPEN_CHANGE_DAYS * 86_400_000;
   return s.changes
-    .filter((c) => ['manual', 'ref-update', 'pull-request', 'wiki'].includes(c.kind) && Date.parse(c.occurred_at) >= from)
+    .filter((c) => ['manual', 'ref-update', 'pull-request', 'push', 'wiki'].includes(c.kind) && Date.parse(c.occurred_at) >= from)
     .sort((a, b) => Date.parse(b.occurred_at) - Date.parse(a.occurred_at) || (a.id < b.id ? -1 : 1))
     .slice(0, MAX_OPEN_CHANGES);
 }
@@ -109,7 +109,7 @@ export function analyzeLive(s: Snapshot, changeRows: readonly ChangeRow[], opts:
   const model = toDomain(s, changeRows);
   const result = analyze({ resources: model.resources, dependencies: model.dependencies, changes: model.changes, ...(opts.maxEdges ? { maxEdges: opts.maxEdges } : {}), ...(opts.clock ? { clock: opts.clock } : {}) });
   // Include event identity: a new event touching the same roots is still new work.
-  const events = changeRows.filter(c => ['manual', 'ref-update', 'pull-request', 'wiki'].includes(c.kind))
+  const events = changeRows.filter(c => ['manual', 'ref-update', 'pull-request', 'push', 'wiki'].includes(c.kind))
     .map(c => [c.id, c.occurred_at]).sort((a,b) => compareText(a[0]!, b[0]!));
   const analysis = { ...result, key: fingerprint({ graphAndRoots: result.key, events }), changeIds: changeRows.map(c => c.id) };
   if (model.partial && analysis.complete) {
@@ -166,7 +166,7 @@ const OUTCOME: Record<string, Outcome> = { success: 'success', failure: 'failure
 
 export type ReleaseModel =
   | { restricted: true; release: ReleaseRow }
-  | { restricted: false; release: ReleaseRow; policy: Policy | null; candidate: Candidate | null; readiness: Readiness; plan: PlanRow | null; tasks: TaskRow[]; planStale: boolean; truncated: boolean; unreviewedChanges: ChangeRow[] };
+  | { restricted: false; release: ReleaseRow; policy: Policy | null; candidate: Candidate | null; analysis: Analysis | null; changes: Change[]; readiness: Readiness; plan: PlanRow | null; tasks: TaskRow[]; planStale: boolean; truncated: boolean; unreviewedChanges: ChangeRow[] };
 
 export const checkNameOf = (g: { key: string; check_identity: Record<string, unknown> }): string => (typeof g.check_identity?.name === 'string' && g.check_identity.name ? (g.check_identity.name as string) : g.key);
 
@@ -198,10 +198,11 @@ export function currentPlan(s: Pick<Snapshot, 'plans'>, releaseId: string): Plan
 
 /** The release scope includes shared resources and upstream dependencies. Use all loaded
  * changes, not the 14-day Impact view, so an unresolved change cannot expire into Ready.
- * Status/CI activity is not a code change. Until provider refs are persisted, repository
- * changes are conservatively considered relevant across its branches. */
+ * Status/CI activity is not a code change. Unknown refs remain relevant conservatively. */
 export function relevantReleaseChanges(s: Snapshot, releaseId: string): ChangeRow[] {
-  const repoIds = new Set(s.releaseRepos.filter((r) => r.release_id === releaseId).map((r) => r.repository_id));
+  const releaseRepos = s.releaseRepos.filter((r) => r.release_id === releaseId);
+  const repoIds = new Set(releaseRepos.map((r) => r.repository_id));
+  const releaseRefs = new Map(releaseRepos.map((r) => [r.repository_id, r.ref]));
   const resources = s.resources.filter((r) => r.archived_at === null);
   const activeIds = new Set(resources.map((r) => r.id));
   const scoped = new Set(resources.filter((r) => r.repository_id === null || repoIds.has(r.repository_id)).map((r) => r.id));
@@ -221,7 +222,9 @@ export function relevantReleaseChanges(s: Snapshot, releaseId: string): ChangeRo
   const upstreamRepos = new Set(resources.filter((r) => scoped.has(r.id) && r.repository_id !== null).map((r) => r.repository_id));
   const matches: ChangeRow[] = [];
   for (const change of s.changes) {
-    if (!['manual', 'ref-update', 'pull-request', 'wiki'].includes(change.kind)) continue;
+    if (!['manual', 'ref-update', 'pull-request', 'push', 'wiki'].includes(change.kind)) continue;
+    const candidateRef = change.repository_id ? releaseRefs.get(change.repository_id) : undefined;
+    if (change.ref !== null && candidateRef && !refsMatch(change.ref, candidateRef)) continue;
     const relevant = change.resource_ids.some((id) => scoped.has(id) || !activeIds.has(id))
       || (change.repository_id !== null && repoIds.has(change.repository_id))
       || (change.resource_ids.length === 0 && (change.repository_id === null || upstreamRepos.has(change.repository_id)));
@@ -229,6 +232,18 @@ export function relevantReleaseChanges(s: Snapshot, releaseId: string): ChangeRo
   }
   return matches.sort((a,b) => Date.parse(b.occurred_at) - Date.parse(a.occurred_at) || compareText(a.id,b.id));
 }
+
+function refsMatch(eventRef: string, candidateRef: string): boolean {
+  if (eventRef === candidateRef) return true;
+  const prefix = /^refs\/(?:heads|tags)\//;
+  const eventIsQualified = prefix.test(eventRef);
+  const candidateIsQualified = prefix.test(candidateRef);
+  if (eventIsQualified && candidateIsQualified) return false;
+  const eventName = eventRef.replace(prefix, '');
+  const candidateName = candidateRef.replace(prefix, '');
+  return eventName === candidateName;
+}
+
 export function latestRelevantChange(s: Snapshot, releaseId: string): string | undefined {
   return relevantReleaseChanges(s, releaseId)[0]?.occurred_at;
 }
@@ -303,23 +318,24 @@ export function releaseModel(s: Snapshot, releaseId: string, analysis: Analysis 
   const tasks = plan ? s.tasks.filter((t) => t.plan_id === plan.id).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)) : [];
   const approved = plan?.status === 'approved';
   const openPlanTasks = approved ? tasks.filter((t) => t.status === 'todo' || t.status === 'doing').length : 0;
-  const planStale = Boolean(approved && analysis && plan && plan.analysis_key !== analysis.key);
-
   const relevant = relevantReleaseChanges(s, releaseId);
+  const releaseDerived = analyzeLive(s, relevant);
+  const releaseAnalysis = s.resources.length ? releaseDerived.analysis : analysis;
+  const planStale = Boolean(approved && releaseAnalysis && plan && plan.analysis_key !== releaseAnalysis.key);
   const evidenceAfter = relevant[0]?.occurred_at;
   const reviewed = new Set((s.changeReviews ?? []).filter(r => r.release_id === releaseId).map(r => r.change_id));
-  const analyzedIds = new Set(analysis?.changeIds ?? []);
+  const analyzedIds = new Set(releaseAnalysis?.changeIds ?? []);
   const unreviewedChanges = relevant.filter(c => release.created_at && Date.parse(c.created_at ?? c.occurred_at) >= Date.parse(release.created_at)
-    && !reviewed.has(c.id) && !(approved && !planStale && analysis?.complete && plan?.approved_at
+    && !reviewed.has(c.id) && !(approved && !planStale && releaseAnalysis?.complete && plan?.approved_at
       && analyzedIds.has(c.id) && Date.parse(c.created_at ?? c.occurred_at) <= Date.parse(plan.approved_at)));
   const truncated = s.truncated.some((t) => RELEASE_INPUT_TABLES.has(t));
   const incompleteInputs = truncated || s.releaseRepos.filter((r) => r.release_id === releaseId).length !== tuples.length;
   const input: ReadinessInput = {
     policy, candidate, evidence, work: [], openPlanTasks,
-    analysis: analysis ? { complete: analysis.complete, outcome: analysis.outcome, counts: analysis.counts, summary: analysis.summary } : null,
+    analysis: releaseAnalysis ? { complete: releaseAnalysis.complete, outcome: releaseAnalysis.outcome, counts: releaseAnalysis.counts, summary: releaseAnalysis.summary } : null,
     findings, planStale, incompleteInputs, uncoveredChangeCount: unreviewedChanges.length, ...(evidenceAfter ? { evidenceAfter } : {}), nameOf: (id) => memberName(s, id),
   };
-  return { restricted: false, release, policy, candidate, readiness: evaluateReadiness(input), plan, tasks, planStale, truncated, unreviewedChanges };
+  return { restricted: false, release, policy, candidate, analysis: releaseAnalysis, changes: releaseDerived.model.changes, readiness: evaluateReadiness(input), plan, tasks, planStale, truncated, unreviewedChanges };
 }
 
 // ------------------------------------------------------------------ small helpers for screens

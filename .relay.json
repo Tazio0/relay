@@ -1,0 +1,24 @@
+{
+  "$schema": "./schemas/relay.manifest.v1.schema.json",
+  "relay": 1,
+  "project": "Relay",
+  "resources": [
+    { "id": "impact-engine", "label": "Impact engine", "kind": "component", "paths": ["src/engine/**"] },
+    { "id": "domain-rules", "label": "Domain rules", "kind": "component", "paths": ["src/domain/**"] },
+    { "id": "github-integration", "label": "GitHub integration", "kind": "component", "paths": ["src/integrations/github/**"] },
+    { "id": "server-adapters", "label": "Server adapters", "kind": "component", "paths": ["src/server/**"] },
+    { "id": "live-data", "label": "Live data model", "kind": "component", "paths": ["src/live/**"] },
+    { "id": "live-workspace-ui", "label": "Live workspace UI", "kind": "component", "paths": ["src/features/live/**"] },
+    { "id": "database-schema", "label": "Database schema", "kind": "file", "paths": ["migrations/**"] },
+    { "id": "tests", "label": "Tests", "kind": "test", "paths": ["tests/**"] }
+  ],
+  "dependencies": [
+    { "from": "impact-engine", "to": "domain-rules", "kind": "supports", "confidence": "inferred", "evidence": "Domain impact analysis uses the shared graph traversal and impact types." },
+    { "from": "domain-rules", "to": "live-data", "kind": "supports", "confidence": "inferred", "evidence": "Live derivation maps stored workspace rows into domain models and applies domain rules." },
+    { "from": "github-integration", "to": "server-adapters", "kind": "supports", "confidence": "inferred", "evidence": "Trusted server handlers and stores call the provider integration adapters." },
+    { "from": "database-schema", "to": "live-data", "kind": "supports", "confidence": "inferred", "evidence": "The live API reads the workspace tables defined by the database migrations." },
+    { "from": "live-data", "to": "live-workspace-ui", "kind": "supports", "confidence": "inferred", "evidence": "Live workspace screens consume the snapshot and derived models." },
+    { "from": "domain-rules", "to": "tests", "kind": "verified-by", "confidence": "inferred", "evidence": "The test suite exercises domain analysis and recovery behavior." },
+    { "from": "live-data", "to": "tests", "kind": "verified-by", "confidence": "inferred", "evidence": "Live and database tests exercise derived snapshots and persistence behavior." }
+  ]
+}
