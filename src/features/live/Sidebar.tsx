@@ -15,14 +15,14 @@ export const focusPages: Partial<Record<Section, string>> = {
   pipelines: 'pipelines',
 };
 const groups: [string, Section[]][] = [
-  ['Workspace', ['overview', 'workboard', 'chat', 'repositories', 'members']],
-  ['Code', ['changes', 'reviews', 'issues', 'contributors', 'graph', 'diagrams', 'documentation']],
+  ['Release', ['overview', 'changes', 'impact', 'recovery', 'workboard', 'pipelines', 'releases']],
+  ['Code', ['repositories', 'graph', 'reviews', 'issues', 'contributors', 'diagrams', 'documentation']],
   ['Quality', ['security', 'suggestions', 'integrations']],
-  ['Release', ['pipelines', 'impact', 'releases', 'recovery']],
+  ['Workspace', ['chat', 'members']],
 ];
 type Layout = { pinned: Section[]; hidden: Section[]; start: Section; remember: boolean; expanded: boolean };
 const defaults: Layout = {
-  pinned: ['pipelines', 'workboard', 'chat'],
+  pinned: [],
   hidden: [],
   start: 'overview',
   remember: true,
